@@ -38,6 +38,12 @@ resource apiStatusTest 'Microsoft.Insights/webtests@2022-06-15' = {
     Timeout: 30
     ValidationRules: {
       ExpectedHttpStatusCode: 200
+      // /api/status returns 200 even if the internal API is unavailable.
+      ContentValidation: {
+        ContentMatch: '"api":"available"'
+        IgnoreCase: false
+        PassIfTextFound: true
+      }
       SSLCertRemainingLifetimeCheck: 7
       SSLCheck: true
     }
