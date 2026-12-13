@@ -4,6 +4,8 @@ from time import perf_counter
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from scentiq_api.database import QueryStats, query_stats
+
 logger = logging.getLogger("scentiq_api.request")
 diagnostic_logger = logging.getLogger("scentiq_api.diagnostic")
 _RUNTIME_HANDLER_NAME = "scentiq-runtime-request"
@@ -64,10 +66,18 @@ class RequestLoggingMiddleware:
                 message["headers"] = headers
             await send(message)
 
+        stats = QueryStats()
+        token = query_stats.set(stats)
         try:
             await self.app(scope, receive, capture_status)
         finally:
+            query_stats.reset(token)
             duration_ms = (perf_counter() - started_at) * 1000
+            sql_fields = (
+                {"sql_count": stats.count, "sql_ms": round(stats.duration_ms, 2)}
+                if stats.count
+                else {}
+            )
             logger.info(
                 format_runtime_event(
                     "http_request_completed",
@@ -76,11 +86,13 @@ class RequestLoggingMiddleware:
                     path=scope["path"],
                     status=status_code,
                     duration_ms=duration_ms,
+                    **sql_fields,
                 ),
                 extra={
                     "http_method": scope["method"],
                     "http_path": scope["path"],
                     "http_status": status_code,
                     "duration_ms": duration_ms,
+                    **sql_fields,
                 },
             )

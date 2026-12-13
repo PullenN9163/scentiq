@@ -80,6 +80,36 @@ function Test-RoleDefinition([object] $Assignment, [string] $RoleDefinitionId) {
 }
 
 $resources = @(Get-ArmResources $template.resources)
+foreach ($tier in @('api', 'web')) {
+    Assert-True ($template.parameters."${tier}MinReplicas".defaultValue -eq 1) "$tier must stay warm by default"
+    Assert-True ($template.parameters."${tier}MaxReplicas".defaultValue -eq 2) "$tier must respect the two-replica budget"
+    $app = @($resources | Where-Object {
+        $_.type -eq 'Microsoft.Resources/deployments' -and
+        $_.properties.parameters.name.value -eq "[parameters('${tier}AppName')]" -and
+        $_.properties.parameters.targetPort
+    })
+    Assert-True ($app.Count -eq 1) "$tier must have one Container App deployment"
+    $params = $app[0].properties.parameters
+    $paths = $app[0].properties.template.variables
+    Assert-True ($paths.livePath -match '/health/live' -and $paths.livePath -match '/health.html') 'liveness must stay independent of PostgreSQL'
+    Assert-True ($paths.readyPath -match '/health/ready' -and $paths.readyPath -match '/health.html') 'readiness must cover API dependencies'
+    $target = $tier -eq 'api' ? 6 : 10
+    Assert-True ($params.httpConcurrency.value -eq $target) "$tier must scale at $target concurrent requests"
+    Assert-True ($params.minReplicas.value -eq "[parameters('${tier}MinReplicas')]" -and
+        $params.maxReplicas.value -eq "[parameters('${tier}MaxReplicas')]") "$tier replica bounds must propagate"
+}
+$apps = @($resources | Where-Object { $_.type -eq 'Microsoft.App/containerApps' -and -not $_.existing })
+Assert-True ($apps.Count -eq 2) 'both container templates must be checked'
+foreach ($app in $apps) {
+    $spec = $app.properties.template
+    Assert-True ($spec.scale.rules[0].http.metadata.concurrentRequests -eq "[string(parameters('httpConcurrency'))]") 'HTTP scale rule must use the designated threshold'
+    $checks = $spec.containers[0].probes
+    foreach ($probe in @('Startup', 'Readiness', 'Liveness')) {
+        $path = $probe -eq 'Readiness' ? 'readyPath' : 'livePath'
+        $check = @($checks | Where-Object { $_.type -eq $probe })
+        Assert-True ($check.Count -eq 1 -and $check[0].httpGet.path -eq "[variables('$path')]") "invalid $probe check"
+    }
+}
 Assert-True ($resources.Count -gt 0) 'compiled template contains no resources'
 Assert-True (-not ($template | ConvertTo-Json -Depth 100 | Select-String -Quiet 'latest')) 'mutable latest image tag is forbidden'
 Assert-True (-not ($template | ConvertTo-Json -Depth 100 | Select-String -Quiet '0\.0\.0\.0/0')) 'unrestricted CIDR is forbidden'

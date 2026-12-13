@@ -90,6 +90,7 @@ class WearRecommendationService:
         self._inputs_ms = 0.0
         self._profiles: dict[UUID, TasteProfile] = {}
         self._owned_ids: dict[UUID, set[UUID]] = {}
+        self._too_strong_ids: dict[UUID, set[UUID]] = {}
 
     def _preferences(self, user_id: UUID) -> UserPreference | None:
         return self.session.get(UserPreference, user_id)
@@ -128,7 +129,7 @@ class WearRecommendationService:
             return ZoneInfo("UTC")
 
     def _owned(self, user_id: UUID) -> list[UserCollectionItem]:
-        return list(
+        items = list(
             self.session.scalars(
                 select(UserCollectionItem)
                 .where(UserCollectionItem.user_id == user_id, UserCollectionItem.status == "owned")
@@ -145,6 +146,8 @@ class WearRecommendationService:
                 .order_by(UserCollectionItem.created_at, UserCollectionItem.id)
             )
         )
+        self._owned_ids[user_id] = {item.fragrance_id for item in items}
+        return items
 
     def _context(
         self,
@@ -390,6 +393,7 @@ class WearRecommendationService:
         """Drop per-request memoized reads so a reused service never sees stale data."""
         self._profiles.clear()
         self._owned_ids.clear()
+        self._too_strong_ids.clear()
 
     def today(self, user_id: UUID) -> WearRecommendationPlan:
         self._forget_request_state()
@@ -454,14 +458,17 @@ class WearRecommendationService:
             )
         )
         inputs = []
-        strong_feedback = set(
-            self.session.scalars(
-                select(RecommendationFeedback.fragrance_id).where(
-                    RecommendationFeedback.user_id == user_id,
-                    RecommendationFeedback.reason == "too_strong",
+        # Unlike the rolling wear and rejection windows, this set is stable across a plan.
+        if user_id not in self._too_strong_ids:
+            self._too_strong_ids[user_id] = set(
+                self.session.scalars(
+                    select(RecommendationFeedback.fragrance_id).where(
+                        RecommendationFeedback.user_id == user_id,
+                        RecommendationFeedback.reason == "too_strong",
+                    )
                 )
             )
-        )
+        strong_feedback = self._too_strong_ids[user_id]
         for item in owned:
             fragrance = item.fragrance
             rows = [(wear, feedback) for wear, feedback, fid in histories if fid == fragrance.id]
@@ -744,8 +751,17 @@ class WearRecommendationService:
     def _response(self, user_id: UUID, record: Recommendation) -> WearRecommendationResponse:
         candidates = list(
             self.session.execute(
-                select(RecommendationCandidate, Fragrance)
+                select(RecommendationCandidate, Fragrance, RecommendationDecision)
                 .join(Fragrance, Fragrance.id == RecommendationCandidate.fragrance_id)
+                # At most one decision per recommendation. Keep undecided candidates.
+                .outerjoin(
+                    RecommendationDecision,
+                    (
+                        RecommendationDecision.recommendation_id
+                        == RecommendationCandidate.recommendation_id
+                    )
+                    & (RecommendationDecision.user_id == user_id),
+                )
                 .where(RecommendationCandidate.recommendation_id == record.id)
                 .options(
                     joinedload(Fragrance.brand),
@@ -763,14 +779,9 @@ class WearRecommendationService:
                     **candidate.guidance,
                 }
             )
-            for candidate, fragrance in candidates
+            for candidate, fragrance, _ in candidates
         ]
-        decision = self.session.scalar(
-            select(RecommendationDecision).where(
-                RecommendationDecision.user_id == user_id,
-                RecommendationDecision.recommendation_id == record.id,
-            )
-        )
+        decision = candidates[0][2]
         response = WearRecommendationResponse(
             **results[0].model_dump(),
             id=record.id,

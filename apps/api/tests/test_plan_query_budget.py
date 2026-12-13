@@ -93,14 +93,16 @@ def test_today_and_week_plans_stay_within_a_statement_budget(session: Session) -
         session.commit()
     _report("week (repeat, reused)", week_repeat)
 
-    # Budgets sit a little above the measured counts (43, 36, 114 and 90). Raising one should
+    # Budgets sit a little above the measured counts (43, 36, 102 and 78). Raising one should
     # be a deliberate decision: each statement is a round trip to a database a region away.
-    # Blends in the rotation load the owned scents once per plan (about 11 statements, not per
-    # day); before them the counts were 32, 25, 103 and 79.
-    assert sum(today_counts.values()) <= 47
-    assert sum(repeat_counts.values()) <= 40
-    assert sum(week_counts.values()) <= 118
-    assert sum(week_repeat.values()) <= 94
+    assert sum(today_counts.values()) <= 45
+    assert sum(repeat_counts.values()) <= 38
+    assert sum(week_counts.values()) <= 104
+    assert sum(week_repeat.values()) <= 80
+    # Neither feedback nor decision lookups should scale with the number of days.
+    for table in ("recommendation_feedback", "recommendation_decisions"):
+        assert week_counts[f"SELECT {table}"] == today_counts[f"SELECT {table}"]
+        assert week_repeat[f"SELECT {table}"] == repeat_counts[f"SELECT {table}"]
 
 
 def test_warming_after_today_leaves_the_week_plan_ready(session: Session) -> None:

@@ -119,6 +119,23 @@ def test_reasoned_feedback_preserves_neutral_skip_and_does_not_reject(
     assert jobs.current_input_version(user.id) == 1
 
 
+def test_plan_feedback_is_refreshed_between_requests(session: Session) -> None:
+    from scentiq_api.schemas.wear_recommendations import RecommendationFeedbackRequest
+
+    user, engine, original = batch(session, 1)
+    RecommendationChoiceService(session).feedback(
+        user.id,
+        original.id,
+        RecommendationFeedbackRequest(fragrance_id=original.fragrance.id, reason="too_strong"),
+    )
+
+    week = engine.week(user.id)
+    assert len(week.recommendations) == 7
+    for pick in week.recommendations:
+        assert pick.recommended_sprays == original.recommended_sprays - 1
+        assert any("too strong" in warning for warning in pick.warnings)
+
+
 def test_stale_concurrent_click_does_not_advance_twice(session: Session) -> None:
     user, _, original = batch(session)
     service = RecommendationChoiceService(session)

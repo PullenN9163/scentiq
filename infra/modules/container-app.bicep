@@ -6,7 +6,11 @@ param registryServer string
 param image string
 param targetPort int
 param externalIngress bool
+@minValue(1)
+param httpConcurrency int
+@minValue(1)
 param minReplicas int
+@minValue(1)
 param maxReplicas int
 param cpu string
 param memory string
@@ -26,6 +30,9 @@ secret without changing the template.
 param keyVaultSecrets array = []
 
 var suppliedSecrets = filter(keyVaultSecrets, secret => !empty(secret.keyVaultUrl))
+// Web checks should not render the landing page or call Clerk, the API or PostgreSQL.
+var livePath = targetPort == 8000 ? '/health/live' : '/health.html'
+var readyPath = targetPort == 8000 ? '/health/ready' : '/health.html'
 
 var secrets = concat(
   [{ name: 'application-insights', value: applicationInsightsConnectionString }],
@@ -72,14 +79,42 @@ resource app 'Microsoft.App/containerApps@2025-01-01' = {
           })
         )
         resources: { cpu: json(cpu), memory: memory }
-        probes: [{
-          type: 'Liveness'
-          httpGet: { path: targetPort == 8000 ? '/health/live' : '/', port: targetPort, scheme: 'HTTP' }
-          initialDelaySeconds: 10
-          periodSeconds: 15
-        }]
+        probes: [
+          {
+            type: 'Startup'
+            httpGet: { path: livePath, port: targetPort, scheme: 'HTTP' }
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 30
+          }
+          {
+            type: 'Liveness'
+            httpGet: { path: livePath, port: targetPort, scheme: 'HTTP' }
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 4
+          }
+          {
+            type: 'Readiness'
+            httpGet: { path: readyPath, port: targetPort, scheme: 'HTTP' }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          }
+        ]
       }]
-      scale: { minReplicas: minReplicas, maxReplicas: maxReplicas }
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: maxReplicas
+        rules: [
+          {
+            name: 'http-demand'
+            http: {
+              metadata: { concurrentRequests: string(httpConcurrency) }
+            }
+          }
+        ]
+      }
     }
   }
 }

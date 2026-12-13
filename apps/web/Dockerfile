@@ -20,6 +20,7 @@ ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
 
 COPY apps/web/app ./apps/web/app
+COPY apps/web/public/health.html ./apps/web/public/health.html
 COPY apps/web/components ./apps/web/components
 COPY apps/web/features ./apps/web/features
 COPY apps/web/lib ./apps/web/lib
@@ -31,8 +32,7 @@ COPY apps/web/instrumentation.ts ./apps/web/instrumentation.ts
 COPY apps/web/proxy.ts ./apps/web/proxy.ts
 COPY apps/web/next.config.ts apps/web/next-env.d.ts apps/web/tsconfig.json apps/web/vitest.setup.ts ./apps/web/
 
-RUN mkdir -p apps/web/public \
-    && pnpm --filter @scentiq/web build
+RUN pnpm --filter @scentiq/web build
 
 FROM node:24-bookworm-slim AS runtime
 

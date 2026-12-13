@@ -18,6 +18,7 @@ from scentiq_api.database import (
     create_database_probe,
     create_session_factory,
     dispose_database_probe,
+    instrument_queries,
 )
 from scentiq_api.errors import (
     ApiError,
@@ -51,6 +52,7 @@ def create_app(
         else database_probe
     )
     database_engine = create_database_engine(resolved_settings.database_url_value)
+    instrument_queries(database_engine)
     session_factory = create_session_factory(database_engine)
 
     def get_session() -> Iterator[Session]:

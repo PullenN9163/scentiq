@@ -10,7 +10,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, desc, func, or_, select
-from sqlalchemy.orm import Session, joinedload, load_only, selectinload
+from sqlalchemy.orm import Session, contains_eager, joinedload, load_only, selectinload
 from sqlalchemy.sql.base import ExecutableOption
 
 from scentiq_api.catalog_import.normalize import fold
@@ -61,7 +61,8 @@ def _summary_options() -> tuple[ExecutableOption, ...]:
             Fragrance.longevity_score,
             Fragrance.projection_level,
         ),
-        joinedload(Fragrance.brand),
+        # Reuse the brand join required for sorting rather than joining it twice.
+        contains_eager(Fragrance.brand),
         selectinload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
     )
 
