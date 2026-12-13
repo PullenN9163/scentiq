@@ -47,16 +47,17 @@ The current application workloads run in East US while PostgreSQL is configured 
 
 Rehearse in the test resource group:
 
-1. Create a point-in-time East US restore with the guarded restore workflow in `azure-recovery.md`. Never overwrite or delete the source server.
+1. Check subscription status, regional provisioning access, PostgreSQL 18 and B1ms availability, and the temporary overlap budget before creating resources. Check the actual resource location even if the name ends in `eus`. Stop if East US provisioning is restricted and follow [Microsoft's region access procedure](https://learn.microsoft.com/en-us/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors).
+   [Point-in-time restore](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-backup-restore) stays in the source region. Use the guarded workflow in `azure-recovery.md` for recovery verification only. For the cross-region rehearsal, provision a separately named East US target after approval, match the source version, compute, storage and retention, then load an approved logical backup over verified TLS using `pg_dump` and `pg_restore`. Verify extensions, roles, grants, sequences and indexes, then refresh planner statistics. Isolate queues and external integrations. Never overwrite or delete the source server.
 2. Deploy a test API revision in East US against the restored database. Keep external ingress disabled.
 3. Run the authenticated page-path suite against both test APIs with the same warm dataset. Record at least 100 samples per path and compare p50, p75, p95, error rate, and PostgreSQL CPU.
 4. Validate migrations, row counts, identity ownership boundaries, collection mutations, job invalidation, bridge dispatch, and result promotion.
 5. Estimate the steady-state server cost with Azure's current price for the same B1ms class. The move must stay inside the approved incremental budget.
-6. Delete the rehearsal restore only through the guarded cleanup procedure after results are recorded.
+6. Record the cutover duration, capacity and costs. Obtain approval for cleanup of the specific temporary target. The same-region recovery script does not manage this server.
 
-Approve a production move only if East US improves page p75 by at least 15%, does not regress p95 or error rate, and passes the full recovery rehearsal. Schedule a maintenance window, take a final restore point, deploy the new database URL through Key Vault, and retain the old server without writes until post-cutover verification finishes.
+Approve a production move only if East US improves page p75 by at least 15%, does not regress p95 or error rate, and passes the full recovery rehearsal. Schedule a maintenance window, drain jobs and pause all writers including token refreshes. Take a final recovery point and repeat the verified copy into a clean target. Reconcile counts and sequences before switching. Update the adopted server name, region, alert scopes and database URL in Key Vault together. Verify the API, bridge and migration job all resolve the new endpoint before resuming writes. Retain the old server read-only.
 
-Rollback immediately if authentication provisioning, collection writes, migration checks, or the latency/error thresholds fail. Restore the prior Key Vault database URL and Container App revision; do not attempt to repair data by copying individual rows during the incident.
+If validation fails before any new writes, restore the previous infrastructure parameters, Key Vault database URL and Container App revision. After new writes, freeze writers and reconcile the delta before reverting to avoid losing data.
 
 ## Cache and rendering checks
 
