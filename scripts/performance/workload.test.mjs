@@ -76,3 +76,16 @@ test("rejects empty fixtures, malformed JSON shapes and unexpected member respon
     assert.ok(!validBody(route, undefined, "one"));
   }
 });
+
+test("East US 2 accepts only a matching regional private API", () => {
+  function verify(origin) {
+    return approvedOrigin({ SCENTIQ_BENCHMARK_BASE_URL: origin,
+      SCENTIQ_BENCHMARK_ALLOWED_ORIGIN: origin, SCENTIQ_BENCHMARK_APPROVAL: "isolated-read-only" });
+  }
+  const url = "https://scentiq-api-test-eus2.internal.example.eastus2.azurecontainerapps.io";
+  assert.equal(verify(url), url);
+  for (const invalid of [url.replace("-eus2", "-eus"), url.replace("eastus2", "eastus"),
+    url.replace(".internal", ""), url.replace("-test-", "-prod-")]) {
+    assert.throws(() => verify(invalid));
+  }
+});

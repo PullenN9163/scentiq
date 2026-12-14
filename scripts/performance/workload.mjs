@@ -1,10 +1,12 @@
 // Shared by k6 and the offline contract tests.
-const privateApi = /^https:\/\/scentiq-api-(dev|staging|test)-(eus|ncus)\.internal\.[a-z0-9-]+\.(eastus|northcentralus)\.azurecontainerapps\.io$/;
+const privateApi = /^https:\/\/scentiq-api-(dev|staging|test)-(eus|eus2|ncus)\.internal\.[a-z0-9-]+\.(eastus|eastus2|northcentralus)\.azurecontainerapps\.io$/;
 
 export function approvedOrigin(env) {
   const origin = env.SCENTIQ_BENCHMARK_BASE_URL;
+  const match = privateApi.exec(origin);
+  const regions = { eus: "eastus", eus2: "eastus2", ncus: "northcentralus" };
   if (env.SCENTIQ_BENCHMARK_APPROVAL !== "isolated-read-only" ||
-      !privateApi.test(origin) || origin !== env.SCENTIQ_BENCHMARK_ALLOWED_ORIGIN) {
+      !match || regions[match[2]] !== match[3] || origin !== env.SCENTIQ_BENCHMARK_ALLOWED_ORIGIN) {
     throw new Error("An approved private nonproduction API origin and isolated read-only fixtures are required.");
   }
   return origin;
