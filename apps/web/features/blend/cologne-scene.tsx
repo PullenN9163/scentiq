@@ -298,7 +298,7 @@ function Mist({ rig, nozzleRef, color, reducedMotion }: { rig: BottleRig; nozzle
 /* ------------------------------------------------------------------------------------------ */
 
 function useBackdrop() {
-  return useMemo(() => {
+  const texture = useMemo(() => {
     // What the glass and liquid "see" behind them: a softly lit studio sweep, as in product
     // photography. It only appears through refraction; the page keeps its own background.
     const canvas = document.createElement("canvas");
@@ -313,10 +313,12 @@ function useBackdrop() {
     glow.addColorStop(1, "#0f0d0b");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 512, 512);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
+    const backdrop = new THREE.CanvasTexture(canvas);
+    backdrop.colorSpace = THREE.SRGBColorSpace;
+    return backdrop;
   }, []);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture;
 }
 
 /**
