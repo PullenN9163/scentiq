@@ -11,8 +11,8 @@ import { MistSystem } from "./spray-mist";
 
 /** Where the nozzle points, as a turn about the bottle's axis from straight at the viewer. */
 export const NOZZLE_TURN = 0.95;
-/** How far a press pushes the cap down. */
-export const ACTUATOR_TRAVEL = 0.05;
+/** How far a press pushes the actuator down. */
+export const ACTUATOR_TRAVEL = 0.06;
 /** How quickly the water's motion dies away (1/s): low, so it keeps moving like water. */
 const WATER_DAMPING = 0.5;
 /** Scales the bottle's measured acceleration so a flick reads clearly on a phone-sized bottle. */
@@ -182,7 +182,7 @@ export class BottleRig {
 
 /* ------------------------------------------------------------------------------------------ */
 
-/** The cap's press travel: stiff on the way down, springy on the way back. */
+/** The actuator's travel: stiff on the way down, springy on the way back. */
 export class PumpSim {
   private readonly travel = { value: 0, velocity: 0 };
   private fired = false;

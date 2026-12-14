@@ -13,13 +13,16 @@ import { DIP_TUBE_RADIUS, createLiquidMaterial } from "./liquid-material";
 
 const SEGMENTS = 160;
 /** Lift so the whole flacon, cap included, is centred on the origin. */
-const CENTRE = -0.165;
-/** The cap: a matte black cylinder sitting on the lip, with a stopper sleeve down the neck. */
-const CAP_BOTTOM = BOTTLE.lipTop + 0.006;
-const CAP_TOP = 1.63;
-const CAP_RADIUS = 0.43;
-/** The spray's orifice, on the side of the cap. */
-const NOZZLE_Y = 1.36;
+const CENTRE = -0.075;
+/** The atomizer: a crimped metal collar over the lip, a pump stem and a press-button actuator. */
+const COLLAR_BOTTOM = BOTTLE.lipStart - 0.025;
+const COLLAR_TOP = BOTTLE.lipTop + 0.045;
+const COLLAR_RADIUS = BOTTLE.lipRadius + 0.018;
+const ACTUATOR_BOTTOM = COLLAR_TOP + 0.075;
+const ACTUATOR_TOP = ACTUATOR_BOTTOM + 0.2;
+const ACTUATOR_RADIUS = 0.17;
+/** The spray's orifice, on the side of the actuator. */
+const NOZZLE_Y = ACTUATOR_BOTTOM + 0.1;
 /** The longest frame step the simulation takes, so a stalled tab never jumps. */
 const MAX_STEP = 1 / 30;
 
@@ -140,105 +143,105 @@ function Liquid({ segments, fill, rig, reducedMotion }: { segments: BottleSegmen
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Cap: matte black, with a stopper sleeve down the neck; the whole cap presses to spray.      */
+/* Atomizer: a polished crimp collar, a pump stem and an actuator button that really presses.  */
 /* ------------------------------------------------------------------------------------------ */
 
-function capProfile(): ProfilePoint[] {
+/** Crimped ferrule: wraps the glass lip, rolls in over its top and narrows to the pump. */
+function collarProfile(): ProfilePoint[] {
   const points: ProfilePoint[] = [
-    [BOTTLE.innerNeckRadius - 0.03, CAP_BOTTOM],
-    [CAP_RADIUS - 0.022, CAP_BOTTOM],
+    [BOTTLE.neckRadius + 0.004, COLLAR_BOTTOM + 0.006],
+    // The crimped skirt tucks in under the lip.
+    [BOTTLE.neckRadius + 0.02, COLLAR_BOTTOM],
+    [COLLAR_RADIUS - 0.012, COLLAR_BOTTOM + 0.004],
+    [COLLAR_RADIUS, COLLAR_BOTTOM + 0.02],
+    [COLLAR_RADIUS, COLLAR_TOP - 0.04],
   ];
-  // Softly rounded bottom edge, a straight wall, and a fuller round over the top edge.
-  for (let index = 1; index <= 6; index += 1) {
-    const a = -Math.PI / 2 + (index / 6) * (Math.PI / 2);
-    points.push([CAP_RADIUS - 0.022 + 0.022 * Math.cos(a), CAP_BOTTOM + 0.022 + 0.022 * Math.sin(a)]);
-  }
-  points.push([CAP_RADIUS, CAP_TOP - 0.045]);
+  // A full round over the top, into the shallow dome that holds the pump.
   for (let index = 1; index <= 10; index += 1) {
     const a = (index / 10) * (Math.PI / 2);
-    points.push([CAP_RADIUS - 0.045 + 0.045 * Math.cos(a), CAP_TOP - 0.045 + 0.045 * Math.sin(a)]);
+    points.push([COLLAR_RADIUS - 0.04 + 0.04 * Math.cos(a), COLLAR_TOP - 0.04 + 0.04 * Math.sin(a)]);
   }
-  points.push([0, CAP_TOP]);
+  points.push([0.2, COLLAR_TOP + 0.012], [0.11, COLLAR_TOP + 0.03], [0.07, COLLAR_TOP + 0.034]);
   return points;
 }
 
-/** The cap's top: a debossed ring and monogram, drawn as a roughness and bump map. */
-function useCapEmblem() {
-  const texture = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#5a5a5a";
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(256, 256, 150, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#5a5a5a";
-    ctx.font = "600 190px Georgia, 'Times New Roman', serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("S", 256, 268);
-    const emblem = new THREE.CanvasTexture(canvas);
-    emblem.colorSpace = THREE.NoColorSpace;
-    return emblem;
-  }, []);
-  useEffect(() => () => texture?.dispose(), [texture]);
-  return texture;
+/** The actuator button: a short cylinder with softly rounded edges and a slightly dished top. */
+function actuatorProfile(): ProfilePoint[] {
+  const r = ACTUATOR_RADIUS;
+  const edge = 0.035;
+  const points: ProfilePoint[] = [[0, ACTUATOR_BOTTOM], [r - 0.015, ACTUATOR_BOTTOM]];
+  for (let index = 1; index <= 5; index += 1) {
+    const a = -Math.PI / 2 + (index / 5) * (Math.PI / 2);
+    points.push([r - 0.015 + 0.015 * Math.cos(a), ACTUATOR_BOTTOM + 0.015 + 0.015 * Math.sin(a)]);
+  }
+  points.push([r, ACTUATOR_TOP - edge]);
+  for (let index = 1; index <= 10; index += 1) {
+    const a = (index / 10) * (Math.PI / 2);
+    points.push([r - edge + edge * Math.cos(a), ACTUATOR_TOP - edge + edge * Math.sin(a)]);
+  }
+  // A shallow dish for the finger.
+  points.push([r * 0.55, ACTUATOR_TOP - 0.006], [0, ACTUATOR_TOP - 0.01]);
+  return points;
 }
 
-function Cap({ rig, nozzleRef, onHover }: { rig: BottleRig; nozzleRef: RefObject<THREE.Object3D | null>; onHover: (over: boolean) => void }) {
-  const cap = useRef<THREE.Group>(null);
+function Atomizer({ rig, nozzleRef, onHover }: { rig: BottleRig; nozzleRef: RefObject<THREE.Object3D | null>; onHover: (over: boolean) => void }) {
+  const actuator = useRef<THREE.Group>(null);
   const [pump] = useState(() => new PumpSim());
-  const shell = useMemo(() => lathe(capProfile(), 128), []);
-  useEffect(() => () => shell.dispose(), [shell]);
-  const emblem = useCapEmblem();
-  useFrame((_, delta) => pump.step(Math.min(delta, MAX_STEP), rig, cap.current));
+  const collar = useMemo(() => lathe(collarProfile(), 128), []);
+  const button = useMemo(() => lathe(actuatorProfile(), 96), []);
+  useEffect(
+    () => () => {
+      collar.dispose();
+      button.dispose();
+    },
+    [collar, button],
+  );
+  useFrame((_, delta) => pump.step(Math.min(delta, MAX_STEP), rig, actuator.current));
 
   const press = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
     rig.pressPump();
   };
-  const black = { color: "#0e0e0f", roughness: 0.42, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 1 } as const;
-  const sleeveTop = CAP_BOTTOM;
-  const sleeveBottom = BOTTLE.neckBase - 0.1;
+  // Polished silver, the classic finish for a cologne atomizer.
+  const chrome = { color: "#e2e3e6", metalness: 1, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.06, envMapIntensity: 1.7 } as const;
+  const pumpBottom = BOTTLE.neckBase - 0.06;
+  const pumpTop = BOTTLE.lipTop;
 
   return (
     <group>
-      {/* The whole cap presses down to spray. */}
-      <group ref={cap}>
-        <mesh geometry={shell} onPointerDown={press} onPointerOver={() => onHover(true)} onPointerOut={() => onHover(false)}>
-          <meshPhysicalMaterial {...black} />
+      <mesh geometry={collar}>
+        <meshPhysicalMaterial {...chrome} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Pump stem, rising out of the collar. */}
+      <mesh position={[0, (COLLAR_TOP + ACTUATOR_BOTTOM) / 2 + 0.01, 0]}>
+        <cylinderGeometry args={[0.042, 0.042, ACTUATOR_BOTTOM - COLLAR_TOP + 0.02, 40]} />
+        <meshPhysicalMaterial {...chrome} roughness={0.08} />
+      </mesh>
+      <group ref={actuator}>
+        <mesh geometry={button} onPointerDown={press} onPointerOver={() => onHover(true)} onPointerOut={() => onHover(false)}>
+          <meshPhysicalMaterial {...chrome} />
         </mesh>
-        {/* Debossed emblem on the top. */}
-        <mesh position={[0, CAP_TOP + 0.0006, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={press}>
-          <circleGeometry args={[CAP_RADIUS - 0.05, 96]} />
-          <meshPhysicalMaterial {...black} roughnessMap={emblem} roughness={0.55} bumpMap={emblem} bumpScale={2} />
-        </mesh>
-        {/* The stopper sleeve, seen dark through the clear glass neck. */}
-        <mesh position={[0, (sleeveTop + sleeveBottom) / 2, 0]}>
-          <cylinderGeometry args={[BOTTLE.innerNeckRadius - 0.012, BOTTLE.innerNeckRadius - 0.02, sleeveTop - sleeveBottom, 64]} />
-          <meshPhysicalMaterial {...black} roughness={0.5} />
-        </mesh>
-        {/* The spray's orifice, a small metal eyelet on the cap's side. */}
+        {/* The spray's orifice, set into the actuator's side. */}
         <group rotation={[0, NOZZLE_TURN, 0]}>
-          <mesh position={[0, NOZZLE_Y, CAP_RADIUS - 0.004]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.022, 0.007, 12, 32]} />
-            <meshPhysicalMaterial color="#c9c4bc" metalness={1} roughness={0.2} />
+          <mesh position={[0, NOZZLE_Y, ACTUATOR_RADIUS - 0.003]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.026, 0.026, 0.012, 32]} />
+            <meshPhysicalMaterial color="#1a1a1c" metalness={0.3} roughness={0.3} />
           </mesh>
-          <mesh position={[0, NOZZLE_Y, CAP_RADIUS + 0.001]}>
-            <circleGeometry args={[0.016, 24]} />
+          <mesh position={[0, NOZZLE_Y, ACTUATOR_RADIUS + 0.0035]}>
+            <circleGeometry args={[0.009, 20]} />
             <meshBasicMaterial color="#000000" />
           </mesh>
-          <object3D ref={nozzleRef} position={[0, NOZZLE_Y, CAP_RADIUS + 0.01]} />
+          <object3D ref={nozzleRef} position={[0, NOZZLE_Y, ACTUATOR_RADIUS + 0.01]} />
         </group>
       </group>
-      {/* Dip tube, from the sleeve down to the floor. */}
-      <mesh position={[0, (BOTTLE.floor + 0.02 + sleeveBottom) / 2, 0]}>
-        <cylinderGeometry args={[DIP_TUBE_RADIUS, DIP_TUBE_RADIUS, sleeveBottom - BOTTLE.floor - 0.02, 20, 1, true]} />
+      {/* The pump body inside the neck, seen through the glass. */}
+      <mesh position={[0, (pumpTop + pumpBottom) / 2, 0]}>
+        <cylinderGeometry args={[0.085, 0.065, pumpTop - pumpBottom, 40]} />
+        <meshPhysicalMaterial color="#e9e7e2" roughness={0.35} transparent opacity={0.8} />
+      </mesh>
+      {/* Dip tube, from the pump down to the floor. */}
+      <mesh position={[0, (BOTTLE.floor + 0.02 + pumpBottom) / 2, 0]}>
+        <cylinderGeometry args={[DIP_TUBE_RADIUS, DIP_TUBE_RADIUS, pumpBottom - BOTTLE.floor - 0.02, 20, 1, true]} />
         <meshPhysicalMaterial color="#f4f1ea" roughness={0.12} clearcoat={1} transparent opacity={0.5} />
       </mesh>
     </group>
@@ -384,7 +387,7 @@ function Bottle({
           <Caustic segments={segments} />
           <Liquid segments={segments} fill={fill} rig={rig} reducedMotion={reducedMotion} />
           <Lettering names={names} percent={percent} fonts={fonts} />
-          <Cap rig={rig} nozzleRef={nozzleRef} onHover={onPumpHover} />
+          <Atomizer rig={rig} nozzleRef={nozzleRef} onHover={onPumpHover} />
         </group>
       </group>
       <Mist rig={rig} nozzleRef={nozzleRef} color={segments[segments.length - 1]?.color ?? "#ffffff"} reducedMotion={reducedMotion} />
