@@ -8,30 +8,37 @@
 export type ProfilePoint = readonly [r: number, y: number];
 
 export const BOTTLE = {
-  /** Outer radius of the round body. */
-  radius: 0.8,
+  /** Outer radius of the round body: a tall apothecary cylinder. */
+  radius: 0.66,
   /** Outer bottom of the glass. */
-  base: -1.25,
+  base: -1.3,
   /** Rounded heel where the base meets the wall. */
-  heel: 0.16,
+  heel: 0.13,
   /** Height at which the wall starts to curve into the shoulder. */
-  shoulder: 0.42,
+  shoulder: 0.56,
   /** Height of the top of the shoulder, where the neck starts. */
-  neckBase: 0.98,
-  neckRadius: 0.3,
-  /** Top of the glass lip, under the collar. */
-  lip: 1.14,
+  neckBase: 0.86,
+  neckRadius: 0.36,
+  /** Where the straight neck meets the rolled lip. */
+  lipStart: 1.02,
+  /** Outer radius of the rolled lip the cap sits on. */
+  lipRadius: 0.405,
+  /** Top of the lip, where the cap rests. */
+  lipTop: 1.13,
+  /** Top of the inner neck, just under the lip's rounded rim. */
+  lip: 1.11,
   /** Side wall thickness. */
-  wall: 0.075,
-  /** Inner floor: the glass under it is the heavy, jewel-like base. */
-  floor: -0.84,
-  innerNeckRadius: 0.19,
-  /** How soft the shoulder is: 2 is an ellipse, higher is a fuller, pillowy curve. */
-  shoulderPower: 2.7,
+  wall: 0.07,
+  /** Inner floor: the glass under it is the heavy base. */
+  floor: -0.92,
+  /** Thick glass at the neck: the bore is much narrower than the outside. */
+  innerNeckRadius: 0.255,
+  /** How soft the shoulder is: 2 is an ellipse, higher is a fuller curve. */
+  shoulderPower: 2.4,
 } as const;
 
 /** Liquid never rises past this height (just into the shoulder), however full the blend is. */
-export const MAX_LIQUID_Y = BOTTLE.shoulder + 0.16;
+export const MAX_LIQUID_Y = BOTTLE.shoulder + 0.1;
 
 /** Metres per scene unit, used to turn real gravity into scene units. */
 export const METRES_PER_UNIT = 0.05;
@@ -56,17 +63,23 @@ function shoulder(inner: number, outer: number, bottom: number, top: number, pow
   });
 }
 
-/** Outer surface of the glass, from the centre of the base up to the lip. */
+/** Outer surface of the glass, from the centre of the base up over the rolled lip. */
 export function outerProfile(): ProfilePoint[] {
-  const { radius, base, heel, shoulder: s, neckBase, neckRadius, lip, shoulderPower } = BOTTLE;
-  const fillet = 0.06;
+  const { radius, base, heel, shoulder: s, neckBase, neckRadius, lipStart, lipRadius, lipTop, lip, innerNeckRadius, shoulderPower } = BOTTLE;
+  const fillet = 0.05;
+  const bead = (lipTop - lipStart) / 2;
+  const rim = 0.02;
   return [
     [0, base],
     ...arc(radius - heel, base + heel, heel, -Math.PI / 2, 0, 14),
     ...shoulder(neckRadius + fillet, radius, s, neckBase, shoulderPower, 40),
     ...arc(neckRadius + fillet, neckBase + fillet, fillet, -Math.PI / 2, -Math.PI, 8).slice(1),
-    [neckRadius, lip - 0.03],
-    ...arc(neckRadius - 0.03, lip - 0.03, 0.03, 0, Math.PI / 2, 6).slice(1),
+    [neckRadius, lipStart],
+    // The rolled lip: out under the bead, round its edge, back in over the top.
+    [lipRadius - bead, lipStart + 0.004],
+    ...arc(lipRadius - bead, lipStart + bead, bead, -Math.PI / 2, Math.PI / 2, 16).slice(1),
+    [innerNeckRadius + rim, lipTop],
+    ...arc(innerNeckRadius + rim, lip, rim, Math.PI / 2, Math.PI, 6).slice(1),
   ];
 }
 
@@ -89,7 +102,11 @@ export function innerProfile(): ProfilePoint[] {
 
 /** The whole glass as one closed solid: up the outside, over the lip, down the inside. */
 export function glassProfile(): ProfilePoint[] {
-  return [...outerProfile(), ...innerProfile()];
+  // Drop repeated points where the outside meets the inside: a zero-length step would give
+  // the lathe an undefined normal there.
+  return [...outerProfile(), ...innerProfile()].filter(
+    (point, index, all) => index === 0 || Math.hypot(point[0] - all[index - 1][0], point[1] - all[index - 1][1]) > 1e-6,
+  );
 }
 
 /** The liquid's outline: the cavity inset a hair so the liquid sits inside the glass. */

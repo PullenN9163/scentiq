@@ -1,8 +1,7 @@
 /**
- * The bottle's label, drawn on a canvas at print resolution so it stays sharp at 2x and up.
- * Every pass shares one layout, so the scene can draw it again with other colours as masks:
- * one marks the gold-foil parts (frame, rules, wordmark) so only those are metallic and raised,
- * another sets the gloss of paper, ink and foil.
+ * The bottle's lettering, printed straight onto the glass rather than on a paper label: the
+ * scent names in bold black capitals, the wordmark etched (frosted) beneath, and the match
+ * score. Drawn on a transparent canvas at print resolution so it stays sharp at 2x and up.
  */
 
 export type LabelContent = {
@@ -15,29 +14,16 @@ export type LabelContent = {
 export type LabelFonts = { serif: string; sans: string };
 
 export const LABEL_WIDTH = 2048;
-export const LABEL_HEIGHT = 1600;
+export const LABEL_HEIGHT = 1024;
 
-/** Colours for one pass of the label. The scene draws it three times: colour, foil mask, gloss. */
-export type LabelPalette = { background: string; foil: string; ink: string; soft: string };
-
-export const PRINT_PALETTE: LabelPalette = { background: "#f7f2e8", foil: "#b8914f", ink: "#17130f", soft: "#4e443b" };
+/** Printing ink: near-black, fully opaque. */
+export const INK = "#0b0b0c";
+/** Etched glass: white light scattered by the frosted surface, partly see-through. */
+export const ETCH = "rgba(255, 255, 255, 0.62)";
 
 type Ctx = Pick<
   CanvasRenderingContext2D,
-  | "font"
-  | "fillStyle"
-  | "strokeStyle"
-  | "lineWidth"
-  | "textAlign"
-  | "textBaseline"
-  | "measureText"
-  | "fillText"
-  | "fillRect"
-  | "strokeRect"
-  | "beginPath"
-  | "moveTo"
-  | "lineTo"
-  | "stroke"
+  "font" | "fillStyle" | "textAlign" | "textBaseline" | "measureText" | "fillText" | "clearRect"
 > & { letterSpacing?: string };
 
 /** Largest font size, between min and max, at which the text fits the width. */
@@ -67,71 +53,57 @@ export function ellipsize(ctx: Pick<CanvasRenderingContext2D, "measureText">, te
 
 /** The lines of names shown: at most three, the rest summarized. */
 export function labelLines(names: readonly string[]): string[] {
-  if (names.length === 0) return ["Your blend"];
-  if (names.length <= 3) return [...names];
-  return [names[0], names[1], `+ ${names.length - 2} more`];
+  if (names.length === 0) return ["YOUR BLEND"];
+  const upper = names.map((name) => name.toLocaleUpperCase());
+  if (upper.length <= 3) return upper;
+  return [upper[0], upper[1], `+ ${upper.length - 2} MORE`];
 }
 
-export function drawLabel(ctx: Ctx, content: LabelContent, fonts: LabelFonts, palette: LabelPalette = PRINT_PALETTE): void {
+export function drawLabel(ctx: Ctx, content: LabelContent, fonts: LabelFonts): void {
   const W = LABEL_WIDTH;
   const H = LABEL_HEIGHT;
-  const { foil: on, ink, soft } = palette;
-  const textWidth = W * 0.84;
-
-  ctx.fillStyle = palette.background;
-  ctx.fillRect(0, 0, W, H);
-
-  // Gold foil frame: a bold outer line and a fine inner one.
-  ctx.strokeStyle = on;
-  ctx.lineWidth = 16;
-  ctx.strokeRect(30, 30, W - 60, H - 60);
-  ctx.lineWidth = 5;
-  ctx.strokeRect(60, 60, W - 120, H - 120);
-
+  // Text stays in the middle of the wrap, where the curve faces the viewer.
+  const textWidth = W * 0.7;
+  ctx.clearRect(0, 0, W, H);
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // Wordmark, letter-spaced in foil.
-  ctx.fillStyle = on;
-  ctx.font = `600 84px ${fonts.sans}`;
-  ctx.letterSpacing = "30px";
-  ctx.fillText("SCENTIQ", W / 2 + 15, 196);
-  ctx.letterSpacing = "0px";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 170, 242);
-  ctx.lineTo(W / 2 + 170, 242);
-  ctx.stroke();
-
-  // Scent names, one per line, each as large as fits.
+  // Names: one per line, all at the same size so the block reads as one title.
   const lines = labelLines(content.names);
-  const lineHeight = lines.length === 1 ? 280 : lines.length === 2 ? 230 : 192;
-  const maxSize = lines.length === 1 ? 240 : lines.length === 2 ? 196 : 168;
-  const nameFont = (size: number) => `500 ${size}px ${fonts.serif}`;
-  const block = lineHeight * lines.length;
-  const top = 266 + (600 - block) / 2;
-  ctx.fillStyle = ink;
-  lines.forEach((line, index) => {
-    const size = fitFontSize(ctx, line, textWidth, nameFont, maxSize, 88);
-    ctx.font = nameFont(size);
-    ctx.fillText(ellipsize(ctx, line, textWidth), W / 2, top + lineHeight * index + lineHeight * 0.74);
-  });
+  const maxSize = lines.length === 1 ? 230 : lines.length === 2 ? 180 : 146;
+  const spacing = (size: number) => `${Math.round(size * 0.04)}px`;
+  const nameFont = (size: number) => `600 ${size}px ${fonts.sans}`;
+  let size = maxSize;
+  for (const line of lines) {
+    ctx.letterSpacing = spacing(size);
+    size = Math.min(size, fitFontSize(ctx, line, textWidth, nameFont, size, 84));
+  }
+  const lineHeight = size * 1.08;
+  const wordmark = Math.max(84, Math.round(size * 0.72));
+  const score = Math.max(64, Math.round(size * 0.5));
+  const block = lineHeight * lines.length + wordmark * 1.5 + score * 1.6;
+  let y = (H - block) / 2 + size * 0.86;
 
-  // The match score: the largest thing on the label.
-  ctx.strokeStyle = on;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 400, 916);
-  ctx.lineTo(W / 2 + 400, 916);
-  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = nameFont(size);
+  ctx.letterSpacing = spacing(size);
+  for (const line of lines) {
+    ctx.fillText(ellipsize(ctx, line, textWidth), W / 2, y);
+    y += lineHeight;
+  }
 
-  ctx.fillStyle = ink;
-  ctx.font = `600 360px ${fonts.serif}`;
-  ctx.fillText(content.percent === null ? "—" : `${Math.round(content.percent)}%`, W / 2, 1300);
+  // Wordmark, etched into the glass: wide-spaced and frosted.
+  y += wordmark * 0.55;
+  ctx.fillStyle = ETCH;
+  ctx.font = `500 ${wordmark}px ${fonts.sans}`;
+  ctx.letterSpacing = `${Math.round(wordmark * 0.28)}px`;
+  ctx.fillText("SCENTIQ", W / 2 + wordmark * 0.14, y);
 
-  ctx.fillStyle = soft;
-  ctx.font = `600 80px ${fonts.sans}`;
-  ctx.letterSpacing = "20px";
-  ctx.fillText(content.percent === null ? "READING BLEND" : "BLEND MATCH", W / 2 + 10, 1450);
+  // The match score, printed small and bold.
+  y += score * 1.75;
+  ctx.fillStyle = INK;
+  ctx.font = `600 ${score}px ${fonts.sans}`;
+  ctx.letterSpacing = `${Math.round(score * 0.16)}px`;
+  ctx.fillText(content.percent === null ? "READING BLEND" : `${Math.round(content.percent)}% MATCH`, W / 2, y);
   ctx.letterSpacing = "0px";
 }

@@ -7,14 +7,19 @@ import * as THREE from "three";
 import type { AccordKey } from "@/lib/accord";
 import { bottleSegments, type BottleLayer, type BottleSegment } from "./bottle-model";
 import { BOTTLE, glassProfile, liquidLevels, liquidProfile, volumeTable, type ProfilePoint } from "./bottle-geometry";
-import { drawLabel, LABEL_HEIGHT, LABEL_WIDTH, PRINT_PALETTE, type LabelFonts, type LabelPalette } from "./cologne-label";
+import { drawLabel, LABEL_HEIGHT, LABEL_WIDTH, type LabelFonts } from "./cologne-label";
 import { BottleRig, LiquidSim, MistDriver, NOZZLE_TURN, PumpSim } from "./cologne-engine";
 import { DIP_TUBE_RADIUS, createLiquidMaterial } from "./liquid-material";
 
 const SEGMENTS = 160;
 /** Lift so the whole flacon, cap included, is centred on the origin. */
-const CENTRE = -0.14;
-const NOZZLE_Y = 1.405;
+const CENTRE = -0.165;
+/** The cap: a matte black cylinder sitting on the lip, with a stopper sleeve down the neck. */
+const CAP_BOTTOM = BOTTLE.lipTop + 0.006;
+const CAP_TOP = 1.63;
+const CAP_RADIUS = 0.43;
+/** The spray's orifice, on the side of the cap. */
+const NOZZLE_Y = 1.36;
 /** The longest frame step the simulation takes, so a stalled tab never jumps. */
 const MAX_STEP = 1 / 30;
 
@@ -26,39 +31,18 @@ function lathe(points: readonly ProfilePoint[], segments = SEGMENTS) {
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Label: printed on ivory stock, gold-foil frame and wordmark, wrapped around the body.       */
+/* Lettering: printed straight onto the glass, the wordmark etched beneath.                    */
 /* ------------------------------------------------------------------------------------------ */
 
-const PAPER_PASS = PRINT_PALETTE;
-/** White where the label is gold foil: drives metalness and the emboss. */
-const FOIL_PASS: LabelPalette = { background: "#000000", foil: "#ffffff", ink: "#000000", soft: "#000000" };
-/** Roughness: matte paper, satin ink, mirror-bright foil. */
-const GLOSS_PASS: LabelPalette = { background: "#ffffff", foil: "#4a4a4a", ink: "#e0e0e0", soft: "#e8e8e8" };
-
-function canvasTexture(draw: (ctx: CanvasRenderingContext2D) => void, srgb: boolean, anisotropy: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = LABEL_WIDTH;
-  canvas.height = LABEL_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  draw(ctx);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.anisotropy = anisotropy;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  return texture;
-}
-
-function useLabelTextures(names: readonly string[], percent: number | null, fonts: LabelFonts) {
+function useLabelTexture(names: readonly string[], percent: number | null, fonts: LabelFonts) {
   const gl = useThree((state) => state.gl);
-  // Redraw once the page's web fonts have loaded, so the label uses them rather than a fallback.
+  // Redraw once the page's web fonts have loaded, so the lettering uses them, not a fallback.
   const [fontsReady, setFontsReady] = useState(0);
   useEffect(() => {
     let live = true;
     const fontSet = document.fonts;
     if (!fontSet) return;
-    void Promise.all([fontSet.load(`500 100px ${fonts.serif}`), fontSet.load(`600 60px ${fonts.sans}`)])
+    void Promise.all([fontSet.load(`600 100px ${fonts.sans}`), fontSet.load(`500 60px ${fonts.sans}`)])
       .catch(() => undefined)
       .then(() => fontSet.ready)
       .then(() => {
@@ -67,74 +51,49 @@ function useLabelTextures(names: readonly string[], percent: number | null, font
     return () => {
       live = false;
     };
-  }, [fonts.serif, fonts.sans]);
+  }, [fonts.sans]);
 
   const key = names.join("\u0000");
-  const textures = useMemo(() => {
-    const anisotropy = gl.capabilities.getMaxAnisotropy();
-    const content = { names: key ? key.split("\u0000") : [], percent };
-    const map = canvasTexture((ctx) => drawLabel(ctx, content, fonts, PAPER_PASS), true, anisotropy);
-    const foil = canvasTexture((ctx) => drawLabel(ctx, content, fonts, FOIL_PASS), false, anisotropy);
-    const gloss = canvasTexture((ctx) => drawLabel(ctx, content, fonts, GLOSS_PASS), false, anisotropy);
-    return map && foil && gloss ? { map, foil, gloss } : null;
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = LABEL_WIDTH;
+    canvas.height = LABEL_HEIGHT;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    drawLabel(ctx, { names: key ? key.split("\u0000") : [], percent }, fonts);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = gl.capabilities.getMaxAnisotropy();
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.premultiplyAlpha = false;
+    return map;
     // fontsReady is a deliberate dependency: it redraws with the loaded fonts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, key, percent, fonts.serif, fonts.sans, fontsReady]);
-
-  useEffect(
-    () => () => {
-      textures?.map.dispose();
-      textures?.foil.dispose();
-      textures?.gloss.dispose();
-    },
-    [textures],
-  );
-  return textures;
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture;
 }
 
-function Label({ names, percent, fonts }: { names: readonly string[]; percent: number | null; fonts: LabelFonts }) {
-  const textures = useLabelTextures(names, percent, fonts);
+function Lettering({ names, percent, fonts }: { names: readonly string[]; percent: number | null; fonts: LabelFonts }) {
+  const texture = useLabelTexture(names, percent, fonts);
   const front = useRef<THREE.Mesh>(null);
-  // The label is outside the glass, so the glass must not refract it. Hide it while the
-  // transmission material renders its buffers (priority -1 runs first), show it for the frame.
+  // The print sits on the outside of the glass, so the glass must not refract it. Hide it while
+  // the transmission material renders its buffers (priority -1 runs first), show it for the frame.
   useFrame(() => {
     if (front.current) front.current.visible = false;
   }, -1);
 
-  const radius = BOTTLE.radius + 0.0035;
-  const height = 0.92;
-  const width = (height * LABEL_WIDTH) / LABEL_HEIGHT;
-  const arcLength = width / radius;
-  const y = -0.4;
-  if (!textures) return null;
+  const radius = BOTTLE.radius + 0.0025;
+  const arcLength = 1.95;
+  const width = arcLength * radius;
+  const height = (width * LABEL_HEIGHT) / LABEL_WIDTH;
+  if (!texture) return null;
   return (
-    <group position={[0, y, 0]}>
-      <mesh ref={front} name="label-front">
-        <cylinderGeometry args={[radius, radius, height, 128, 1, true, -arcLength / 2, arcLength]} />
-        <meshPhysicalMaterial
-          map={textures.map}
-          metalnessMap={textures.foil}
-          // Foil is part metal so it keeps its gold in a dark room; varnish and sheen stay low
-          // so nothing veils the ink.
-          metalness={0.6}
-          roughnessMap={textures.gloss}
-          roughness={0.62}
-          bumpMap={textures.foil}
-          bumpScale={1.4}
-          clearcoat={0.06}
-          clearcoatRoughness={0.5}
-          sheen={0.08}
-          sheenRoughness={0.8}
-          sheenColor="#fff8ee"
-          envMapIntensity={0.9}
-        />
-      </mesh>
-      {/* The back of the paper, seen through the glass from behind. */}
-      <mesh>
-        <cylinderGeometry args={[radius - 0.0008, radius - 0.0008, height, 128, 1, true, -arcLength / 2, arcLength]} />
-        <meshStandardMaterial color="#e9e1d2" roughness={0.9} side={THREE.BackSide} />
-      </mesh>
-    </group>
+    <mesh ref={front} name="label-front" position={[0, -0.2, 0]} renderOrder={5}>
+      <cylinderGeometry args={[radius, radius, height, 128, 1, true, -arcLength / 2, arcLength]} />
+      {/* Ink is satin and opaque; the etched wordmark is a frosted, partly clear white. */}
+      <meshPhysicalMaterial map={texture} transparent depthWrite={false} roughness={0.42} clearcoat={0.4} clearcoatRoughness={0.3} envMapIntensity={0.8} />
+    </mesh>
   );
 }
 
@@ -153,8 +112,9 @@ function Liquid({ segments, fill, rig, reducedMotion }: { segments: BottleSegmen
       geometry.dispose();
       body.dispose();
       cap.dispose();
+      sim.dispose();
     },
-    [geometry, body, cap],
+    [geometry, body, cap, sim],
   );
 
   const shareKey = segments.map((segment) => segment.share).join(",");
@@ -180,97 +140,105 @@ function Liquid({ segments, fill, rig, reducedMotion }: { segments: BottleSegmen
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Atomizer: polished collar, stem and a pump actuator that really presses.                    */
+/* Cap: matte black, with a stopper sleeve down the neck; the whole cap presses to spray.      */
 /* ------------------------------------------------------------------------------------------ */
 
-function collarProfile(): ProfilePoint[] {
-  return [
-    [0.304, 0.968],
-    [0.322, 0.966],
-    [0.334, 0.976],
-    [0.338, 0.992],
-    [0.338, 1.1],
-    [0.331, 1.108],
-    [0.329, 1.122],
-    [0.338, 1.13],
-    [0.338, 1.2],
-    [0.334, 1.222],
-    [0.318, 1.234],
-    [0.29, 1.238],
-    [0.08, 1.238],
-  ];
-}
-
-function actuatorProfile(): ProfilePoint[] {
+function capProfile(): ProfilePoint[] {
   const points: ProfilePoint[] = [
-    [0, 1.29],
-    [0.235, 1.29],
-    [0.252, 1.297],
-    [0.26, 1.312],
-    [0.262, 1.46],
+    [BOTTLE.innerNeckRadius - 0.03, CAP_BOTTOM],
+    [CAP_RADIUS - 0.022, CAP_BOTTOM],
   ];
-  // Rounded top edge into a softly domed finger pad.
+  // Softly rounded bottom edge, a straight wall, and a fuller round over the top edge.
+  for (let index = 1; index <= 6; index += 1) {
+    const a = -Math.PI / 2 + (index / 6) * (Math.PI / 2);
+    points.push([CAP_RADIUS - 0.022 + 0.022 * Math.cos(a), CAP_BOTTOM + 0.022 + 0.022 * Math.sin(a)]);
+  }
+  points.push([CAP_RADIUS, CAP_TOP - 0.045]);
   for (let index = 1; index <= 10; index += 1) {
     const a = (index / 10) * (Math.PI / 2);
-    points.push([0.212 + 0.05 * Math.cos(a), 1.46 + 0.05 * Math.sin(a)]);
+    points.push([CAP_RADIUS - 0.045 + 0.045 * Math.cos(a), CAP_TOP - 0.045 + 0.045 * Math.sin(a)]);
   }
-  points.push([0.12, 1.516], [0, 1.52]);
+  points.push([0, CAP_TOP]);
   return points;
 }
 
-function Atomizer({ rig, nozzleRef, onHover }: { rig: BottleRig; nozzleRef: RefObject<THREE.Object3D | null>; onHover: (over: boolean) => void }) {
-  const actuator = useRef<THREE.Group>(null);
+/** The cap's top: a debossed ring and monogram, drawn as a roughness and bump map. */
+function useCapEmblem() {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = "#5a5a5a";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(256, 256, 150, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#5a5a5a";
+    ctx.font = "600 190px Georgia, 'Times New Roman', serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("S", 256, 268);
+    const emblem = new THREE.CanvasTexture(canvas);
+    emblem.colorSpace = THREE.NoColorSpace;
+    return emblem;
+  }, []);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture;
+}
+
+function Cap({ rig, nozzleRef, onHover }: { rig: BottleRig; nozzleRef: RefObject<THREE.Object3D | null>; onHover: (over: boolean) => void }) {
+  const cap = useRef<THREE.Group>(null);
   const [pump] = useState(() => new PumpSim());
-  const collar = useMemo(() => lathe(collarProfile(), 128), []);
-  const cap = useMemo(() => lathe(actuatorProfile(), 128), []);
-  useEffect(
-    () => () => {
-      collar.dispose();
-      cap.dispose();
-    },
-    [collar, cap],
-  );
-  useFrame((_, delta) => pump.step(Math.min(delta, MAX_STEP), rig, actuator.current));
+  const shell = useMemo(() => lathe(capProfile(), 128), []);
+  useEffect(() => () => shell.dispose(), [shell]);
+  const emblem = useCapEmblem();
+  useFrame((_, delta) => pump.step(Math.min(delta, MAX_STEP), rig, cap.current));
 
   const press = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
     rig.pressPump();
   };
+  const black = { color: "#0e0e0f", roughness: 0.42, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 1 } as const;
+  const sleeveTop = CAP_BOTTOM;
+  const sleeveBottom = BOTTLE.neckBase - 0.1;
 
   return (
     <group>
-      <mesh geometry={collar}>
-        <meshPhysicalMaterial color="#e6c98f" metalness={1} roughness={0.14} clearcoat={0.6} clearcoatRoughness={0.08} envMapIntensity={1.3} side={THREE.DoubleSide} />
-      </mesh>
-      {/* Pump stem */}
-      <mesh position={[0, 1.27, 0]}>
-        <cylinderGeometry args={[0.052, 0.052, 0.08, 48]} />
-        <meshPhysicalMaterial color="#d9d4cc" metalness={1} roughness={0.08} />
-      </mesh>
-      {/* Turned so the nozzle faces three-quarters right: the plume reads in profile. */}
-      <group ref={actuator} rotation={[0, NOZZLE_TURN, 0]}>
-        <mesh geometry={cap} onPointerDown={press} onPointerOver={() => onHover(true)} onPointerOut={() => onHover(false)}>
-          <meshPhysicalMaterial color="#e9cd94" metalness={1} roughness={0.1} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.4} />
+      {/* The whole cap presses down to spray. */}
+      <group ref={cap}>
+        <mesh geometry={shell} onPointerDown={press} onPointerOver={() => onHover(true)} onPointerOut={() => onHover(false)}>
+          <meshPhysicalMaterial {...black} />
         </mesh>
-        {/* Satin finger pad, so the top reads as the place to press. */}
-        <mesh position={[0, 1.5205, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={press}>
-          <circleGeometry args={[0.15, 64]} />
-          <meshPhysicalMaterial color="#d8bb83" metalness={1} roughness={0.34} envMapIntensity={1.1} />
+        {/* Debossed emblem on the top. */}
+        <mesh position={[0, CAP_TOP + 0.0006, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerDown={press}>
+          <circleGeometry args={[CAP_RADIUS - 0.05, 96]} />
+          <meshPhysicalMaterial {...black} roughnessMap={emblem} roughness={0.55} bumpMap={emblem} bumpScale={2} />
         </mesh>
-        {/* Nozzle insert, with its tiny orifice. */}
-        <mesh position={[0, NOZZLE_Y, 0.256]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.046, 0.046, 0.018, 40]} />
-          <meshPhysicalMaterial color="#141210" metalness={0.4} roughness={0.25} clearcoat={1} />
+        {/* The stopper sleeve, seen dark through the clear glass neck. */}
+        <mesh position={[0, (sleeveTop + sleeveBottom) / 2, 0]}>
+          <cylinderGeometry args={[BOTTLE.innerNeckRadius - 0.012, BOTTLE.innerNeckRadius - 0.02, sleeveTop - sleeveBottom, 64]} />
+          <meshPhysicalMaterial {...black} roughness={0.5} />
         </mesh>
-        <mesh position={[0, NOZZLE_Y, 0.2655]}>
-          <circleGeometry args={[0.011, 24]} />
-          <meshBasicMaterial color="#000000" />
-        </mesh>
-        <object3D ref={nozzleRef} position={[0, NOZZLE_Y, 0.27]} />
+        {/* The spray's orifice, a small metal eyelet on the cap's side. */}
+        <group rotation={[0, NOZZLE_TURN, 0]}>
+          <mesh position={[0, NOZZLE_Y, CAP_RADIUS - 0.004]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.022, 0.007, 12, 32]} />
+            <meshPhysicalMaterial color="#c9c4bc" metalness={1} roughness={0.2} />
+          </mesh>
+          <mesh position={[0, NOZZLE_Y, CAP_RADIUS + 0.001]}>
+            <circleGeometry args={[0.016, 24]} />
+            <meshBasicMaterial color="#000000" />
+          </mesh>
+          <object3D ref={nozzleRef} position={[0, NOZZLE_Y, CAP_RADIUS + 0.01]} />
+        </group>
       </group>
-      {/* Dip tube, from the pump down to the floor. */}
-      <mesh position={[0, (BOTTLE.floor + 0.02 + 1.0) / 2, 0]}>
-        <cylinderGeometry args={[DIP_TUBE_RADIUS, DIP_TUBE_RADIUS, 1.0 - BOTTLE.floor - 0.02, 20, 1, true]} />
+      {/* Dip tube, from the sleeve down to the floor. */}
+      <mesh position={[0, (BOTTLE.floor + 0.02 + sleeveBottom) / 2, 0]}>
+        <cylinderGeometry args={[DIP_TUBE_RADIUS, DIP_TUBE_RADIUS, sleeveBottom - BOTTLE.floor - 0.02, 20, 1, true]} />
         <meshPhysicalMaterial color="#f4f1ea" roughness={0.12} clearcoat={1} transparent opacity={0.5} />
       </mesh>
     </group>
@@ -406,16 +374,17 @@ function Bottle({
               clearcoat={1}
               clearcoatRoughness={0}
               envMapIntensity={1.25}
-              color="#fbfdff"
-              attenuationColor="#f3fbf8"
-              attenuationDistance={4}
+              // Faintly sea-green, as thick glass is: clear face-on, greener where it is deepest.
+              color="#eef9f6"
+              attenuationColor="#9fd9cb"
+              attenuationDistance={2.4}
               background={backdrop ?? undefined}
             />
           </mesh>
           <Caustic segments={segments} />
           <Liquid segments={segments} fill={fill} rig={rig} reducedMotion={reducedMotion} />
-          <Label names={names} percent={percent} fonts={fonts} />
-          <Atomizer rig={rig} nozzleRef={nozzleRef} onHover={onPumpHover} />
+          <Lettering names={names} percent={percent} fonts={fonts} />
+          <Cap rig={rig} nozzleRef={nozzleRef} onHover={onPumpHover} />
         </group>
       </group>
       <Mist rig={rig} nozzleRef={nozzleRef} color={segments[segments.length - 1]?.color ?? "#ffffff"} reducedMotion={reducedMotion} />

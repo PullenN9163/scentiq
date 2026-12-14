@@ -11,8 +11,15 @@ export const BUBBLES = 24;
 export const DIP_TUBE_RADIUS = 0.018;
 
 export type LiquidUniforms = {
-  /** Free-surface normal, world space. */
-  uN: { value: THREE.Vector3 };
+  /** The water's surface heights and slopes (RGBA = height, d/dx, d/dz, 1) in the water's frame. */
+  uWater: { value: THREE.Texture | null };
+  /** World directions of the water frame's x and z axes: the water turns on its own when spun. */
+  uFluidX: { value: THREE.Vector3 };
+  uFluidZ: { value: THREE.Vector3 };
+  /** Radius the water texture spans. */
+  uWaterRadius: { value: number };
+  /** Whirlpool depth from the water's own spin: omega^2 / 2g. */
+  uVortex: { value: number };
   /** Centre of the inner floor, world space. */
   uBottom: { value: THREE.Vector3 };
   /** Bottle's up axis, world space. */
@@ -23,40 +30,40 @@ export type LiquidUniforms = {
   uBands: { value: number[] };
   uColors: { value: THREE.Color[] };
   uCount: { value: number };
-  /** Ripple amplitude, wavenumber, phase. */
-  uRipple: { value: THREE.Vector3 };
-  /** Layer shear from spinning: amplitude, phase. */
-  uSwirl: { value: THREE.Vector2 };
   /** Bubble centres (world) and radii; radius 0 is an empty slot. */
   uBubbles: { value: THREE.Vector4[] };
 };
 
 export function createLiquidUniforms(): LiquidUniforms {
   return {
-    uN: { value: new THREE.Vector3(0, 1, 0) },
+    uWater: { value: null },
+    uFluidX: { value: new THREE.Vector3(1, 0, 0) },
+    uFluidZ: { value: new THREE.Vector3(0, 0, 1) },
+    uWaterRadius: { value: 0.6 },
+    uVortex: { value: 0 },
     uBottom: { value: new THREE.Vector3() },
     uAxis: { value: new THREE.Vector3(0, 1, 0) },
     uLevel: { value: 0.1 },
     uBands: { value: new Array(MAX_BANDS).fill(10) },
     uColors: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Color("#ffffff")) },
     uCount: { value: 1 },
-    uRipple: { value: new THREE.Vector3(0, 22, 0) },
-    uSwirl: { value: new THREE.Vector2(0, 0) },
     uBubbles: { value: Array.from({ length: BUBBLES }, () => new THREE.Vector4(0, 0, 0, 0)) },
   };
 }
 
 const LIQUID_PARS = /* glsl */ `
 varying vec3 vLiqWorld;
-uniform vec3 uN;
+uniform sampler2D uWater;
+uniform vec3 uFluidX;
+uniform vec3 uFluidZ;
+uniform float uWaterRadius;
+uniform float uVortex;
 uniform vec3 uBottom;
 uniform vec3 uAxis;
 uniform float uLevel;
 uniform float uBands[${MAX_BANDS}];
 uniform vec3 uColors[${MAX_BANDS}];
 uniform int uCount;
-uniform vec3 uRipple;
-uniform vec2 uSwirl;
 uniform vec4 uBubbles[${BUBBLES}];
 vec3 liqAttenuation = vec3(1.0);
 vec3 liqSurfaceNormal = vec3(0.0, 1.0, 0.0);
@@ -64,29 +71,28 @@ vec3 liqSurfaceNormal = vec3(0.0, 1.0, 0.0);
 
 const LIQUID_CLIP = /* glsl */ `
 {
+  // Still water lies level in the world; the simulated waves and the whirlpool from the
+  // water's own spin ride on top of that level.
   vec3 rel = vLiqWorld - uBottom;
-  float along = dot(uAxis, uN);
-  float d = dot(rel, uN);
-  vec3 radial = rel - uAxis * dot(rel, uAxis);
-  float r = length(radial);
-  // Ripples ringing out from the middle after a tap, fading toward the glass.
-  float wave = cos(r * uRipple.y - uRipple.z);
-  float ripple = uRipple.x * wave * exp(-r * 1.6);
-  if (d > uLevel * along + ripple) discard;
-  float rippleSlope = -uRipple.x * uRipple.y * sin(r * uRipple.y - uRipple.z) * exp(-r * 1.6);
-  vec3 outward = r > 1e-4 ? radial / r : vec3(0.0);
-  liqSurfaceNormal = normalize(uN - outward * rippleSlope);
+  float along = max(uAxis.y, 0.2);
+  vec2 p = vec2(dot(rel, uFluidX), dot(rel, uFluidZ));
+  vec4 water = texture2D(uWater, p / (2.0 * uWaterRadius) + 0.5);
+  float vortex = uVortex * (dot(p, p) - 0.5 * uWaterRadius * uWaterRadius);
+  float surface = uLevel * along + water.r + vortex;
+  if (rel.y > surface) discard;
+  vec2 slope = water.gb + 2.0 * uVortex * p;
+  liqSurfaceNormal = normalize(vec3(0.0, 1.0, 0.0) - uFluidX * slope.x - uFluidZ * slope.y);
 
-  // Bands are horizontal layers: measure height along gravity, then let a slow swirl
-  // feather the boundaries the way layered liquids shear when the bottle spins.
-  float h = d / max(along, 0.2);
-  float angle = atan(radial.z, radial.x);
-  h += uSwirl.x * sin(angle * 2.0 + uSwirl.y + h * 5.0) * smoothstep(0.0, 0.5, r);
+  // Layers move with the water: each boundary sits at the same fraction of the local depth,
+  // so a wave lifts the whole column, and the colours blend softly into one another.
+  float h = rel.y / along;
+  float depth = max(surface / along, 0.05);
+  float hh = h * uLevel / depth;
   vec3 tint = uColors[0];
   for (int i = 1; i < ${MAX_BANDS}; i++) {
     if (i >= uCount) break;
     float edge = uBands[i - 1];
-    tint = mix(tint, uColors[i], smoothstep(edge - 0.03, edge + 0.03, h));
+    tint = mix(tint, uColors[i], smoothstep(edge - 0.07, edge + 0.07, hh));
   }
   liqAttenuation = tint;
 }
@@ -134,7 +140,7 @@ export function createLiquidMaterial(uniforms: LiquidUniforms, cap: boolean) {
 
 /** Light transmitted through the liquid: a warm back light attenuated along the path length. */
 const LIQUID_LIGHT = /* glsl */ `
-  vec3 liqSigma = -log(clamp(liqAttenuation, vec3(0.02), vec3(0.999))) / 0.62;
+  vec3 liqSigma = -log(clamp(liqAttenuation, vec3(0.02), vec3(0.999))) / 1.5;
   vec3 liqT = exp(-liqSigma * liqPath);
   vec3 liqLight = vec3(1.0, 0.97, 0.92) * 1.15 * liqT * (0.55 + 0.45 * liqGlow);
 

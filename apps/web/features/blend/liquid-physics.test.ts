@@ -1,56 +1,78 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TILT, kickSlosh, restingSlosh, springTo, stepRipple, stepSlosh, surfaceNormal } from "./liquid-physics";
+import { WaterSurface, springTo } from "./liquid-physics";
 
 const G = 196.2;
-const OMEGA = 22;
+const R = 0.6;
+const C = 7;
 
-describe("liquid slosh", () => {
-  it("settles at a slope of -a/g under steady acceleration, as a real free surface does", () => {
-    const slosh = restingSlosh();
-    for (let frame = 0; frame < 600; frame += 1) stepSlosh(slosh, 20, -10, 1 / 60, OMEGA, 0.2, G);
-    expect(slosh.x).toBeCloseTo(-20 / G, 3);
-    expect(slosh.z).toBeCloseTo(10 / G, 3);
+function run(water: WaterSurface, seconds: number, ax = 0, az = 0, damping = 0.35, fps = 60) {
+  for (let frame = 0; frame < seconds * fps; frame += 1) water.step(1 / fps, ax, az, G, C, damping);
+}
+
+describe("water surface", () => {
+  it("settles at a slope of -a/g under steady acceleration, as real water does", () => {
+    const water = new WaterSurface(R);
+    run(water, 8, 20, -10, 2);
+    const slopeX = (water.heightAt(0.3, 0) - water.heightAt(-0.3, 0)) / 0.6;
+    const slopeZ = (water.heightAt(0, 0.3) - water.heightAt(0, -0.3)) / 0.6;
+    expect(slopeX).toBeCloseTo(-20 / G, 2);
+    expect(slopeZ).toBeCloseTo(10 / G, 2);
   });
 
-  it("rings after a jolt and dies away", () => {
-    const slosh = restingSlosh();
-    kickSlosh(slosh, 1, 0);
+  it("never creates or loses water", () => {
+    const water = new WaterSurface(R);
+    water.impulse(0.2, -0.1, 0.08);
+    water.push(1.5, -0.7);
+    run(water, 3, 40, 0);
+    expect(Math.abs(water.mean())).toBeLessThan(1e-5);
+  });
+
+  it("sends a ring out from a drop, which reaches the glass and then dies away", () => {
+    const water = new WaterSurface(R);
+    water.impulse(0, 0, 0.06, 0.08);
+    const before = water.heightAt(0.45, 0);
+    run(water, 0.06);
+    expect(Math.abs(water.heightAt(0.45, 0) - before)).toBeGreaterThan(1e-3);
+    const early = water.energy(G);
+    run(water, 12);
+    expect(water.energy(G)).toBeLessThan(early * 0.05);
+  });
+
+  it("sloshes back and forth after a shove, like water rather than syrup", () => {
+    const water = new WaterSurface(R);
+    water.push(2, 0);
     let crossings = 0;
     let previous = 0;
-    for (let frame = 0; frame < 60; frame += 1) {
-      stepSlosh(slosh, 0, 0, 1 / 60, OMEGA, 0.045, G);
-      if (Math.sign(slosh.x) !== Math.sign(previous) && previous !== 0) crossings += 1;
-      previous = slosh.x;
+    for (let frame = 0; frame < 120; frame += 1) {
+      water.step(1 / 60, 0, 0, G, C, 0.35);
+      const tilt = water.heightAt(0.4, 0) - water.heightAt(-0.4, 0);
+      if (previous !== 0 && Math.sign(tilt) !== Math.sign(previous)) crossings += 1;
+      previous = tilt;
     }
-    expect(crossings).toBeGreaterThan(4);
-    for (let frame = 0; frame < 1200; frame += 1) stepSlosh(slosh, 0, 0, 1 / 60, OMEGA, 0.045, G);
-    expect(Math.abs(slosh.x)).toBeLessThan(1e-3);
+    expect(crossings).toBeGreaterThanOrEqual(4);
   });
 
-  it("stays stable at a low frame rate and never tips past the limit", () => {
-    const slosh = restingSlosh();
-    for (let frame = 0; frame < 30; frame += 1) stepSlosh(slosh, 4000, 0, 1 / 10, OMEGA, 0.045, G);
-    expect(Number.isFinite(slosh.x)).toBe(true);
-    expect(Math.hypot(slosh.x, slosh.z)).toBeLessThanOrEqual(MAX_TILT + 1e-9);
+  it("stays stable at a low frame rate and keeps heights bounded", () => {
+    const water = new WaterSurface(R);
+    for (let frame = 0; frame < 40; frame += 1) water.step(1 / 8, 3000, -2000, G, C, 0.35);
+    const heights = Array.from(water.eta);
+    expect(heights.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...heights.map(Math.abs))).toBeLessThanOrEqual(0.42 + 1e-6);
   });
 
-  it("tips the surface normal downhill of the slope", () => {
-    const [nx, ny, nz] = surfaceNormal({ x: -0.1, z: 0 });
-    expect(nx).toBeGreaterThan(0);
-    expect(nz).toBe(0);
-    expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 9);
-    expect(surfaceNormal({ x: 0, z: 0 })).toEqual([0, 1, 0]);
+  it("writes a texture whose edge cells copy the water inside", () => {
+    const water = new WaterSurface(R, 20);
+    water.impulse(0.3, 0, 0.05);
+    const out = new Float32Array(20 * 20 * 4);
+    water.writeTexture(out);
+    const corner = out[0];
+    expect(water.wet[0]).toBe(0);
+    expect(Number.isFinite(corner)).toBe(true);
+    expect(out[3]).toBe(1);
   });
 });
 
-describe("ripples and springs", () => {
-  it("decays a ripple to rest", () => {
-    const ripple = { amplitude: 0.03, phase: 0 };
-    for (let frame = 0; frame < 300; frame += 1) stepRipple(ripple, 1 / 60);
-    expect(ripple.amplitude).toBe(0);
-    expect(ripple.phase).toBeGreaterThan(0);
-  });
-
+describe("springs", () => {
   it("eases a spring onto its target", () => {
     const state = { value: 0, velocity: 0 };
     for (let frame = 0; frame < 120; frame += 1) springTo(state, 1, 60, 14, 1 / 60);

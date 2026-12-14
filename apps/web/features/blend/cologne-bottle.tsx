@@ -32,10 +32,11 @@ function labelFonts(element: Element) {
 }
 
 /**
- * The blend as a round, heavy-glass cologne bottle with a working pump: press the cap to spray,
- * drag to spin or tilt it and the liquid sloshes. Liquid bands are sized by each scent's share
- * of the sprays. Without WebGL (or if the scene fails) the SVG flask is shown instead.
- * Decorative; the same information is in text beside it.
+ * The blend as a round, heavy-glass apothecary bottle with lettering printed on the glass and a
+ * black cap that presses to spray. Drag to carry, spin or tilt it and the liquid moves like
+ * water. Liquid bands are sized by each scent's share of the sprays. Without WebGL (or if the
+ * scene fails) the SVG flask is shown instead. Decorative; the same information is in text
+ * beside it.
  */
 export function CologneBottle({
   layers,
