@@ -46,13 +46,16 @@ describe("spray mist", () => {
   it("finishes cleanly, with no invalid sizes or opacities", () => {
     const system = new MistSystem(1500, DEFAULT_MIST, seeded(11));
     system.spray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, 0.5);
+    let invalid = 0;
     for (let frame = 0; frame < 60 * 3; frame += 1) {
       system.step(1 / 30);
       for (let index = 0; index < system.capacity; index += 1) {
-        expect(Number.isFinite(system.alphas[index])).toBe(true);
-        expect(system.alphas[index]).toBeGreaterThanOrEqual(0);
+        const alpha = system.alphas[index];
+        const size = system.sizes[index];
+        if (!Number.isFinite(alpha) || alpha < 0 || !Number.isFinite(size)) invalid += 1;
       }
     }
+    expect(invalid).toBe(0);
     expect(system.active).toBe(false);
   });
 });
