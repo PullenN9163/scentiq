@@ -22,21 +22,32 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
+/** The page's own type families (set on <html>), so the bottle's label matches the studio. */
+function labelFonts(element: Element) {
+  const style = getComputedStyle(element);
+  return {
+    serif: style.getPropertyValue("--font-serif").trim() || "Georgia, 'Times New Roman', serif",
+    sans: style.getPropertyValue("--font-sans").trim() || "system-ui, -apple-system, 'Segoe UI', sans-serif",
+  };
+}
+
 /**
- * The blend as a 3D cologne bottle with a pump atomizer: glass shell, gold collar, liquid bands
- * sized by each scent's share of the sprays. Without WebGL (or if the scene fails) the SVG flask
- * is shown instead. Decorative; the same information is in text beside it.
+ * The blend as a round, heavy-glass cologne bottle with a working pump: press the cap to spray,
+ * drag to spin or tilt it and the liquid sloshes. Liquid bands are sized by each scent's share
+ * of the sprays. Without WebGL (or if the scene fails) the SVG flask is shown instead.
+ * Decorative; the same information is in text beside it.
  */
 export function CologneBottle({
   layers,
   fill,
-  title,
+  names,
   percent,
   sprayKey,
 }: {
   layers: readonly FlaskLayer[];
   fill: number;
-  title: string;
+  /** Scent names for the label, in pour order. */
+  names: readonly string[];
   percent: number | null;
   /** Changes whenever a scent is added, which fires the atomizer. */
   sprayKey: string;
@@ -55,10 +66,11 @@ export function CologneBottle({
           layers={layers as readonly BottleLayer[]}
           colorOf={colorOf}
           fill={fill}
-          title={title}
+          names={names}
           percent={percent}
           sprayKey={sprayKey}
           reducedMotion={effectsReduced()}
+          fonts={labelFonts(document.documentElement)}
         />
       </SceneBoundary>
     </div>

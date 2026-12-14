@@ -304,7 +304,7 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
               <Plate fragrance={plateFragrance(lastAddedFragrance)} accord={accordFor(lastAddedFragrance)} className={styles.ghostPlate} decorative compact />
             </motion.div>
           ) : null}
-          <CologneBottle layers={layers} fill={fill} title={items ? items.map((item) => item.fragrance.name).join(" + ") : "Your blend"} percent={target} sprayKey={state.lastAdded ? `${state.lastAdded}:${state.ids.length}` : ""} />
+          <CologneBottle layers={layers} fill={fill} names={items ? items.map((item) => item.fragrance.name) : []} percent={target} sprayKey={state.lastAdded ? `${state.lastAdded}:${state.ids.length}` : ""} />
           {state.ids.length === 0 ? <p className={styles.prompt}>Tap or drag a bottle into the flask</p> : null}
           {state.ids.length === 1 ? <p className={styles.prompt}>Add a second bottle</p> : null}
         </div>
