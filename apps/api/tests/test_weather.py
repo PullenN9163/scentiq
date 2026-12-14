@@ -560,3 +560,41 @@ def test_forecasts_are_private_to_each_member(session: Session) -> None:
     with pytest.raises(ApiError) as error:
         _service(session, provider).forecast(second.id)
     assert error.value.code == "location_required"
+
+
+def test_shared_weather_cache_preserves_age_and_member_scope(session: Session) -> None:
+    from test_plan_query_budget import count_statements
+
+    first = make_user(session, email="weather-one@example.test")
+    second = make_user(session, email="weather-two@example.test")
+    provider = FakeProvider()
+    for user in (first, second):
+        _save_location(session, user.id, provider, "Leeds")
+    with count_statements(session) as counts:
+        _service(session, provider).forecast(first.id)
+    assert counts["INSERT weather_snapshots"] == 1
+    _service(session, provider, NOW + timedelta(minutes=3)).forecast(second.id)
+    assert provider.forecast_calls == 1
+    repo = WeatherRepository(session)
+    a = repo.get_day(first.id, NOW.date())
+    b = repo.get_day(second.id, NOW.date())
+    assert a and b and a.id != b.id and a.fetched_at == b.fetched_at
+    repo.delete_from(second.id, NOW.date())
+    _service(session, provider, NOW + timedelta(minutes=6)).forecast(second.id)
+    assert provider.forecast_calls == 2
+
+
+def test_duplicate_provider_days_are_written_once(session: Session) -> None:
+    class DuplicateDays(FakeProvider):
+        def daily_forecast(self, *args: Any, **kwargs: Any) -> list[DailyForecast]:
+            from dataclasses import replace
+
+            days = super().daily_forecast(*args, **kwargs)
+            return [*days, replace(days[0], temperature_max_celsius=Decimal("24"))]
+
+    user = make_user(session, email="duplicate-days@example.test")
+    provider = DuplicateDays()
+    _save_location(session, user.id, provider, "Leeds")
+    result = _service(session, provider).forecast(user.id)
+    assert len(result.days) == 7
+    assert result.days[0].high_celsius == 24

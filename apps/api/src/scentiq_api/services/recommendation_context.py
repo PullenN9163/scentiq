@@ -7,7 +7,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from scentiq_api.models import UserPreference
+from scentiq_api.models import UserPreference, WeatherSnapshot
 from scentiq_api.repositories.weather import WeatherRepository
 from scentiq_api.services.weather import FORECAST_TTL, _aware, zone_for
 
@@ -24,6 +24,21 @@ class RecommendationContextBuilder:
         self, session: Session, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     ) -> None:
         self.session, self.clock = session, clock
+        self._days: dict[tuple[UUID, date], WeatherSnapshot | None] = {}
+
+    def preload(self, user_id: UUID, first: date, days: int, label: str | None) -> None:
+        """One plan-local read, including negative entries for missing forecast days."""
+        self._days = {(user_id, first + timedelta(days=i)): None for i in range(days)}
+        if label:
+            for row in WeatherRepository(self.session).list_from(
+                user_id, first, location_label=label, limit=days
+            ):
+                self._days[user_id, row.forecast_at.date()] = row
+
+    def _weather(self, user_id: UUID, day: date) -> WeatherSnapshot | None:
+        if (user_id, day) in self._days:
+            return self._days[user_id, day]
+        return WeatherRepository(self.session).get_day(user_id, day)
 
     def build(
         self,
@@ -43,7 +58,7 @@ class RecommendationContextBuilder:
         preferences = self.session.get(UserPreference, user_id)
         zone = zone_for(preferences.timezone if preferences else None)
         local = when.astimezone(zone)
-        weather = WeatherRepository(self.session).get_day(user_id, local.date())
+        weather = self._weather(user_id, local.date())
         if weather and (not preferences or weather.location_label != preferences.location_label):
             weather = None
         context: dict[str, object] = {
@@ -124,7 +139,6 @@ class RecommendationContextBuilder:
         start = when.astimezone(UTC)
         end = start + timedelta(minutes=duration)
         hour = start.replace(minute=0, second=0, microsecond=0)
-        repository = WeatherRepository(self.session)
         snapshots = {}
         temperatures, lows, humidities, probabilities = [], [], [], []
         conditions, fetched = [], []
@@ -144,7 +158,7 @@ class RecommendationContextBuilder:
         while hour < end:
             day = hour.astimezone(zone).date()
             if day not in snapshots:
-                snapshots[day] = repository.get_day(user_id, day)
+                snapshots[day] = self._weather(user_id, day)
             snapshot = snapshots[day]
             if snapshot is None or snapshot.location_label != location_label:
                 complete, hourly_only = False, False
