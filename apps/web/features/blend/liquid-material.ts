@@ -20,6 +20,10 @@ export type LiquidUniforms = {
   uWaterRadius: { value: number };
   /** Whirlpool depth from the water's own spin: omega^2 / 2g. */
   uVortex: { value: number };
+  /** Wavenumber of the first sloshing mode: surface motion fades with depth as cosh(k z). */
+  uWaveK: { value: number };
+  /** How stirred the layers are by sloshing, 0-1: their boundaries blur, then settle. */
+  uStir: { value: number };
   /** Centre of the inner floor, world space. */
   uBottom: { value: THREE.Vector3 };
   /** Bottle's up axis, world space. */
@@ -41,6 +45,8 @@ export function createLiquidUniforms(): LiquidUniforms {
     uFluidZ: { value: new THREE.Vector3(0, 0, 1) },
     uWaterRadius: { value: 0.6 },
     uVortex: { value: 0 },
+    uWaveK: { value: 3 },
+    uStir: { value: 0 },
     uBottom: { value: new THREE.Vector3() },
     uAxis: { value: new THREE.Vector3(0, 1, 0) },
     uLevel: { value: 0.1 },
@@ -58,6 +64,8 @@ uniform vec3 uFluidX;
 uniform vec3 uFluidZ;
 uniform float uWaterRadius;
 uniform float uVortex;
+uniform float uWaveK;
+uniform float uStir;
 uniform vec3 uBottom;
 uniform vec3 uAxis;
 uniform float uLevel;
@@ -83,16 +91,20 @@ const LIQUID_CLIP = /* glsl */ `
   vec2 slope = water.gb + 2.0 * uVortex * p;
   liqSurfaceNormal = normalize(vec3(0.0, 1.0, 0.0) - uFluidX * slope.x - uFluidZ * slope.y);
 
-  // Layers move with the water: each boundary sits at the same fraction of the local depth,
-  // so a wave lifts the whole column, and the colours blend softly into one another.
+  // Water sloshes at the top and is still below: a surface wave of height w moves the water at
+  // height z by w * cosh(k z) / cosh(k L), as in a real tank. So the layers ride the waves near
+  // the surface while the bottom barely stirs (moving them all as one is what looks like jelly).
   float h = rel.y / along;
-  float depth = max(surface / along, 0.05);
-  float hh = h * uLevel / depth;
+  float fade = cosh(uWaveK * clamp(h, 0.0, uLevel)) / cosh(uWaveK * max(uLevel, 0.05));
+  float hh = h - water.r * min(fade, 1.0) - vortex;
+  // Sloshing stirs the boundaries into each other in swirls; they settle as the water calms.
+  hh += uStir * 0.06 * sin(p.x * 9.0 + h * 7.0) * cos(p.y * 8.0 - h * 5.0);
+  float blend = 0.04 + 0.2 * uStir;
   vec3 tint = uColors[0];
   for (int i = 1; i < ${MAX_BANDS}; i++) {
     if (i >= uCount) break;
     float edge = uBands[i - 1];
-    tint = mix(tint, uColors[i], smoothstep(edge - 0.07, edge + 0.07, hh));
+    tint = mix(tint, uColors[i], smoothstep(edge - blend, edge + blend, hh));
   }
   liqAttenuation = tint;
 }
