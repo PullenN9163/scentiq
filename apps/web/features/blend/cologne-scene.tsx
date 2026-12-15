@@ -104,7 +104,19 @@ function Lettering({ names, percent, fonts }: { names: readonly string[]; percen
 /* Liquid                                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
-function Liquid({ segments, fill, rig, reducedMotion }: { segments: BottleSegment[]; fill: number; rig: BottleRig; reducedMotion: boolean }) {
+function Liquid({
+  segments,
+  fill,
+  rig,
+  reducedMotion,
+  backdrop,
+}: {
+  segments: BottleSegment[];
+  fill: number;
+  rig: BottleRig;
+  reducedMotion: boolean;
+  backdrop: THREE.Texture | null;
+}) {
   const [sim] = useState(() => new LiquidSim());
   const geometry = useMemo(() => lathe(liquidProfile(), 128), []);
   const table = useMemo(() => volumeTable(), []);
@@ -119,6 +131,11 @@ function Liquid({ segments, fill, rig, reducedMotion }: { segments: BottleSegmen
     },
     [geometry, body, cap, sim],
   );
+
+  useEffect(() => {
+    sim.setBackdrop(backdrop);
+    rig.wake();
+  }, [sim, backdrop, rig]);
 
   const shareKey = segments.map((segment) => segment.share).join(",");
   const colorKey = segments.map((segment) => segment.color).join(",");
@@ -385,7 +402,7 @@ function Bottle({
             />
           </mesh>
           <Caustic segments={segments} />
-          <Liquid segments={segments} fill={fill} rig={rig} reducedMotion={reducedMotion} />
+          <Liquid segments={segments} fill={fill} rig={rig} reducedMotion={reducedMotion} backdrop={backdrop} />
           <Lettering names={names} percent={percent} fonts={fonts} />
           <Atomizer rig={rig} nozzleRef={nozzleRef} onHover={onPumpHover} />
         </group>

@@ -13,14 +13,25 @@ import { MistSystem } from "./spray-mist";
 export const NOZZLE_TURN = 0.95;
 /** How far a press pushes the actuator down. */
 export const ACTUATOR_TRAVEL = 0.06;
-/** How quickly the water's motion dies away (1/s): low, so it keeps moving like water. */
-const WATER_DAMPING = 0.5;
+/** How quickly the water's motion dies away (1/s): it rocks a few times, then settles. */
+const WATER_DAMPING = 0.45;
 /** Scales the bottle's measured acceleration so a flick reads clearly on a phone-sized bottle. */
-const SLOSH_GAIN = 1.8;
+const SLOSH_GAIN = 1.2;
+/**
+ * Surface tension: damps short ripples fast while barely touching the slosh itself (about 3%/s
+ * on the first mode). Without it the non-dispersive solver piles ripples into spiky crests.
+ */
+const WATER_SMOOTHING = 0.05;
+/** How high a slosh may climb the glass (scene units). */
+const WATER_MAX_HEIGHT = 0.55;
 /** Seconds for the water to pick up (or lose) the bottle's spin through friction at the glass. */
 const SPIN_UP = 1.4;
+/** How much deeper than true scale the whirlpool is drawn, so a spin shows on screen. */
+const WHIRLPOOL_GAIN = 16;
+/** Deepest the whirlpool may dip, centre to rim (scene units). */
+const WHIRLPOOL_MAX_DEPTH = 0.22;
 /** How far a drag can carry the bottle sideways before it resists. */
-const MAX_SHIFT = 0.34;
+const MAX_SHIFT = 0.42;
 const TURN = Math.PI * 2;
 
 type Spring = { value: number; velocity: number };
@@ -129,9 +140,9 @@ export class BottleRig {
     this.dragX = x;
     this.dragY = y;
     this.moveStamp = stamp;
-    this.yaw.value += dx * 0.007;
+    this.yaw.value += dx * 0.005;
     // Follow the finger's speed, smoothed, for the throw on release.
-    this.yaw.velocity = this.yaw.velocity * 0.6 + ((dx * 0.007) / dt) * 0.4;
+    this.yaw.velocity = this.yaw.velocity * 0.6 + ((dx * 0.005) / dt) * 0.4;
     // The bottle is carried with the finger, rubber-banding at the edge of its reach.
     const reach = (x - this.dragStartX) * 0.004;
     this.shiftTarget = MAX_SHIFT * Math.tanh(reach / MAX_SHIFT);
@@ -162,11 +173,12 @@ export class BottleRig {
       }
       springTo(this.pitch, 0, 38, 7, dt);
     }
-    // Carried with the finger, then let go to swing home with a little overshoot.
-    if (this.dragging) springTo(this.shift, this.shiftTarget, 160, 22, dt);
-    else springTo(this.shift, 0, 55, 7, dt);
+    // Follows the finger tightly, and on release snaps home and stops dead (critically damped):
+    // the glass is rigid, so it is the water inside that keeps moving.
+    if (this.dragging) springTo(this.shift, this.shiftTarget, 220, 30, dt);
+    else springTo(this.shift, 0, 110, 21, dt);
     // Leans into its motion, the way a carried glass tips.
-    springTo(this.roll, clamp(-this.shift.velocity * 0.16, -0.3, 0.3), 70, 11, dt);
+    springTo(this.roll, clamp(-this.shift.velocity * 0.05, -0.22, 0.22), 90, 19, dt);
     if (tilt) {
       tilt.position.x = this.shift.value;
       tilt.rotation.x = this.pitch.value;
@@ -233,6 +245,8 @@ export class LiquidSim {
   /** The water's own spin (rad/s) and heading: it lags the bottle's, as real water does. */
   private spin = 0;
   private heading = 0;
+  /** How stirred the layers are, 0-1. */
+  private stir = 0;
   private lastCentre: THREE.Vector3 | null = null;
   private readonly lastVelocity = new THREE.Vector3();
   private readonly accel = new THREE.Vector3();
@@ -259,10 +273,19 @@ export class LiquidSim {
     this.texture.needsUpdate = true;
     this.uniforms.uWater.value = this.texture;
     this.uniforms.uWaterRadius.value = this.water.radius;
+    this.uniforms.uWaterInner.value = this.water.radius - 1.25 * this.water.dx;
+    // Wavenumber of the first sloshing mode: sets how quickly motion fades with depth.
+    this.uniforms.uWaveK.value = 1.8412 / this.water.radius;
   }
 
   dispose() {
     this.texture.dispose();
+  }
+
+  /** The studio sweep behind the bottle, which shows through the liquid. */
+  setBackdrop(texture: THREE.Texture | null) {
+    this.uniforms.uBackdrop.value = texture;
+    this.uniforms.uHasBackdrop.value = texture ? 1 : 0;
   }
 
   /** New pour targets. A new scent splashes in and releases bubbles as the level rises. */
@@ -311,7 +334,7 @@ export class LiquidSim {
       const velocity = scratch.velocity.copy(centre).sub(this.lastCentre).divideScalar(dt);
       const accel = scratch.accel.copy(velocity).sub(this.lastVelocity).divideScalar(dt);
       // Light low-pass: frame timing jitter would otherwise read as tiny jolts.
-      this.accel.lerp(accel.clampLength(0, GRAVITY * 0.8), 0.5);
+      this.accel.lerp(accel.clampLength(0, GRAVITY * 0.5), 0.5);
       this.lastVelocity.copy(velocity);
       this.lastCentre.copy(centre);
     } else this.lastCentre = centre.clone();
@@ -337,15 +360,26 @@ export class LiquidSim {
 
     // Wave speed chosen so the first sloshing mode rings as deep water in this bottle would.
     const radius = water.radius;
-    const waveSpeed = (sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
+    // (Slower than a 14 cm bottle: the bottle reads larger on screen, and a slow, heavy slosh is calmer.)
+    const waveSpeed = (0.6 * sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
     const ax = this.accel.x * fx.x + this.accel.z * fx.z;
     const az = this.accel.x * fz.x + this.accel.z * fz.z;
-    water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING);
+    water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING, WATER_MAX_HEIGHT, WATER_SMOOTHING);
+    // Sloshing stirs the layers together; they settle back slowly once the water calms.
+    const energy = water.energy(GRAVITY);
+    const stirTarget = clamp((Math.sqrt(energy) - 2) / 25, 0, 1);
+    this.stir += (stirTarget - this.stir) * (1 - Math.exp(-dt / (stirTarget > this.stir ? 0.15 : 2.5)));
+    uniforms.uStir.value = this.stir;
     water.writeTexture(this.texels);
     for (let index = 0; index < this.texels.length; index += 1) this.halfTexels[index] = THREE.DataUtils.toHalfFloat(this.texels[index]);
     this.texture.needsUpdate = true;
 
-    uniforms.uVortex.value = (this.spin * this.spin) / (2 * GRAVITY);
+    // At true scale a whirlpool in a bottle this size is a fraction of a millimetre deep, so it is
+    // exaggerated to be seen, and capped so repeated spins never empty the middle.
+    uniforms.uVortex.value = Math.min(
+      (WHIRLPOOL_GAIN * this.spin * this.spin) / (2 * GRAVITY),
+      WHIRLPOOL_MAX_DEPTH / (water.radius * water.radius),
+    );
     uniforms.uBottom.value.set(0, BOTTLE.floor, 0).applyMatrix4(world);
     uniforms.uAxis.value.set(0, 1, 0).transformDirection(world);
     uniforms.uLevel.value = this.level.value;
@@ -356,7 +390,8 @@ export class LiquidSim {
 
     const bubbling = this.stepBubbles(dt, world);
     const moving =
-      water.energy(GRAVITY) > 2e-3 ||
+      energy > 2e-3 ||
+      this.stir > 0.01 ||
       Math.abs(this.spin) > 0.02 ||
       Math.abs(this.level.value - targets.level) > 1e-4 ||
       bubbling;

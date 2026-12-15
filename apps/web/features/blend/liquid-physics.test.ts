@@ -60,6 +60,23 @@ describe("water surface", () => {
     expect(Math.max(...heights.map(Math.abs))).toBeLessThanOrEqual(0.42 + 1e-6);
   });
 
+  it("calms down after a burst of sprays, whatever the frame rate", () => {
+    // Smoothing applied out of step with the waves once grew grid-sized ripples until they
+    // filled the surface as spikes; it must only ever take energy away.
+    for (const fps of [30, 60, 120]) {
+      const water = new WaterSurface(R);
+      for (let frame = 0; frame < fps * 3; frame += 1) {
+        if (frame % Math.round(fps / 15) === 0) {
+          water.push(Math.sin(frame / 10) * 0.5, Math.cos(frame / 10) * 0.5);
+          water.impulse(0, 0, -0.035, 0.1);
+        }
+        water.step(1 / fps, 0, 0, G, C, 0.22, 0.55, 0.05);
+      }
+      for (let frame = 0; frame < fps * 6; frame += 1) water.step(1 / fps, 0, 0, G, C, 0.22, 0.55, 0.05);
+      expect(Math.max(...Array.from(water.eta).map(Math.abs))).toBeLessThan(0.05);
+    }
+  });
+
   it("writes a texture whose edge cells copy the water inside", () => {
     const water = new WaterSurface(R, 20);
     water.impulse(0.3, 0, 0.05);
