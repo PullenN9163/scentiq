@@ -18,6 +18,7 @@ class DashboardPageResponse(BaseModel):
     me: MeResponse
     insights: CollectionInsightsResponse
     recent_wears: list[WearLogResponse]
+    has_calendar_connections: bool | None = None
 
 
 class LayeringPageResponse(BaseModel):

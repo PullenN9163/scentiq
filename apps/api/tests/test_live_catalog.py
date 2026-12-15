@@ -89,7 +89,8 @@ def test_custom_fragrance_populates_folded_search_text(session: Session) -> None
 def test_search_reuses_sort_join_for_brand(session: Session) -> None:
     user = make_user(session, email="brand-join@example.test")
     brand = make_brand(session, name="Test House")
-    make_fragrance(session, brand=brand, name="Example")
+    make_fragrance(session, brand=brand, name="Example", accords=("amber", "rose", "musk"))
+    make_fragrance(session, brand=brand, name="Second")
     session.flush()
     user_id = user.id
     session.expunge_all()
@@ -101,12 +102,14 @@ def test_search_reuses_sort_join_for_brand(session: Session) -> None:
     connection = session.connection()
     event.listen(connection, "before_cursor_execute", capture, named=True)
     try:
-        result = FragranceRepository(session).search(user_id)
+        result = FragranceRepository(session).search(user_id, limit=2, sort="name")
+        assert [item.name for item in result] == ["Example", "Second"]
+        assert len(result[0].accord_links) == 3
         assert result[0].brand.name == "Test House"
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert sql[0].count("join brands") == 1
-    assert len(sql) == 2  # Summary and batched accord links, no lazy brand reads.
+    assert len(sql) == 1  # Bounded summaries include brand and accords.
 
 
 def test_catalog_search_uses_the_indexed_folded_document_only(session: Session) -> None:

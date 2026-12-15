@@ -1303,6 +1303,8 @@ export interface components {
         };
         /** DashboardPageResponse */
         DashboardPageResponse: {
+            /** Has Calendar Connections */
+            has_calendar_connections?: boolean | null;
             insights: components["schemas"]["CollectionInsightsResponse"];
             me: components["schemas"]["MeResponse"];
             /** Recent Wears */

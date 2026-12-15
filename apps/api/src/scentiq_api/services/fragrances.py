@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 
 from scentiq_api.catalog_import.normalize import fold
+from scentiq_api.database import mark_response_cache_hit
 from scentiq_api.errors import conflict, not_found
 from scentiq_api.models import Fragrance
 from scentiq_api.repositories import FragranceRepository
@@ -84,6 +85,7 @@ class FragranceService:
         if cache is not None and offset == 0:
             hit = cache.get(key)
             if hit is not None and not self._repository.has_custom_entries(user_id):
+                mark_response_cache_hit()
                 return hit
         results = [
             to_fragrance_summary(item)

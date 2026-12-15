@@ -1,6 +1,7 @@
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -91,3 +92,45 @@ def test_queue_timer_excludes_connection_creation() -> None:
     finally:
         query_stats.reset(token)
         engine.dispose()
+
+
+def test_hot_connections_skip_ping_but_failed_idle_ping_reconnects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scentiq_api.database import _check_idle_connections
+
+    engine = create_engine("sqlite://", poolclass=RequestPool, pool_size=1, max_overflow=0)
+    _check_idle_connections(engine)
+    calls: list[object] = []
+
+    def failed_ping(connection: object) -> bool:
+        calls.append(connection)
+        return False
+
+    monkeypatch.setattr(engine.dialect, "do_ping", failed_ping)
+    now = [0.0]
+    monkeypatch.setattr("scentiq_api.database.perf_counter", lambda: now[0])
+    try:
+        with engine.connect() as fresh:
+            original = fresh.connection.driver_connection
+        now[0] = 4
+        with engine.connect() as hot:
+            assert hot.connection.driver_connection is original
+        assert calls == []
+        now[0] = 15
+        with engine.connect() as recovered:
+            assert calls == [original]
+            assert recovered.connection.driver_connection is not original
+            assert recovered.scalar(text("SELECT 1")) == 1
+    finally:
+        engine.dispose()
+
+
+def test_cgroup_v1_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scentiq_api.logging import cpu_counters
+
+    stats = tmp_path / "cpu.stat"
+    monkeypatch.setattr("scentiq_api.logging._CPU_STATS", (tmp_path / "missing", stats))
+    assert cpu_counters() == {}
+    stats.write_text("nr_periods 12\nnr_throttled 2\nthrottled_time 10000\n")
+    assert cpu_counters() == {"nr_periods": 12, "nr_throttled": 2}

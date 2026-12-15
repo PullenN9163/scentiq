@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function mockReads(location: string | null, status = 200) {
+function mockReads(location: string | null, status = 200, connected?: boolean) {
   vi.stubEnv("API_INTERNAL_URL", "https://api.example.test");
   const paths: string[] = [];
   const me = { preferences: { location, timezone: "UTC" } };
@@ -17,7 +17,7 @@ function mockReads(location: string | null, status = 200) {
     const path = url.split("/api/v1/")[1];
     paths.push(path);
     if (path === "page-data/dashboard?lite=true") {
-      return Response.json({ me, insights: { total_items: 0 } }, { status });
+      return Response.json({ me, has_calendar_connections: connected, insights: { total_items: 0 } }, { status });
     }
     if (path === "me") return Response.json(me);
     if (path === "recommendations/week") return Response.json({ local_date: "2026-11-01" });
@@ -47,4 +47,11 @@ it("does not retry a rejected identity with another profile endpoint", async () 
   const paths = mockReads(null, 401);
   await expect(WeekBoundary()).rejects.toMatchObject({ kind: "unauthorized" });
   expect(paths).not.toContain("me");
+});
+
+it("skips the extra connection read only for a confirmed disconnected profile", async () => {
+  const paths = mockReads(null, 200, false);
+  const view = await WeekBoundary();
+  expect(paths).toEqual(["page-data/dashboard?lite=true", "recommendations/week"]);
+  expect(view.props.calendar).toEqual({ status: "not_connected" });
 });

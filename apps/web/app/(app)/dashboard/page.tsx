@@ -30,20 +30,19 @@ async function DashboardBoundary({ atelier }: { atelier: boolean }) {
   let page: DashboardPageData;
   let weather: WeatherResult;
   let calendar: CalendarResult;
-  // Started with the others so the pick never waits behind them. A failure here
-  // degrades the pick, not the whole page.
-  // Atelier fetches Week for its own preview. Avoid a second, competing build.
-  const todayPath = atelier ? "/api/v1/recommendations/today?warm_week=false" : "/api/v1/recommendations/today";
-  const planRequest = apiClient.get<WearPlan>(todayPath).then(
-    (value): { plan?: WearPlan; failure?: unknown } => ({ plan: value }),
-    (error: unknown): { plan?: WearPlan; failure?: unknown } => ({ failure: error }),
-  );
+  let pick: { plan?: WearPlan; failure?: unknown };
   try {
-    const pageRequest = atelier ? getDashboardLite() : getDashboardPage();
-    [page, weather, calendar] = await Promise.all([
-      pageRequest,
-      pageRequest.then(({ me }) => getWeather(me.preferences.location)),
-      getCalendarAround(),
+    // Release the profile read before starting another database-heavy request.
+    page = await (atelier ? getDashboardLite() : getDashboardPage());
+    // Atelier fetches Week for its own preview. Avoid a second, competing build.
+    const todayPath = atelier ? "/api/v1/recommendations/today?warm_week=false" : "/api/v1/recommendations/today";
+    [pick, weather, calendar] = await Promise.all([
+      apiClient.get<WearPlan>(todayPath).then(
+        (plan) => ({ plan }),
+        (failure: unknown) => ({ failure }),
+      ),
+      getWeather(page.me.preferences.location),
+      page.has_calendar_connections === false ? { status: "not_connected" } as const : getCalendarAround(),
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") {
@@ -55,7 +54,7 @@ async function DashboardBoundary({ atelier }: { atelier: boolean }) {
     throw error;
   }
 
-  const { plan, failure } = await planRequest;
+  const { plan, failure } = pick;
   if (failure !== undefined && !(failure instanceof ApiError)) throw failure;
   if (failure instanceof ApiError && failure.kind === "unauthorized") throw failure;
   const planFailed = failure !== undefined;

@@ -1,12 +1,35 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from scentiq_api.models import AsyncJob, RecommendationSnapshot, RecommendationState, User
+from scentiq_api.models import (
+    AsyncJob,
+    RecommendationSnapshot,
+    RecommendationState,
+    User,
+    WearLog,
+    WeatherSnapshot,
+)
+from scentiq_api.models.layer_stacks import LayerStack, LayerStackWear
+from scentiq_api.models.learning import InteractionEvent
+from scentiq_api.models.planning import CalendarConnection
+
+
+class WearCacheVersion(NamedTuple):
+    input_version: int
+    updated_at: datetime | None
+    wears: int
+    stacks: int
+    stack_updated_at: datetime | None
+    stack_wears: int
+    interactions: int
+    weather_at: datetime | None
+    has_calendar: bool
 
 
 class HybridJobRepository:
@@ -66,13 +89,46 @@ class HybridJobRepository:
             .limit(1)
         )
 
-    def wear_cache_version(self, user_id: UUID) -> tuple[int, datetime | None]:
+    def wear_cache_version(self, user_id: UUID) -> WearCacheVersion:
+        """Read all signals in one snapshot, including writes outside hybrid jobs."""
         row = self._session.execute(
-            select(RecommendationState.input_version, RecommendationState.updated_at).where(
-                RecommendationState.user_id == user_id
+            select(
+                func.coalesce(RecommendationState.input_version, 0),
+                RecommendationState.updated_at,
+                select(func.count())
+                .select_from(WearLog)
+                .where(WearLog.user_id == user_id)
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(LayerStack)
+                .where(LayerStack.user_id == user_id)
+                .scalar_subquery(),
+                select(func.max(LayerStack.updated_at))
+                .where(LayerStack.user_id == user_id)
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(LayerStackWear)
+                .where(LayerStackWear.user_id == user_id)
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(InteractionEvent)
+                .where(
+                    InteractionEvent.user_id == user_id,
+                    InteractionEvent.event_type.in_(
+                        ("like", "dislike", "stack_save", "stack_discard", "stack_wear")
+                    ),
+                )
+                .scalar_subquery(),
+                select(func.max(WeatherSnapshot.fetched_at))
+                .where(WeatherSnapshot.user_id == user_id)
+                .scalar_subquery(),
+                select(CalendarConnection.id).where(CalendarConnection.user_id == user_id).exists(),
             )
-        ).one_or_none()
-        return (row[0], row[1]) if row else (0, None)
+            .select_from(User)
+            .outerjoin(RecommendationState, RecommendationState.user_id == User.id)
+            .where(User.id == user_id)
+        ).one()
+        return WearCacheVersion(*row)
 
     def invalidate_wear_cache(self, user_id: UUID) -> None:
         """Invalidate all replicas in the action transaction without enqueueing a hybrid job."""

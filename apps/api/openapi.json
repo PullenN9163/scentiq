@@ -1323,6 +1323,17 @@
       },
       "DashboardPageResponse": {
         "properties": {
+          "has_calendar_connections": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Calendar Connections"
+          },
           "insights": {
             "$ref": "#/components/schemas/CollectionInsightsResponse"
           },

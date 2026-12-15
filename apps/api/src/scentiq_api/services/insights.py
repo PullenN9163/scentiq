@@ -56,12 +56,14 @@ class InsightsService:
         accords = _weighted(self._repository.accord_breakdown(user_id)) if with_accords else []
         return self._summary(headline, accords)
 
-    def dashboard_header(self, user_id: UUID) -> tuple[MeResponse, CollectionInsightsResponse]:
+    def dashboard_header(
+        self, user_id: UUID
+    ) -> tuple[MeResponse, CollectionInsightsResponse, bool]:
         row = self._repository.dashboard_header(user_id, datetime.now(UTC) - RECENT_WINDOW)
         if row is None:
             raise not_found("User not found")
-        user, preferences, headline = row
-        return ProfileService.to_response(user, preferences), self._summary(headline, [])
+        user, preferences, headline, connected = row
+        return ProfileService.to_response(user, preferences), self._summary(headline, []), connected
 
     @staticmethod
     def _summary(headline: Headline, accords: list[WeightedSlice]) -> CollectionInsightsResponse:

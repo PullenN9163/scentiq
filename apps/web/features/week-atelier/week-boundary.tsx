@@ -14,12 +14,12 @@ import { WeekView } from "./week-view";
 
 async function weekProfile() {
   try {
-    const { me, insights } = await getDashboardLite();
-    return { me, emptyCollection: insights.total_items === 0 };
+    const { me, insights, has_calendar_connections } = await getDashboardLite();
+    return { me, checkCalendar: has_calendar_connections !== false, emptyCollection: insights.total_items === 0 };
   } catch (error) {
     // The profile is required, but unavailable collection totals should not hide the plan.
     if (error instanceof ApiError && error.kind === "unauthorized") throw error;
-    return { me: await getMe(), emptyCollection: false };
+    return { me: await getMe(), checkCalendar: true, emptyCollection: false };
   }
 }
 
@@ -31,17 +31,19 @@ export async function WeekBoundary() {
   let emptyCollection: boolean;
   let calendar: CalendarResult;
   try {
+    const profile = await weekProfile();
+    ({ me, emptyCollection } = profile);
     const planRequest = apiClient.get<WearPlan>("/api/v1/recommendations/week");
-    const profile = weekProfile();
-    const span = Promise.all([planRequest, profile]).then(([week, { me }]) => {
-      const dates = Array.from({ length: 7 }, (_, index) => addDays(week.local_date, index));
-      return spanOf(dates, safeTimeZone(week.timezone || me.preferences.timezone));
-    });
-    [plan, { me, emptyCollection }, weather, calendar] = await Promise.all([
+    const calendarRequest = profile.checkCalendar
+      ? getCalendarForSpan(planRequest.then((week) => {
+          const dates = Array.from({ length: 7 }, (_, index) => addDays(week.local_date, index));
+          return spanOf(dates, safeTimeZone(week.timezone || me.preferences.timezone));
+        }))
+      : { status: "not_connected" } as const;
+    [plan, weather, calendar] = await Promise.all([
       planRequest,
-      profile,
-      profile.then(({ me }) => getWeather(me.preferences.location)),
-      getCalendarForSpan(span),
+      getWeather(me.preferences.location),
+      calendarRequest,
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unauthorized") throw error;

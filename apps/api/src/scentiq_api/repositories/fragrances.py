@@ -41,8 +41,10 @@ def _catalog_options() -> tuple[ExecutableOption, ...]:
     )
 
 
-def _summary_options() -> tuple[ExecutableOption, ...]:
+def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
     """Load exactly the fields read by ``to_fragrance_summary``."""
+    # On short pages SQLAlchemy limits the parent query before joining accords.
+    load_accords = joinedload if bounded else selectinload
     return (
         load_only(
             Fragrance.id,
@@ -63,7 +65,7 @@ def _summary_options() -> tuple[ExecutableOption, ...]:
         ),
         # Reuse the brand join required for sorting rather than joining it twice.
         contains_eager(Fragrance.brand),
-        selectinload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
+        load_accords(Fragrance.accord_links).joinedload(FragranceAccord.accord),
     )
 
 
@@ -110,7 +112,11 @@ class FragranceRepository:
         _max_limit: int = MAX_SEARCH_LIMIT,
         _options: tuple[ExecutableOption, ...] | None = None,
     ) -> list[Fragrance]:
-        statement = self._base_query(user_id, options=_options or _summary_options())
+        statement = self._base_query(
+            user_id,
+            options=_options
+            or _summary_options(bounded=limit is not None and limit <= MAX_SEARCH_LIMIT),
+        )
         if shared_only:
             statement = statement.where(Fragrance.owner_user_id.is_(None))
         if exclude_ids:
@@ -160,7 +166,7 @@ class FragranceRepository:
             )
         if limit is not None:
             statement = statement.offset(max(offset, 0)).limit(min(max(limit, 1), _max_limit))
-        return list(self._session.scalars(statement))
+        return list(self._session.scalars(statement).unique())
 
     def get(self, user_id: UUID, fragrance_id: UUID) -> Fragrance | None:
         statement = (

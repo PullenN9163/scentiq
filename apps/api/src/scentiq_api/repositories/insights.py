@@ -19,6 +19,7 @@ from sqlalchemy.sql.selectable import Subquery
 from scentiq_api.models import (
     Accord,
     Brand,
+    CalendarConnection,
     Fragrance,
     FragranceAccord,
     FragranceOccasion,
@@ -128,10 +129,15 @@ class InsightsRepository:
 
     def dashboard_header(
         self, user_id: UUID, since: datetime
-    ) -> tuple[User, UserPreference | None, Headline] | None:
+    ) -> tuple[User, UserPreference | None, Headline, bool] | None:
         totals = _headline(user_id, since)
         statement = (
-            select(User, UserPreference, totals)
+            select(
+                User,
+                UserPreference,
+                select(CalendarConnection.id).where(CalendarConnection.user_id == user_id).exists(),
+                totals,
+            )
             .select_from(User)
             .outerjoin(UserPreference, UserPreference.user_id == User.id)
             .join(totals, true())
@@ -144,6 +150,7 @@ class InsightsRepository:
             row[0],
             row[1],
             Headline(**{column.key: row._mapping[column.key] for column in totals.c}),
+            row[2],
         )
 
     def ownership_type_counts(self, user_id: UUID) -> list[Row[tuple[str, int]]]:

@@ -5,6 +5,7 @@ from time import perf_counter
 from typing import Any, Protocol, runtime_checkable
 
 from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.exc import DisconnectionError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry, PoolProxiedConnection, QueuePool
 from sqlalchemy.util.queue import Queue
@@ -15,6 +16,7 @@ SessionFactory = sessionmaker[Session]
 
 @dataclass
 class QueryStats:
+    cache_hit: bool = False
     count: int = 0
     duration_ms: float = 0.0
     started: float = field(default_factory=perf_counter)
@@ -25,6 +27,11 @@ class QueryStats:
 
 # A mutable request-local object also works in FastAPI's synchronous worker threads.
 query_stats: ContextVar[QueryStats | None] = ContextVar("query_stats", default=None)
+
+
+def mark_response_cache_hit() -> None:
+    if (stats := query_stats.get()) is not None:
+        stats.cache_hit = True
 
 
 def instrument_queries(engine: Engine) -> None:
@@ -104,15 +111,39 @@ class RequestPool(QueuePool):
 def create_database_engine(database_url: str) -> Engine:
     # One process per replica. 2 x (15 requests + 1 probe) leaves 18 of 50
     # slots for PostgreSQL reservations, jobs and maintenance. Grow on demand.
-    return create_engine(
+    engine = create_engine(
         database_url,
         poolclass=RequestPool,
-        pool_pre_ping=True,
         pool_size=15,
         max_overflow=0,
         pool_timeout=5,
         pool_use_lifo=True,
     )
+    _check_idle_connections(engine)
+    return engine
+
+
+def _check_idle_connections(engine: Engine) -> None:
+    # Avoid an extra cross-region SELECT 1 for a socket just returned after a
+    # successful reset. Idle or locally closed connections still get checked.
+    @event.listens_for(engine, "checkin")
+    def checkin(connection: Any, record: ConnectionPoolEntry) -> None:
+        if connection is not None:
+            record.info["returned_at"] = perf_counter()
+
+    @event.listens_for(engine, "checkout")
+    def checkout(connection: Any, record: ConnectionPoolEntry, proxy: object) -> None:
+        if getattr(connection, "closed", False):
+            raise DisconnectionError("Database connection closed")
+        returned_at = record.info.pop("returned_at", None)
+        if returned_at is None or perf_counter() - returned_at < 10:
+            return
+        try:
+            healthy = engine.dialect.do_ping(connection)
+        except engine.dialect.loaded_dbapi.Error as error:
+            raise DisconnectionError("Database connection check failed") from error
+        if not healthy:
+            raise DisconnectionError("Database connection unavailable")
 
 
 def create_session_factory(engine: Engine) -> SessionFactory:

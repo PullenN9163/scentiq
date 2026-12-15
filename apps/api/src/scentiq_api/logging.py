@@ -38,15 +38,21 @@ def configure_runtime_logging() -> None:
     _configure_logger(diagnostic_logger, _DIAGNOSTIC_HANDLER_NAME)
 
 
+_CPU_STATS = tuple(
+    Path("/sys/fs/cgroup") / name
+    for name in ("cpu.stat", "cpu/cpu.stat", "cpu,cpuacct/cpu.stat", "cpuacct,cpu/cpu.stat")
+)
+
+
 def cpu_counters() -> dict[str, int]:
-    """Cumulative Linux cgroup counters. Compare deltas per replica, never per request."""
-    try:
-        fields = dict(
-            line.split() for line in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines()
-        )
-        return {key: int(fields[key]) for key in ("nr_periods", "nr_throttled") if key in fields}
-    except OSError, ValueError:
-        return {}
+    """Cumulative cgroup v2 or v1 counters. Compare deltas per replica."""
+    for path in _CPU_STATS:
+        try:
+            fields = dict(line.split() for line in path.read_text().splitlines())
+            return {key: int(fields[key]) for key in ("nr_periods", "nr_throttled")}
+        except OSError, ValueError, KeyError:
+            continue
+    return {}
 
 
 class RequestLoggingMiddleware:
@@ -95,6 +101,7 @@ class RequestLoggingMiddleware:
                     "pool_wait_ms": round(stats.pool_wait_ms, 2),
                     "checkout_ms": round(stats.checkout_ms, 2),
                     "response_ms": round(response_ms, 2),
+                    "cache_hit": stats.cache_hit,
                     **cpu_counters(),
                 }
                 if stats.count or stats.checkout_ms

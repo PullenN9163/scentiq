@@ -53,7 +53,7 @@ def test_the_light_summary_agrees_with_the_full_report(session: Session) -> None
 def test_dashboard_header_uses_one_scoped_query_without_multiplying_wears(session: Session) -> None:
     from sqlalchemy import event
 
-    from scentiq_api.models import UserPreference
+    from scentiq_api.models import CalendarConnection, UserPreference
 
     user = make_user(session, email="header@example.test")
     empty = make_user(session, email="empty@example.test")
@@ -64,6 +64,16 @@ def test_dashboard_header_uses_one_scoped_query_without_multiplying_wears(sessio
     )
     for days in (1, 2, 45):
         make_wear(session, user=user, item=item, days_ago=days)
+    session.add(
+        CalendarConnection(
+            user_id=user.id,
+            provider="google",
+            account_email=user.email,
+            status="reauth_required",
+            encrypted_refresh_token="fixture",
+            scopes="calendar",
+        )
+    )
     session.add(UserPreference(user_id=user.id, maximum_sprays=3))
     session.flush()
     service = InsightsService(InsightsRepository(session))
@@ -75,11 +85,13 @@ def test_dashboard_header_uses_one_scoped_query_without_multiplying_wears(sessio
     engine = session.get_bind()
     event.listen(engine, "before_cursor_execute", record)
     try:
-        me, summary = service.dashboard_header(user.id)
-        other, blank = service.dashboard_header(empty.id)
+        me, summary, connected = service.dashboard_header(user.id)
+        other, blank, other_connected = service.dashboard_header(empty.id)
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert len(statements) == 2
+    assert connected is True
+    assert other_connected is False
     assert me.preferences.maximum_sprays == 3
     assert summary.total_items == summary.owned_items == summary.custom_items == 1
     assert summary.total_purchase_value == "12.34"

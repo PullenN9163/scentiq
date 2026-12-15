@@ -128,5 +128,5 @@ def test_warming_after_today_leaves_the_week_plan_ready(session: Session) -> Non
     router._warm_week(sessions, user.id)  # type: ignore[attr-defined]
 
     version = HybridJobRepository(session).wear_cache_version(user.id)  # type: ignore[attr-defined]
-    assert router._WEEK_CACHE.get(router._week_key(user.id, version)) is not None  # type: ignore[attr-defined]
+    assert router._WEEK_CACHE.get(router._plan_key(user.id, version)) is not None  # type: ignore[attr-defined]
     assert user.id not in router._WARMING  # type: ignore[attr-defined]
