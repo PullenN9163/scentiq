@@ -191,6 +191,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settings
+         * @description Load the signed-in member's settings under one authenticated session.
+         */
+        get: operations["settings_api_v1_calendar_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection": {
         parameters: {
             query?: never;
@@ -2289,6 +2309,14 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** SettingsPageResponse */
+        SettingsPageResponse: {
+            /** Connections */
+            connections: components["schemas"]["CalendarConnectionResponse"][];
+            me: components["schemas"]["MeResponse"];
+            /** Providers */
+            providers: components["schemas"]["CalendarProviderStatus"][];
+        };
         /** SourceResponse */
         SourceResponse: {
             /** Source */
@@ -2963,6 +2991,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarProviderStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_api_v1_calendar_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsPageResponse"];
                 };
             };
             /** @description Validation Error */

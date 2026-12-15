@@ -165,6 +165,13 @@ def test_connect_list_and_disconnect(client: TestClient, google: FakeGoogle) -> 
     connection = _connect(client, "user_calendar")
     assert connection["account_email"] == "member@example.com"
     assert connection["status"] == "active"
+    assert client.get("/api/v1/calendar/settings").status_code == 401
+    settings = client.get("/api/v1/calendar/settings", headers=headers).json()
+    assert settings == {
+        "me": client.get("/api/v1/me", headers=headers).json(),
+        "providers": providers,
+        "connections": client.get("/api/v1/calendar/connections", headers=headers).json(),
+    }
 
     events = client.get("/api/v1/calendar/events", params=_range(), headers=headers)
     assert events.status_code == 200
@@ -185,6 +192,7 @@ def test_connect_list_and_disconnect(client: TestClient, google: FakeGoogle) -> 
 
     # Another member sees none of it.
     other = auth_headers("user_other")
+    assert client.get("/api/v1/calendar/settings", headers=other).json()["connections"] == []
     assert client.get("/api/v1/calendar/connections", headers=other).json() == []
     assert client.get("/api/v1/calendar/events", params=_range(), headers=other).json() == []
     assert (

@@ -102,6 +102,7 @@ class RequestLoggingMiddleware:
                     "checkout_ms": round(stats.checkout_ms, 2),
                     "response_ms": round(response_ms, 2),
                     "cache_hit": stats.cache_hit,
+                    "checkout_retries": stats.checkout_retries,
                     **cpu_counters(),
                 }
                 if stats.count or stats.checkout_ms

@@ -134,3 +134,23 @@ def test_cgroup_v1_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert cpu_counters() == {}
     stats.write_text("nr_periods 12\nnr_throttled 2\nthrottled_time 10000\n")
     assert cpu_counters() == {"nr_periods": 12, "nr_throttled": 2}
+
+
+def test_only_retries_initial_checkout_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from psycopg import OperationalError
+
+    engine = create_engine("sqlite://", poolclass=RequestPool)
+    stats = QueryStats()
+    token = query_stats.set(stats)
+    try:
+        attempt = Mock(side_effect=OperationalError("offline"))
+        monkeypatch.setattr(QueuePool, "connect", attempt)
+        with pytest.raises(OperationalError):
+            engine.pool.connect()
+        assert attempt.call_count == 2
+        assert stats.checkout_retries == 1
+    finally:
+        query_stats.reset(token)
+        engine.dispose()

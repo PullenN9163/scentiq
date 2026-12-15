@@ -46,6 +46,7 @@ def create_fragrance_router(
             accord=accord,
             sort=sort,
             cache=cache,
+            has_custom_entries=user.has_custom_entries,
         )
 
     @router.post("", response_model=FragranceSummary, status_code=status.HTTP_201_CREATED)

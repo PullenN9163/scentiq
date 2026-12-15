@@ -1,9 +1,10 @@
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import Any, Protocol, runtime_checkable
 
+from psycopg import OperationalError as DriverOperationalError
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.exc import DisconnectionError
 from sqlalchemy.orm import Session, sessionmaker
@@ -23,6 +24,7 @@ class QueryStats:
     dispatch_ms: float = 0.0
     pool_wait_ms: float = 0.0
     checkout_ms: float = 0.0
+    checkout_retries: int = 0
 
 
 # A mutable request-local object also works in FastAPI's synchronous worker threads.
@@ -102,18 +104,32 @@ class RequestPool(QueuePool):
         stats = query_stats.get()
         start = perf_counter()
         try:
-            return super().connect()
+            try:
+                return super().connect()
+            except DriverOperationalError as exc:
+                # Only retry a fast failure before checkout, never a transaction.
+                # A new libpq connection failure may not carry a SQLSTATE.
+                if (
+                    exc.sqlstate not in (None, "08001", "08006", "53300")
+                    or perf_counter() - start > 1
+                ):
+                    raise
+                if stats is not None:
+                    stats.checkout_retries += 1
+                sleep(0.1)
+                return super().connect()
         finally:
             if stats is not None:
                 stats.checkout_ms += (perf_counter() - start) * 1000
 
 
 def create_database_engine(database_url: str) -> Engine:
-    # One process per replica. 2 x (15 requests + 1 probe) leaves 18 of 50
-    # slots for PostgreSQL reservations, jobs and maintenance. Grow on demand.
+    # 50 connections minus 15 reserved. Two replicas x (15 requests + 1
+    # probe) leave three ordinary slots at peak. Keep one process per replica.
     engine = create_engine(
         database_url,
         poolclass=RequestPool,
+        connect_args={"connect_timeout": 4},
         pool_size=15,
         max_overflow=0,
         pool_timeout=5,

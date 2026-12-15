@@ -39,6 +39,7 @@ def create_current_user_dependency(
     signing_key_resolver: SigningKeyResolver | None = None,
     *,
     allow_deletion_pending: bool = False,
+    include_catalog: bool = False,
 ) -> CurrentUserDependency:
     """Build the dependency that authenticates a request.
 
@@ -82,6 +83,7 @@ def create_current_user_dependency(
                 session,
                 identity,
                 allow_deletion_pending=allow_deletion_pending,
+                include_catalog=include_catalog,
             )
         except AccountDeletionPendingError as error:
             raise forbidden("This account is being deleted") from error

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from scentiq_api.auth import AuthenticatedUser, CurrentUserDependency
 from scentiq_api.integrations.calendar import CalendarProvider
 from scentiq_api.integrations.crypto import TokenCipher
-from scentiq_api.repositories import CalendarRepository
+from scentiq_api.repositories import CalendarRepository, UserRepository
 from scentiq_api.schemas import (
     AuthorizationResponse,
     CalendarConnectionResponse,
@@ -22,7 +22,8 @@ from scentiq_api.schemas import (
     OAuthCallbackRequest,
 )
 from scentiq_api.schemas.calendar import CalendarProviderValue
-from scentiq_api.services import CalendarService
+from scentiq_api.schemas.pages import SettingsPageResponse
+from scentiq_api.services import CalendarService, ProfileService
 
 
 def create_calendar_router(
@@ -36,6 +37,19 @@ def create_calendar_router(
 
     def _service(session: Session) -> CalendarService:
         return CalendarService(CalendarRepository(session), providers, cipher, public_app_url)
+
+    @router.get("/settings", response_model=SettingsPageResponse)
+    def settings(
+        session: Annotated[Session, Depends(get_session)],
+        user: Annotated[AuthenticatedUser, Depends(current_user)],
+    ) -> SettingsPageResponse:
+        """Load the signed-in member's settings under one authenticated session."""
+        service = _service(session)
+        return SettingsPageResponse(
+            me=ProfileService(UserRepository(session)).get(user.user_id),
+            providers=service.provider_statuses(),
+            connections=service.list_connections(user.user_id),
+        )
 
     @router.get("/providers", response_model=list[CalendarProviderStatus])
     def list_providers(

@@ -77,6 +77,7 @@ class FragranceService:
         accord: str | None = None,
         sort: str = "relevance",
         cache: TtlLruCache[list[FragranceSummary]] | None = None,
+        has_custom_entries: bool | None = None,
     ) -> list[FragranceSummary]:
         # Only the first page can prove that no private row displaced a
         # public result earlier in the ordering. Check ownership on every
@@ -84,7 +85,9 @@ class FragranceService:
         key = (query, limit, gender, family, season, accord, sort)
         if cache is not None and offset == 0:
             hit = cache.get(key)
-            if hit is not None and not self._repository.has_custom_entries(user_id):
+            if hit is not None and has_custom_entries is None:
+                has_custom_entries = self._repository.has_custom_entries(user_id)
+            if hit is not None and has_custom_entries is False:
                 mark_response_cache_hit()
                 return hit
         results = [

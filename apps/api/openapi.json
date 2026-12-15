@@ -4561,6 +4561,34 @@
         "title": "SeasonResponse",
         "type": "object"
       },
+      "SettingsPageResponse": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarConnectionResponse"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "me": {
+            "$ref": "#/components/schemas/MeResponse"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarProviderStatus"
+            },
+            "title": "Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "me",
+          "providers",
+          "connections"
+        ],
+        "title": "SettingsPageResponse",
+        "type": "object"
+      },
       "SourceResponse": {
         "properties": {
           "source": {
@@ -6260,6 +6288,56 @@
           }
         },
         "summary": "List Providers",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/settings": {
+      "get": {
+        "description": "Load the signed-in member's settings under one authenticated session.",
+        "operationId": "settings_api_v1_calendar_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settings",
         "tags": [
           "calendar"
         ]

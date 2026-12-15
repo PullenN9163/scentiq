@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from scentiq_api.auth.tokens import VerifiedIdentity
-from scentiq_api.models import User, UserIdentity
+from scentiq_api.models import Fragrance, User, UserIdentity
 
 CLERK_PROVIDER = "clerk"
 
@@ -27,6 +27,7 @@ class AuthenticatedUser:
     email: str
     display_name: str
     lifecycle_state: str
+    has_custom_entries: bool | None = None
 
 
 def _fallback_display_name(identity: VerifiedIdentity) -> str:
@@ -36,13 +37,21 @@ def _fallback_display_name(identity: VerifiedIdentity) -> str:
     return (local_part or "ScentIQ member")[:120]
 
 
-def _lookup(session: Session, subject: str) -> User | None:
+def _lookup(
+    session: Session, subject: str, *, include_catalog: bool
+) -> tuple[User | None, bool | None]:
     statement = (
         select(User)
         .join(UserIdentity, UserIdentity.user_id == User.id)
         .where(UserIdentity.provider == CLERK_PROVIDER, UserIdentity.subject == subject)
     )
-    return session.scalar(statement)
+    if include_catalog:
+        # Fold the private catalog existence check into the member read.
+        # No ownership information is persisted or reused across requests.
+        custom = select(Fragrance.id).where(Fragrance.owner_user_id == User.id).exists()
+        row = session.execute(statement.add_columns(custom)).one_or_none()
+        return (row[0], row[1]) if row else (None, None)
+    return session.scalar(statement), None
 
 
 def resolve_authenticated_user(
@@ -50,6 +59,7 @@ def resolve_authenticated_user(
     identity: VerifiedIdentity,
     *,
     allow_deletion_pending: bool = False,
+    include_catalog: bool = False,
 ) -> AuthenticatedUser:
     """Return the internal user for a verified identity, creating it if needed.
 
@@ -57,7 +67,7 @@ def resolve_authenticated_user(
     constraint on (provider, subject) decides the winner; the loser rolls back
     and re-reads the row the winner committed.
     """
-    existing = _lookup(session, identity.subject)
+    existing, has_custom = _lookup(session, identity.subject, include_catalog=include_catalog)
     if existing is None:
         user = User(
             email=identity.email,
@@ -83,7 +93,9 @@ def resolve_authenticated_user(
             # Lost the race (or the email is already attached to another
             # identity). Re-read rather than inventing a second user.
             session.rollback()
-            existing = _lookup(session, identity.subject)
+            existing, has_custom = _lookup(
+                session, identity.subject, include_catalog=include_catalog
+            )
             if existing is None:
                 raise
 
@@ -95,4 +107,5 @@ def resolve_authenticated_user(
         email=existing.email,
         display_name=existing.display_name,
         lifecycle_state=existing.lifecycle_state,
+        has_custom_entries=has_custom,
     )

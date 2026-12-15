@@ -319,3 +319,31 @@ def test_shared_search_cache_rechecks_private_ownership(session: Session) -> Non
     assert not service.search(second.id, query="rose", family="different", cache=cache)
     assert not service.search(second.id, query="oil", cache=cache)
     assert len(cache) == 1
+
+
+def test_catalog_member_lookup_checks_custom_rows_in_one_statement(session: Session) -> None:
+    from scentiq_api.auth.provisioning import resolve_authenticated_user
+    from scentiq_api.auth.tokens import VerifiedIdentity
+
+    member = make_user(session, email="catalog@example.test", subject="catalog")
+    identity = VerifiedIdentity(subject="catalog", email=member.email, display_name=None)
+    assert resolve_authenticated_user(session, identity).has_custom_entries is None
+    assert (
+        resolve_authenticated_user(session, identity, include_catalog=True).has_custom_entries
+        is False
+    )
+    brand = make_brand(session, name="Brand")
+    make_fragrance(session, brand=brand, name="Private", owner_user_id=member.id)
+    calls: list[str] = []
+
+    def record(statement: str, **_: object) -> None:
+        calls.append(statement)
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", record, named=True)
+    try:
+        resolved = resolve_authenticated_user(session, identity, include_catalog=True)
+        assert resolved.has_custom_entries is True
+        assert len(calls) == 1
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
