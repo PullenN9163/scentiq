@@ -32,7 +32,9 @@ async function DashboardBoundary({ atelier }: { atelier: boolean }) {
   let calendar: CalendarResult;
   // Started with the others so the pick never waits behind them. A failure here
   // degrades the pick, not the whole page.
-  const planRequest = apiClient.get<WearPlan>("/api/v1/recommendations/today").then(
+  // Atelier fetches Week for its own preview. Avoid a second, competing build.
+  const todayPath = atelier ? "/api/v1/recommendations/today?warm_week=false" : "/api/v1/recommendations/today";
+  const planRequest = apiClient.get<WearPlan>(todayPath).then(
     (value): { plan?: WearPlan; failure?: unknown } => ({ plan: value }),
     (error: unknown): { plan?: WearPlan; failure?: unknown } => ({ failure: error }),
   );

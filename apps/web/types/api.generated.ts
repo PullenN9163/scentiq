@@ -4219,7 +4219,9 @@ export interface operations {
     };
     today_api_v1_recommendations_today_get: {
         parameters: {
-            query?: never;
+            query?: {
+                warm_week?: boolean;
+            };
             header?: {
                 authorization?: string | null;
             };

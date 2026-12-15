@@ -8981,6 +8981,16 @@
         "operationId": "today_api_v1_recommendations_today_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "warm_week",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Warm Week",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,

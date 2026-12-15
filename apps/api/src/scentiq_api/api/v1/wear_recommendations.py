@@ -77,12 +77,14 @@ def create_wear_recommendations_router(
         session: Annotated[Session, Depends(get_session)],
         user: Annotated[AuthenticatedUser, Depends(current_user)],
         background: BackgroundTasks,
+        warm_week: bool = True,
     ) -> WearRecommendationPlan:
         if refresh_context:
             refresh_context(session, user.user_id)
         result = WearRecommendationService(session).today(user.user_id)
         session.commit()
-        background.add_task(_warm_week, get_session, user.user_id)  # type: ignore[arg-type]
+        if warm_week:
+            background.add_task(_warm_week, get_session, user.user_id)  # type: ignore[arg-type]
         return result
 
     @router.get("/week", response_model=WearRecommendationPlan)
