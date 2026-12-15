@@ -13,14 +13,18 @@ import { MistSystem } from "./spray-mist";
 export const NOZZLE_TURN = 0.95;
 /** How far a press pushes the actuator down. */
 export const ACTUATOR_TRAVEL = 0.06;
-/** How quickly the water's motion dies away (1/s): low, so it keeps moving like water. */
-const WATER_DAMPING = 0.5;
+/** How quickly the water's motion dies away (1/s): water is thin, so it keeps sloshing. */
+const WATER_DAMPING = 0.22;
 /** Scales the bottle's measured acceleration so a flick reads clearly on a phone-sized bottle. */
-const SLOSH_GAIN = 1.8;
+const SLOSH_GAIN = 3.2;
+/** Surface tension: just enough smoothing to hide the grid, not enough to make it gloopy. */
+const WATER_SMOOTHING = 0.012;
+/** How high a slosh may climb the glass (scene units). */
+const WATER_MAX_HEIGHT = 0.55;
 /** Seconds for the water to pick up (or lose) the bottle's spin through friction at the glass. */
 const SPIN_UP = 1.4;
 /** How far a drag can carry the bottle sideways before it resists. */
-const MAX_SHIFT = 0.34;
+const MAX_SHIFT = 0.55;
 const TURN = Math.PI * 2;
 
 type Spring = { value: number; velocity: number };
@@ -162,11 +166,12 @@ export class BottleRig {
       }
       springTo(this.pitch, 0, 38, 7, dt);
     }
-    // Carried with the finger, then let go to swing home with a little overshoot.
-    if (this.dragging) springTo(this.shift, this.shiftTarget, 160, 22, dt);
-    else springTo(this.shift, 0, 55, 7, dt);
+    // Follows the finger tightly, and on release snaps home and stops dead (critically damped):
+    // the glass is rigid, so it is the water inside that keeps moving.
+    if (this.dragging) springTo(this.shift, this.shiftTarget, 420, 42, dt);
+    else springTo(this.shift, 0, 240, 31, dt);
     // Leans into its motion, the way a carried glass tips.
-    springTo(this.roll, clamp(-this.shift.velocity * 0.16, -0.3, 0.3), 70, 11, dt);
+    springTo(this.roll, clamp(-this.shift.velocity * 0.09, -0.35, 0.35), 160, 25, dt);
     if (tilt) {
       tilt.position.x = this.shift.value;
       tilt.rotation.x = this.pitch.value;
@@ -233,6 +238,8 @@ export class LiquidSim {
   /** The water's own spin (rad/s) and heading: it lags the bottle's, as real water does. */
   private spin = 0;
   private heading = 0;
+  /** How stirred the layers are, 0-1. */
+  private stir = 0;
   private lastCentre: THREE.Vector3 | null = null;
   private readonly lastVelocity = new THREE.Vector3();
   private readonly accel = new THREE.Vector3();
@@ -259,6 +266,8 @@ export class LiquidSim {
     this.texture.needsUpdate = true;
     this.uniforms.uWater.value = this.texture;
     this.uniforms.uWaterRadius.value = this.water.radius;
+    // Wavenumber of the first sloshing mode: sets how quickly motion fades with depth.
+    this.uniforms.uWaveK.value = 1.8412 / this.water.radius;
   }
 
   dispose() {
@@ -337,10 +346,16 @@ export class LiquidSim {
 
     // Wave speed chosen so the first sloshing mode rings as deep water in this bottle would.
     const radius = water.radius;
-    const waveSpeed = (sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
+    // (A touch slower than a 14 cm bottle, as the bottle reads larger on screen.)
+    const waveSpeed = (0.85 * sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
     const ax = this.accel.x * fx.x + this.accel.z * fx.z;
     const az = this.accel.x * fz.x + this.accel.z * fz.z;
-    water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING);
+    water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING, WATER_MAX_HEIGHT, WATER_SMOOTHING);
+    // Sloshing stirs the layers together; they settle back slowly once the water calms.
+    const energy = water.energy(GRAVITY);
+    const stirTarget = clamp((Math.sqrt(energy) - 2) / 25, 0, 1);
+    this.stir += (stirTarget - this.stir) * (1 - Math.exp(-dt / (stirTarget > this.stir ? 0.15 : 2.5)));
+    uniforms.uStir.value = this.stir;
     water.writeTexture(this.texels);
     for (let index = 0; index < this.texels.length; index += 1) this.halfTexels[index] = THREE.DataUtils.toHalfFloat(this.texels[index]);
     this.texture.needsUpdate = true;
@@ -356,7 +371,8 @@ export class LiquidSim {
 
     const bubbling = this.stepBubbles(dt, world);
     const moving =
-      water.energy(GRAVITY) > 2e-3 ||
+      energy > 2e-3 ||
+      this.stir > 0.01 ||
       Math.abs(this.spin) > 0.02 ||
       Math.abs(this.level.value - targets.level) > 1e-4 ||
       bubbling;

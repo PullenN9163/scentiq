@@ -82,7 +82,16 @@ export class WaterSurface {
    * Advance by `dt` under horizontal acceleration (ax, az). `waveSpeed` sets how fast waves
    * travel; `damping` (1/s) is how quickly motion dies away.
    */
-  step(dt: number, ax: number, az: number, gravity: number, waveSpeed: number, damping: number, maxHeight = 0.42): void {
+  step(
+    dt: number,
+    ax: number,
+    az: number,
+    gravity: number,
+    waveSpeed: number,
+    damping: number,
+    maxHeight = 0.42,
+    smoothing = 0.04,
+  ): void {
     const n = this.size;
     const { eta, u, v, uOpen, vOpen, dx, wet } = this;
     const depth = (waveSpeed * waveSpeed) / gravity;
@@ -119,7 +128,7 @@ export class WaterSurface {
       }
     }
     // A touch of surface tension: smooth the finest ripples so the grid never shows.
-    this.smooth(0.04, maxHeight);
+    this.smooth(smoothing, maxHeight);
   }
 
   private smooth(amount: number, maxHeight: number) {
