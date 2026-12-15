@@ -1,5 +1,6 @@
 "use client";
 
+import { fragranceMatcher } from "@/lib/fragrance-match";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { animate, motion, type PanInfo } from "motion/react";
@@ -142,7 +143,8 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const goals = [...PRIMARY_GOALS, ...(moreGoals ? MORE_GOALS : [])].filter((goal) => !supportedGoals || supportedGoals.includes(goal));
   const lastName = state.lastAdded ? byId.get(state.lastAdded)?.name : null;
   const announcement = suggestion && lastName ? `Added ${lastName}. Score ${scoreOf(suggestion.score)}, ${suggestion.verdict}.` : "";
-  const shelf = owned.filter((item) => !query.trim() || `${item.fragrance.name} ${item.fragrance.brand.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const matchesQuery = fragranceMatcher(query);
+  const shelf = owned.filter((item) => matchesQuery(item.fragrance));
   const lastAddedFragrance = state.lastAdded ? byId.get(state.lastAdded) : undefined;
 
   // The saved blend this flask matches, if any (by bottles, mode and tilt).

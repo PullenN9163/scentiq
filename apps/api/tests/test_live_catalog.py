@@ -347,3 +347,20 @@ def test_catalog_member_lookup_checks_custom_rows_in_one_statement(session: Sess
         assert len(calls) == 1
     finally:
         event.remove(connection, "before_cursor_execute", record)
+
+
+def test_search_matches_fragments_in_any_order_and_prioritizes_names(session: Session) -> None:
+    user = make_user(session, email="search@example.test")
+    other = make_user(session, email="other-search@example.test")
+    brand = make_brand(session, name="Maison Élan")
+    exact = make_fragrance(session, brand=brand, name="Bleu de Nuit", concentration="Eau de Parfum")
+    variant = make_fragrance(session, brand=brand, name="Bleu de Nuit Intense")
+    variant.popularity_score = 100
+    make_fragrance(session, brand=brand, name="Bleu de Jour")
+    make_fragrance(session, brand=brand, name="Bleu Nuit Secret", owner_user_id=other.id)
+    repo = FragranceRepository(session)
+    assert repo.search(user.id, query="NUIt elan bl", limit=1) == [variant]
+    assert repo.search(user.id, query="bleu de nuit", limit=1) == [exact]
+    assert repo.search(user.id, query="nui-bl edp", offset=1) == [exact]
+    assert repo.search(user.id, query="bleu missing") == []
+    assert repo.search(user.id, query="%_") == []

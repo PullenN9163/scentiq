@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Heart, Search, SlidersHorizontal, X } from "lucide-react";
+import { Heart, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { CatalogInput } from "../discover/catalog-input";
 import { Button } from "@/components/atelier/button";
 import { Chip } from "@/components/atelier/chip";
 import { FragranceCard } from "@/components/atelier/fragrance-card";
@@ -62,6 +63,7 @@ export function DiscoverAtelier({
   recommendationError?: string;
 }) {
   const router = useRouter();
+  const [edited, setEdited] = useState(false);
   const [activeQuery, setActiveQuery] = useState(query.slice(0, 120));
   const [filters, setFilters] = useState<DiscoverFilters>({ mode: toMode(mode), season: selectedSeason, family: selectedFamily, gender: selectedGender, minimum_value: selectedMinimumValue });
   const [draft, setDraft] = useState(filters);
@@ -98,9 +100,9 @@ export function DiscoverAtelier({
     return () => controller.abort();
   }, [liveMode]);
 
-  // Feed or search, whichever applies, in live mode.
+  // Keep the initial server results until the user edits the search.
   useEffect(() => {
-    if (!liveMode) return;
+    if (!liveMode && !edited) return;
     searchAbort.current?.abort();
     feedAbort.current?.abort();
     const requestId = ++sequence.current;
@@ -118,6 +120,7 @@ export function DiscoverAtelier({
       }, 200);
       return () => { window.clearTimeout(timer); controller.abort(); };
     }
+    if (!liveMode) return;
     feedAbort.current = controller;
     const params = new URLSearchParams({ ...filters, limit: String(PAGE), offset: "0" });
     const timer = window.setTimeout(() => {
@@ -128,7 +131,7 @@ export function DiscoverAtelier({
         .finally(() => { if (requestId === sequence.current) setBusy(false); });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [activeQuery, filters, liveMode, attempt]);
+  }, [activeQuery, filters, liveMode, attempt, edited]);
 
   useRegisterFragranceList(searching ? matches.map((item) => item.id) : results.map((result) => result.fragrance.id));
 
@@ -153,12 +156,17 @@ export function DiscoverAtelier({
 
   function onQuery(value: string) {
     const next = value.slice(0, 120);
+    searchAbort.current?.abort();
+    sequence.current++;
+    setEdited(true);
+    setBusy(Boolean(next.trim()));
     setActiveQuery(next);
     if (liveMode) writeUrl(next, filters);
-    if (!next.trim()) { searchAbort.current?.abort(); sequence.current++; setMatches([]); setHasMoreMatches(false); setSearchError(null); }
+    if (!next.trim()) { setMatches([]); setHasMoreMatches(false); setSearchError(null); }
   }
 
   function showMore() {
+    const requestId = sequence.current;
     startLoadingMore(async () => {
       setMoreError(null);
       try {
@@ -170,6 +178,7 @@ export function DiscoverAtelier({
             if (!response.ok) throw new RequestError(response.status);
             more = await response.json() as FragranceSummary[];
           } else more = await searchCatalogPage(activeQuery, matches.length);
+          if (requestId !== sequence.current) return;
           setMatches((current) => { const known = new Set(current.map((item) => item.id)); return [...current, ...more.filter((item) => !known.has(item.id))]; });
           setHasMoreMatches(more.length === PAGE);
         } else {
@@ -181,6 +190,7 @@ export function DiscoverAtelier({
           setHasMoreResults(more.length === PAGE);
         }
       } catch (error) {
+        if (requestId !== sequence.current) return;
         if (unauthorized(error)) setSessionExpired(true);
         else setMoreError("Could not load more fragrances. Your results are still here. Try again.");
       }
@@ -195,12 +205,11 @@ export function DiscoverAtelier({
     <div className="at-page" aria-busy={busy || loadingMore}>
       <h1 className={styles.title}>Discover</h1>
       <div className={styles.searchRow}>
-        <label className={styles.search}>
-          <Search aria-hidden="true" />
-          <span className="sr-only">Search the catalog</span>
-          <input type="search" value={activeQuery} placeholder="Search a fragrance, house or note" onChange={(event) => onQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !liveMode) router.push(discoverHref(activeQuery, filters)); }} />
+        <CatalogInput className={styles.search} label="Search the catalog" query={activeQuery}
+          matches={!busy && !searchError && !sessionExpired ? matches : []}
+          onChange={onQuery} onEnter={() => { if (!liveMode) router.push(discoverHref(activeQuery, filters)); }}>
           {activeQuery ? <button type="button" className={styles.clearSearch} aria-label="Clear search" onClick={() => { onQuery(""); if (!liveMode) router.push(discoverHref("", filters)); }}><X aria-hidden="true" /></button> : null}
-        </label>
+        </CatalogInput>
         <Button variant="soft" onClick={() => { setDraft(filters); setFiltersOpen(true); }}><SlidersHorizontal aria-hidden="true" />Filters{count ? ` · ${count}` : ""}</Button>
       </div>
       {!searching ? (
@@ -208,18 +217,19 @@ export function DiscoverAtelier({
       ) : null}
       {sessionExpired ? <p className="at-error" role="alert">Your session expired. <Link href="/sign-in">Sign in again</Link> to continue.</p> : null}
 
+      {searching && searchError && !busy && (
+        <ErrorLine message={searchError} onRetry={() => { setBusy(true); setAttempt((value) => value + 1); }} />
+      )}
       {searching ? (
         matches.length > 0 ? (
-          <section aria-label={`Catalog results for ${activeQuery}`}>
-            <p className="at-caption" role="status">{busy ? `Searching for ${activeQuery}…` : `${matches.length} fragrances found for ${activeQuery}.`}</p>
+          <section aria-label={busy || searchError ? "Previous catalog results" : `Catalog results for ${activeQuery}`}>
+            {!searchError && <p className="at-caption" role="status">{busy ? `Searching for ${activeQuery}…` : `${matches.length} fragrances found for ${activeQuery}.`}</p>}
             <ResultGrid items={matches.map((fragrance) => ({ fragrance }))} query={activeQuery} wishlist={wishlist} wishlistUnavailable={wishlistUnavailable} onSaved={markSaved} />
           </section>
         ) : busy ? (
           <p className="at-caption" role="status">Searching the catalog…</p>
-        ) : searchError ? (
-          <ErrorLine message={searchError} onRetry={() => { setSearchError(null); if (liveMode) setAttempt((value) => value + 1); else router.refresh(); }} />
-        ) : (
-          <AtelierEmpty title="Nothing matches" action={<Button variant="text" onClick={clearAll}>Clear filters</Button>}>Try a fragrance name, house or note.</AtelierEmpty>
+        ) : searchError || sessionExpired ? null : (
+          <AtelierEmpty title="Nothing matches" action={<Button variant="text" onClick={clearAll}>Clear filters</Button>}>Try part of a fragrance name or house.</AtelierEmpty>
         )
       ) : feedError ? (
         <ErrorLine message={feedError} onRetry={() => (liveMode ? setAttempt((value) => value + 1) : router.refresh())} title="Recommendations are taking a moment" />
@@ -245,7 +255,7 @@ export function DiscoverAtelier({
         </AtelierEmpty>
       )}
 
-      {(searching ? hasMoreMatches && matches.length > 0 : hasMoreResults && results.length > 0 && !feedError) ? (
+      {(searching ? !busy && !searchError && hasMoreMatches && matches.length > 0 : hasMoreResults && results.length > 0 && !feedError) ? (
         <div className={styles.showMore}>
           <Button variant="outline" disabled={loadingMore} onClick={showMore}>{loadingMore ? "Loading…" : "Show more"}</Button>
           {moreError ? <p className="at-error" role="alert">{moreError}</p> : null}

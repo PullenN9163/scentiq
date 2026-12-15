@@ -1,5 +1,6 @@
 "use client";
 
+import { fragranceMatcher } from "@/lib/fragrance-match";
 import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -60,12 +61,11 @@ export function CollectionView({
   }, [items]);
 
   const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const matches = fragranceMatcher(query);
     return items
       .filter((item) => {
-        const label = `${item.fragrance.brand.name} ${item.fragrance.name}`.toLowerCase();
         return (
-          label.includes(needle) &&
+          matches(item.fragrance) &&
           (ownership === "all" || item.ownership_type === ownership) &&
           (status === "all" || item.status === status)
         );
