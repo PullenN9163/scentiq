@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
+from time import perf_counter
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -19,6 +20,7 @@ from scentiq_api.database import (
     create_session_factory,
     dispose_database_probe,
     instrument_queries,
+    query_stats,
 )
 from scentiq_api.errors import (
     ApiError,
@@ -56,6 +58,8 @@ def create_app(
     session_factory = create_session_factory(database_engine)
 
     def get_session() -> Iterator[Session]:
+        if (stats := query_stats.get()) is not None:
+            stats.dispatch_ms = (perf_counter() - stats.started) * 1000
         with session_factory() as session:
             try:
                 yield session

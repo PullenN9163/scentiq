@@ -86,6 +86,19 @@ class TasteProfileService:
                 )
             )
         )
+        return self.from_collection(user_id, preferences, collection)
+
+    def from_collection(
+        self,
+        user_id: UUID,
+        preferences: UserPreference | None,
+        collection: list[UserCollectionItem],
+    ) -> TasteProfile:
+        """Reuse a complete member collection, including ratings on non-owned items."""
+        if any(item.user_id != user_id for item in collection) or (
+            preferences and preferences.user_id != user_id
+        ):
+            raise ValueError("Mismatched member inputs")
         ratings: dict[UUID, list[float]] = defaultdict(list)
         fragrances = {item.fragrance_id: item.fragrance for item in collection}
         # Duplicate bottle/decant rows contribute a single average personal rating.
@@ -95,12 +108,19 @@ class TasteProfileService:
                 item_ratings[item.fragrance_id].append(float(item.user_rating))
         for fragrance_id, values in item_ratings.items():
             ratings[fragrance_id].append(mean(values))
-        for fragrance_id, rating in self.session.execute(
+        # Preserve every rating, even repeated ratings of the same fragrance.
+        wear_ratings = (
             select(UserCollectionItem.fragrance_id, WearFeedback.rating)
             .join(WearLog, WearLog.collection_item_id == UserCollectionItem.id)
             .join(WearFeedback, WearFeedback.wear_log_id == WearLog.id)
             .where(WearLog.user_id == user_id, WearFeedback.rating.is_not(None))
-        ):
+        )
+        stack_ratings = (
+            select(LayerStackItem.fragrance_id, LayerStackWear.rating)
+            .join(LayerStackWear, LayerStackWear.stack_id == LayerStackItem.stack_id)
+            .where(LayerStackWear.user_id == user_id, LayerStackWear.rating.is_not(None))
+        )
+        for fragrance_id, rating in self.session.execute(wear_ratings.union_all(stack_ratings)):
             ratings[fragrance_id].append(float(rating))
         disliked_ids = set(
             self.session.scalars(
@@ -112,12 +132,6 @@ class TasteProfileService:
         )
         for fragrance_id in disliked_ids:
             ratings[fragrance_id].append(1.0)
-        for fragrance_id, rating in self.session.execute(
-            select(LayerStackItem.fragrance_id, LayerStackWear.rating)
-            .join(LayerStackWear, LayerStackWear.stack_id == LayerStackItem.stack_id)
-            .where(LayerStackWear.user_id == user_id, LayerStackWear.rating.is_not(None))
-        ):
-            ratings[fragrance_id].append(float(rating))
         # Implicit signals: what the member accepted, replaced, rejected or dismissed, and which
         # blends they saved or discarded. Each counts as a mild 4 (liked) or 2 (disliked) rating,
         # so explicit ratings and preferences still dominate.

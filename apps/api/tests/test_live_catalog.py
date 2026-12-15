@@ -292,3 +292,27 @@ def test_layering_can_score_an_explicit_owned_pair_outside_top_results(session: 
         fragrances[1].id,
         fragrances[2].id,
     }
+
+
+def test_shared_search_cache_rechecks_private_ownership(session: Session) -> None:
+    from scentiq_api.schemas import FragranceSummary
+    from scentiq_api.services.ttl_cache import TtlLruCache
+
+    cache = TtlLruCache[list[FragranceSummary]](max_entries=10, ttl_seconds=60)
+    service = FragranceService(FragranceRepository(session))
+    first = make_user(session, email="first@example.test", subject="first")
+    second = make_user(session, email="second@example.test", subject="second")
+    brand = make_brand(session, name="House")
+    shared = make_fragrance(session, brand=brand, name="Rose")
+    page = service.search(first.id, query="rose", cache=cache)
+    assert service.search(second.id, query="rose", cache=cache) is page
+    private = make_fragrance(session, brand=brand, name="Rose Oil", owner_user_id=first.id)
+    assert {r.id for r in service.search(first.id, query="rose", cache=cache)} == {
+        shared.id,
+        private.id,
+    }
+    assert [r.id for r in service.search(second.id, query="rose", cache=cache)] == [shared.id]
+    assert not service.search(second.id, query="rose", offset=1, cache=cache)
+    assert not service.search(second.id, query="rose", family="different", cache=cache)
+    assert not service.search(second.id, query="oil", cache=cache)
+    assert len(cache) == 1

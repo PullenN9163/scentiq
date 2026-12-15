@@ -88,6 +88,10 @@ class FragranceRepository:
             .options(*(options if options is not None else _catalog_options()))
         )
 
+    def has_custom_entries(self, user_id: UUID) -> bool:
+        owned = select(Fragrance.id).where(Fragrance.owner_user_id == user_id)
+        return bool(self._session.scalar(select(owned.exists())))
+
     def search(
         self,
         user_id: UUID,

@@ -10,14 +10,18 @@ from uuid import UUID
 
 from sqlalchemy import Row
 
+from scentiq_api.errors import not_found
 from scentiq_api.repositories import InsightsRepository
+from scentiq_api.repositories.insights import Headline
 from scentiq_api.schemas import (
     CollectionInsightsResponse,
     CountSlice,
+    MeResponse,
     MostWornEntry,
     WeightedSlice,
 )
 from scentiq_api.schemas.insights import NoteFrequency, OwnedInsightEntry, RedundancyPair
+from scentiq_api.services.identity import ProfileService
 from scentiq_api.services.layer_stack_scoring import overlap
 
 RECENT_WINDOW = timedelta(days=30)
@@ -40,7 +44,7 @@ class InsightsService:
     def totals_for_user(
         self, user_id: UUID, *, now: datetime | None = None, with_accords: bool = False
     ) -> CollectionInsightsResponse:
-        """Headline counts only, from a handful of aggregate queries.
+        """Headline counts only, from one aggregate query.
 
         Screens that need just the totals (Today) use this instead of the full
         breakdown, which loads every owned fragrance with its notes, accords and
@@ -48,35 +52,40 @@ class InsightsService:
         """
         reference = now or datetime.now(UTC)
         since = reference - RECENT_WINDOW
-        (
-            total_items,
-            owned_items,
-            wishlist_items,
-            retired_items,
-            price_total,
-            priced_items,
-        ) = self._repository.collection_totals(user_id)
-        average_rating, rated_items = self._repository.rating_summary(user_id)
-        total_wears, recent_wears, distinct_worn = self._repository.wear_totals(user_id, since)
+        headline = self._repository.headline(user_id, since)
+        accords = _weighted(self._repository.accord_breakdown(user_id)) if with_accords else []
+        return self._summary(headline, accords)
+
+    def dashboard_header(self, user_id: UUID) -> tuple[MeResponse, CollectionInsightsResponse]:
+        row = self._repository.dashboard_header(user_id, datetime.now(UTC) - RECENT_WINDOW)
+        if row is None:
+            raise not_found("User not found")
+        user, preferences, headline = row
+        return ProfileService.to_response(user, preferences), self._summary(headline, [])
+
+    @staticmethod
+    def _summary(headline: Headline, accords: list[WeightedSlice]) -> CollectionInsightsResponse:
         return CollectionInsightsResponse(
-            total_items=total_items,
-            owned_items=owned_items,
-            wishlist_items=wishlist_items,
-            retired_items=retired_items,
-            custom_items=self._repository.custom_item_count(user_id),
+            total_items=headline.total_items,
+            owned_items=headline.owned_items,
+            wishlist_items=headline.wishlist_items,
+            retired_items=headline.retired_items,
+            custom_items=headline.custom_items,
             total_purchase_value=(
-                format(Decimal(price_total).quantize(Decimal("0.01")), "f")
-                if price_total is not None
+                format(Decimal(headline.price_total).quantize(Decimal("0.01")), "f")
+                if headline.price_total is not None
                 else None
             ),
-            priced_items=priced_items,
-            average_rating=round(float(average_rating), 2) if average_rating is not None else None,
-            rated_items=rated_items,
-            total_wears=total_wears,
-            wears_last_30_days=recent_wears,
-            distinct_fragrances_worn=distinct_worn,
+            priced_items=headline.priced_items,
+            average_rating=round(float(headline.average_rating), 2)
+            if headline.average_rating is not None
+            else None,
+            rated_items=headline.rated_items,
+            total_wears=headline.total_wears,
+            wears_last_30_days=headline.recent_wears,
+            distinct_fragrances_worn=headline.distinct_worn,
             most_worn=[],
-            accords=_weighted(self._repository.accord_breakdown(user_id)) if with_accords else [],
+            accords=accords,
             seasons=[],
             occasions=[],
             ownership_types=[],
@@ -87,16 +96,7 @@ class InsightsService:
         reference = now or datetime.now(UTC)
         since = reference - RECENT_WINDOW
 
-        (
-            total_items,
-            owned_items,
-            wishlist_items,
-            retired_items,
-            price_total,
-            priced_items,
-        ) = self._repository.collection_totals(user_id)
-        average_rating, rated_items = self._repository.rating_summary(user_id)
-        total_wears, recent_wears, distinct_worn = self._repository.wear_totals(user_id, since)
+        headline = self._repository.headline(user_id, since)
         owned = self._repository.owned_items(user_id)
         history = self._repository.item_wear_history(user_id)
         entries = []
@@ -166,24 +166,26 @@ class InsightsService:
         season_items = sum(bool(item.fragrance.seasons) for item in owned)
 
         return CollectionInsightsResponse(
-            total_items=total_items,
-            owned_items=owned_items,
-            wishlist_items=wishlist_items,
-            retired_items=retired_items,
-            custom_items=self._repository.custom_item_count(user_id),
+            total_items=headline.total_items,
+            owned_items=headline.owned_items,
+            wishlist_items=headline.wishlist_items,
+            retired_items=headline.retired_items,
+            custom_items=headline.custom_items,
             # Null rather than "0.00" when nothing has a recorded price, so the
             # UI can distinguish "no data" from "free".
             total_purchase_value=(
-                format(Decimal(price_total).quantize(Decimal("0.01")), "f")
-                if price_total is not None
+                format(Decimal(headline.price_total).quantize(Decimal("0.01")), "f")
+                if headline.price_total is not None
                 else None
             ),
-            priced_items=priced_items,
-            average_rating=round(float(average_rating), 2) if average_rating is not None else None,
-            rated_items=rated_items,
-            total_wears=total_wears,
-            wears_last_30_days=recent_wears,
-            distinct_fragrances_worn=distinct_worn,
+            priced_items=headline.priced_items,
+            average_rating=round(float(headline.average_rating), 2)
+            if headline.average_rating is not None
+            else None,
+            rated_items=headline.rated_items,
+            total_wears=headline.total_wears,
+            wears_last_30_days=headline.recent_wears,
+            distinct_fragrances_worn=headline.distinct_worn,
             most_worn=[
                 MostWornEntry(
                     collection_item_id=item_id,

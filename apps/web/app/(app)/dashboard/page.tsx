@@ -39,10 +39,10 @@ async function DashboardBoundary({ atelier }: { atelier: boolean }) {
     (error: unknown): { plan?: WearPlan; failure?: unknown } => ({ failure: error }),
   );
   try {
+    const pageRequest = atelier ? getDashboardLite() : getDashboardPage();
     [page, weather, calendar] = await Promise.all([
-      // Atelier's Today needs only the headline counts.
-      atelier ? getDashboardLite() : getDashboardPage(),
-      getWeather(),
+      pageRequest,
+      pageRequest.then(({ me }) => getWeather(me.preferences.location)),
       getCalendarAround(),
     ]);
   } catch (error) {

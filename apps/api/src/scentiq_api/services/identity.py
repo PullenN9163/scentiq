@@ -8,6 +8,7 @@ from uuid import UUID
 from scentiq_api.auth.provisioning import CLERK_PROVIDER
 from scentiq_api.errors import not_found
 from scentiq_api.integrations.weather import Place, WeatherProvider, WeatherProviderError
+from scentiq_api.models import User, UserPreference
 from scentiq_api.repositories import IdentityRepository, UserRepository
 from scentiq_api.schemas import (
     DeletionResponse,
@@ -47,13 +48,17 @@ class ProfileService:
         user = self._repository.get(user_id)
         if user is None:
             raise not_found("User not found")
+        return self.to_response(user, self._repository.get_preferences(user_id))
+
+    @staticmethod
+    def to_response(user: User, preferences: UserPreference | None) -> MeResponse:
         return MeResponse(
             id=str(user.id),
             email=user.email,
             display_name=user.display_name,
             lifecycle_state=user.lifecycle_state,
             created_at=user.created_at,
-            preferences=_preferences_response(self._repository.get_preferences(user_id)),
+            preferences=_preferences_response(preferences),
         )
 
     def update(self, user_id: UUID, request: MeUpdateRequest) -> MeResponse:

@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any, Protocol, runtime_checkable
 
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import ConnectionPoolEntry, PoolProxiedConnection, QueuePool
+from sqlalchemy.util.queue import Queue
 
 DatabaseProbe = Callable[[], None]
 SessionFactory = sessionmaker[Session]
@@ -15,6 +17,10 @@ SessionFactory = sessionmaker[Session]
 class QueryStats:
     count: int = 0
     duration_ms: float = 0.0
+    started: float = field(default_factory=perf_counter)
+    dispatch_ms: float = 0.0
+    pool_wait_ms: float = 0.0
+    checkout_ms: float = 0.0
 
 
 # A mutable request-local object also works in FastAPI's synchronous worker threads.
@@ -68,11 +74,44 @@ def create_database_probe(database_url: str) -> DatabaseProbe:
     return _SQLAlchemyDatabaseProbe(database_url)
 
 
+class _TimedQueue(Queue[ConnectionPoolEntry]):
+    """Time only the blocking queue operation, excluding connection creation and ping."""
+
+    def get(self, block: bool = True, timeout: float | None = None) -> ConnectionPoolEntry:
+        stats = query_stats.get()
+        if not block or stats is None:
+            return super().get(block, timeout)
+        start = perf_counter()
+        try:
+            return super().get(block, timeout)
+        finally:
+            stats.pool_wait_ms += (perf_counter() - start) * 1000
+
+
+class RequestPool(QueuePool):
+    _queue_class = _TimedQueue
+
+    def connect(self) -> PoolProxiedConnection:
+        stats = query_stats.get()
+        start = perf_counter()
+        try:
+            return super().connect()
+        finally:
+            if stats is not None:
+                stats.checkout_ms += (perf_counter() - start) * 1000
+
+
 def create_database_engine(database_url: str) -> Engine:
-    # One API process per replica. Two replicas allow 20 request connections plus
-    # two independent probes. Keep spare database slots for jobs and maintenance.
+    # One process per replica. 2 x (15 requests + 1 probe) leaves 18 of 50
+    # slots for PostgreSQL reservations, jobs and maintenance. Grow on demand.
     return create_engine(
-        database_url, pool_pre_ping=True, pool_size=8, max_overflow=2, pool_timeout=5
+        database_url,
+        poolclass=RequestPool,
+        pool_pre_ping=True,
+        pool_size=15,
+        max_overflow=0,
+        pool_timeout=5,
+        pool_use_lifo=True,
     )
 
 

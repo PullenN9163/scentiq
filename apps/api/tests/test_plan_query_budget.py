@@ -74,32 +74,37 @@ def test_today_and_week_plans_stay_within_a_statement_budget(session: Session) -
     service = WearRecommendationService(session, clock=lambda: NOW)
 
     with count_statements(session) as today_counts:
-        service.today(user.id)  # type: ignore[attr-defined]
+        first_plan = service.today(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("today (first generation)", today_counts)
 
     with count_statements(session) as repeat_counts:
-        WearRecommendationService(session, clock=lambda: NOW).today(user.id)  # type: ignore[attr-defined]
+        repeat_plan = WearRecommendationService(session, clock=lambda: NOW).today(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("today (repeat, reused)", repeat_counts)
+    assert repeat_plan == first_plan
+    for counts in (today_counts, repeat_counts):
+        assert counts["SELECT recommendation_candidates"] == 0
 
     with count_statements(session) as week_counts:
-        WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
+        initial_week = WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("week (first generation)", week_counts)
 
     with count_statements(session) as week_repeat:
-        WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
+        reused_week = WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("week (repeat, reused)", week_repeat)
+    assert reused_week == initial_week
 
-    # Budgets sit a little above the measured counts (31, 24, 60 and 36). Raising one should
+    # Budgets sit a little above the measured counts (24, 19, 37 and 25). Raising one should
     # be a deliberate decision: each statement is a round trip to a database a region away.
-    assert sum(today_counts.values()) <= 33
-    assert sum(repeat_counts.values()) <= 26
-    assert sum(week_counts.values()) <= 62
-    assert sum(week_repeat.values()) <= 38
+    assert sum(today_counts.values()) <= 26
+    assert sum(repeat_counts.values()) <= 21
+    assert sum(week_counts.values()) <= 39
+    assert sum(week_repeat.values()) <= 27
     for counts in (week_counts, week_repeat):
+        assert counts["SELECT recommendation_candidates"] == 0
         assert counts["SELECT wear_logs"] == 1
         assert counts["SELECT weather_snapshots"] <= 1
         assert counts["SELECT recommendation_choices"] == 0

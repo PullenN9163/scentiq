@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import QueuePool
 
-from scentiq_api.database import create_database_engine, instrument_queries, query_stats
+from scentiq_api.database import (
+    QueryStats,
+    RequestPool,
+    create_database_engine,
+    instrument_queries,
+    query_stats,
+)
 from scentiq_api.logging import RequestLoggingMiddleware
 
 
@@ -17,7 +23,7 @@ def test_api_pool_is_bounded_without_opening_connections() -> None:
     engine = create_database_engine("postgresql+psycopg://localhost/scentiq_test")
     try:
         assert isinstance(engine.pool, QueuePool)
-        assert engine.pool.size() == 8
+        assert engine.pool.size() == 15
         assert engine.pool.timeout() == 5
         assert engine.pool.checkedout() == 0
     finally:
@@ -65,4 +71,23 @@ def test_request_query_metrics_are_isolated_and_sanitized(
         assert "SELECT" not in caplog.text
         assert query_stats.get() is None
     finally:
+        engine.dispose()
+
+
+def test_queue_timer_excludes_connection_creation() -> None:
+    engine = create_engine(
+        "sqlite://", poolclass=RequestPool, pool_size=1, max_overflow=0, pool_timeout=0.04
+    )
+    stats = QueryStats()
+    token = query_stats.set(stats)
+    try:
+        from sqlalchemy.exc import TimeoutError as PoolTimeout
+
+        with engine.connect():
+            assert stats.pool_wait_ms == 0
+            with pytest.raises(PoolTimeout):
+                engine.connect()
+            assert stats.checkout_ms >= stats.pool_wait_ms >= 30
+    finally:
+        query_stats.reset(token)
         engine.dispose()

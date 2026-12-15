@@ -10,8 +10,9 @@ from typing import cast
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, joinedload
 
 from scentiq_api.errors import not_found, unprocessable
@@ -133,12 +134,13 @@ class WearRecommendationService:
         except ZoneInfoNotFoundError:
             return ZoneInfo("UTC")
 
-    def _owned(self, user_id: UUID) -> list[UserCollectionItem]:
+    def _owned(self, user_id: UUID, *, build_profile: bool = False) -> list[UserCollectionItem]:
+        query = select(UserCollectionItem).where(UserCollectionItem.user_id == user_id)
+        if not build_profile:
+            query = query.where(UserCollectionItem.status == "owned")
         items = list(
             self.session.scalars(
-                select(UserCollectionItem)
-                .where(UserCollectionItem.user_id == user_id, UserCollectionItem.status == "owned")
-                .options(
+                query.options(
                     joinedload(UserCollectionItem.fragrance).joinedload(Fragrance.brand),
                     joinedload(UserCollectionItem.fragrance).selectinload(Fragrance.seasons),
                     joinedload(UserCollectionItem.fragrance).selectinload(Fragrance.occasions),
@@ -149,10 +151,14 @@ class WearRecommendationService:
                     joinedload(UserCollectionItem.fragrance)
                     .selectinload(Fragrance.accord_links)
                     .joinedload(FragranceAccord.accord),
-                )
-                .order_by(UserCollectionItem.created_at, UserCollectionItem.id)
+                ).order_by(UserCollectionItem.created_at, UserCollectionItem.id)
             )
         )
+        if build_profile:
+            self._profiles[user_id] = TasteProfileService(self.session).from_collection(
+                user_id, self._preferences(user_id), items
+            )
+            items = [item for item in items if item.status == "owned"]
         self._owned_ids[user_id] = {item.fragrance_id for item in items}
         return items
 
@@ -177,7 +183,7 @@ class WearRecommendationService:
         preferences = self._preferences(user_id)
         zone = self._zone(preferences)
         today = self.clock().astimezone(zone).date()
-        collection = self._owned(user_id)
+        collection = self._owned(user_id, build_profile=True)
         profile = self._taste_profile(user_id)
         owned = [item for item in collection if item.fragrance_id not in profile.excluded_ids]
         loaded_at = timer.monotonic()
@@ -345,7 +351,7 @@ class WearRecommendationService:
             gaps.append(
                 "Some fragrances repeat to balance your collection size and contextual fit."
             )
-        if owned and recommendations:
+        if recommendations and len({item.fragrance_id for item in owned}) > 1:
             self._attach_blends(user_id, recommendations, collection)
         finished_at = timer.monotonic()
         diagnostic_logger.info(
@@ -627,9 +633,9 @@ class WearRecommendationService:
             Recommendation.input_fingerprint == fingerprint,
             Recommendation.algorithm_version == WEAR_ALGORITHM_VERSION,
         )
-        existing = self.session.scalar(statement)
+        existing = self._lookup(user_id, statement)
         if existing is not None:
-            return self._response(user_id, existing)
+            return existing
         scores = [
             (
                 item,
@@ -707,7 +713,9 @@ class WearRecommendationService:
         by_id = {str(item.fragrance_id): (item, score) for item, score in distinct}
         distinct = [by_id[key] for key in ranking.ordered_ids]
         item, best = distinct[0]
-        record = Recommendation(
+        # Atomic insert avoids two savepoint round trips for every new day.
+        insert = sqlite_insert if self.session.get_bind().dialect.name == "sqlite" else pg_insert
+        new_record = insert(Recommendation).values(
             user_id=user_id,
             recommended_for=context.recommended_for,
             context=context.occasion or "open_day",
@@ -724,38 +732,44 @@ class WearRecommendationService:
             warnings=best.warnings,
             algorithm_version=WEAR_ALGORITHM_VERSION,
         )
-        try:
-            with self.session.begin_nested():
-                self.session.add(record)
-                self.session.flush()
-                for rank, (candidate_item, score) in enumerate(distinct, 1):
-                    self.session.add(
-                        RecommendationCandidate(
-                            recommendation_id=record.id,
-                            fragrance_id=candidate_item.fragrance_id,
-                            rank=rank,
-                            score=Decimal(str(score.score)),
-                            score_components=score.components,
-                            guidance={
-                                "recommended_sprays": score.sprays,
-                                "evidence_coverage": score.evidence_coverage,
-                                "reasons": score.reasons,
-                                "warnings": score.warnings,
-                                "generation_mode": ranking.generation_mode,
-                                "model_version": ranking.model_version,
-                                "profile_version": profile.version,
-                                "ai_reasons": ranking.explanations.get(
-                                    str(candidate_item.fragrance_id), []
-                                ),
-                            },
-                        )
-                    )
-                self.session.flush()
-        except IntegrityError:
-            existing = self.session.scalar(statement)
-            if existing is None:
-                raise
-            return self._response(user_id, existing)
+        record = self.session.scalar(
+            new_record.on_conflict_do_nothing(
+                index_elements=["user_id", "context_key", "input_fingerprint", "algorithm_version"]
+            ).returning(Recommendation)
+        )
+        if record is None:
+            # Another transaction committed the same plan while we ranked it.
+            return self._response(user_id, self.session.scalars(statement).one())
+        candidates: list[
+            tuple[
+                RecommendationCandidate,
+                Fragrance,
+                RecommendationDecision | None,
+                RecommendationChoice | None,
+            ]
+        ] = []
+        for rank, (candidate_item, score) in enumerate(distinct, 1):
+            candidate = RecommendationCandidate(
+                recommendation_id=record.id,
+                fragrance_id=candidate_item.fragrance_id,
+                rank=rank,
+                score=Decimal(str(score.score)),
+                score_components=score.components,
+                guidance={
+                    "recommended_sprays": score.sprays,
+                    "evidence_coverage": score.evidence_coverage,
+                    "reasons": score.reasons,
+                    "warnings": score.warnings,
+                    "generation_mode": ranking.generation_mode,
+                    "model_version": ranking.model_version,
+                    "profile_version": profile.version,
+                    "ai_reasons": ranking.explanations.get(str(candidate_item.fragrance_id), []),
+                },
+            )
+
+            self.session.add(candidate)
+            candidates.append((candidate, candidate_item.fragrance, None, None))
+        self.session.flush()
         diagnostic_logger.info(
             format_runtime_event(
                 "wear_recommendation_generated",
@@ -765,13 +779,13 @@ class WearRecommendationService:
                 candidate_count=len(distinct),
                 selected_fragrance_id=str(record.fragrance_id),
                 score=float(record.score),
-                evidence_coverage=record.evidence_coverage,
+                evidence_coverage=float(record.evidence_coverage),
                 generation_mode=ranking.generation_mode,
                 planned_repeat=bool((planned or {}).get(record.fragrance_id, 0)),
                 elapsed_ms=round((timer.monotonic() - started) * 1000),
             )
         )
-        return self._response(user_id, record)
+        return self._render(user_id, record, candidates)
 
     def get(self, user_id: UUID, recommendation_id: UUID, *, lock: bool = False) -> Recommendation:
         statement = select(Recommendation).where(
@@ -785,10 +799,24 @@ class WearRecommendationService:
         return record
 
     def _response(self, user_id: UUID, record: Recommendation) -> WearRecommendationResponse:
-        candidates = list(
+        result = self._lookup(user_id, select(Recommendation).where(Recommendation.id == record.id))
+        if result is None:
+            raise not_found("Recommendation not found")
+        return result
+
+    def _lookup(
+        self, user_id: UUID, statement: Select[tuple[Recommendation]]
+    ) -> WearRecommendationResponse | None:
+        """Load one unique plan entry and its ranked alternatives in one round trip."""
+        rows = (
             self.session.execute(
-                select(
+                statement.add_columns(
                     RecommendationCandidate, Fragrance, RecommendationDecision, RecommendationChoice
+                )
+                .select_from(Recommendation)
+                .join(
+                    RecommendationCandidate,
+                    RecommendationCandidate.recommendation_id == Recommendation.id,
                 )
                 .outerjoin(
                     RecommendationChoice,
@@ -805,14 +833,33 @@ class WearRecommendationService:
                     )
                     & (RecommendationDecision.user_id == user_id),
                 )
-                .where(RecommendationCandidate.recommendation_id == record.id)
+                .where(Recommendation.user_id == user_id)
                 .options(
                     joinedload(Fragrance.brand),
                     joinedload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
                 )
                 .order_by(RecommendationCandidate.rank)
-            ).unique()
+            )
+            .unique()
+            .all()
         )
+        if not rows:
+            return None
+        return self._render(user_id, rows[0][0], [(c, f, d, choice) for _, c, f, d, choice in rows])
+
+    def _render(
+        self,
+        user_id: UUID,
+        record: Recommendation,
+        candidates: list[
+            tuple[
+                RecommendationCandidate,
+                Fragrance,
+                RecommendationDecision | None,
+                RecommendationChoice | None,
+            ]
+        ],
+    ) -> WearRecommendationResponse:
         results = [
             WearRecommendationCandidate.model_validate(
                 {

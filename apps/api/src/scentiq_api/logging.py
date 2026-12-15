@@ -1,5 +1,6 @@
 import json
 import logging
+from pathlib import Path
 from time import perf_counter
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -37,6 +38,17 @@ def configure_runtime_logging() -> None:
     _configure_logger(diagnostic_logger, _DIAGNOSTIC_HANDLER_NAME)
 
 
+def cpu_counters() -> dict[str, int]:
+    """Cumulative Linux cgroup counters. Compare deltas per replica, never per request."""
+    try:
+        fields = dict(
+            line.split() for line in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines()
+        )
+        return {key: int(fields[key]) for key in ("nr_periods", "nr_throttled") if key in fields}
+    except OSError, ValueError:
+        return {}
+
+
 class RequestLoggingMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -48,11 +60,13 @@ class RequestLoggingMiddleware:
 
         started_at = perf_counter()
         status_code = 500
+        response_ms = 0.0
         is_authenticated = any(name.lower() == b"authorization" for name, _ in scope["headers"])
 
         async def capture_status(message: Message) -> None:
-            nonlocal status_code
+            nonlocal status_code, response_ms
             if message["type"] == "http.response.start":
+                response_ms = (perf_counter() - started_at) * 1000
                 status_code = message["status"]
                 headers = list(message.get("headers", []))
                 headers.append(
@@ -74,8 +88,16 @@ class RequestLoggingMiddleware:
             query_stats.reset(token)
             duration_ms = (perf_counter() - started_at) * 1000
             sql_fields = (
-                {"sql_count": stats.count, "sql_ms": round(stats.duration_ms, 2)}
-                if stats.count
+                {
+                    "sql_count": stats.count,
+                    "sql_ms": round(stats.duration_ms, 2),
+                    "dispatch_ms": round(stats.dispatch_ms, 2),
+                    "pool_wait_ms": round(stats.pool_wait_ms, 2),
+                    "checkout_ms": round(stats.checkout_ms, 2),
+                    "response_ms": round(response_ms, 2),
+                    **cpu_counters(),
+                }
+                if stats.count or stats.checkout_ms
                 else {}
             )
             logger.info(
