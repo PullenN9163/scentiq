@@ -41,6 +41,8 @@ export class BottleRig {
   pressing = false;
   /** Increments for each spritz, so the liquid and mist can react. */
   sprays = 0;
+  /** Increments for each press; each one arms exactly one spritz. */
+  presses = 0;
   /** A press always completes its stroke, however quick the tap or slow the device. */
   private latched = false;
   /** Set by the pump's own handler so the same pointer does not also start a drag. */
@@ -81,12 +83,14 @@ export class BottleRig {
     this.capturedByPump = true;
     this.pressing = true;
     this.latched = true;
+    this.presses += 1;
     this.wake();
   }
 
   /** Fire one full stroke, as when a scent is added. */
   autoSpray() {
     this.latched = true;
+    this.presses += 1;
     this.wake();
   }
 
@@ -186,8 +190,15 @@ export class BottleRig {
 export class PumpSim {
   private readonly travel = { value: 0, velocity: 0 };
   private fired = false;
+  private seenPresses = 0;
 
   step(dt: number, rig: BottleRig, actuator: THREE.Object3D | null) {
+    // Every press arms its own spritz, even one that lands while the button is still springing
+    // back up. A latched stroke then always has a spritz to fire, so the pump can't stick down.
+    if (rig.presses !== this.seenPresses) {
+      this.seenPresses = rig.presses;
+      this.fired = false;
+    }
     const target = rig.pumpTarget;
     springTo(this.travel, target, target ? 900 : 520, target ? 48 : 22, dt);
     if (this.travel.value > 0.78 && !this.fired) {
@@ -425,7 +436,8 @@ void main() {
 
 /** The spray's droplets on the GPU: a point cloud fed from the mist simulation each frame. */
 export class MistDriver {
-  readonly system = new MistSystem(3600);
+  // Room for several quick spritzes to hang in the air together before the oldest are reused.
+  readonly system = new MistSystem(9000);
   readonly geometry = new THREE.BufferGeometry();
   readonly material = new THREE.ShaderMaterial({
     vertexShader: MIST_VERTEX,
