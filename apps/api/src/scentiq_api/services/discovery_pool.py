@@ -23,7 +23,7 @@ from scentiq_api.hybrid.contracts import HybridFragrance
 from scentiq_api.schemas.catalog import FragranceSummary
 from scentiq_api.schemas.discovery import DiscoveryMode, DiscoveryResult
 
-POOL_VERSION = 1
+POOL_VERSION = 2
 DISCOVERY_POOL_DEPTH = 400
 FACET_KINDS = ("gender", "family", "season", "accord")
 
@@ -49,6 +49,7 @@ class ScoredDiscovery:
     expansion: float
     risk: float
     affinity: float
+    personalized_reason: str | None = None
 
 
 def _reasons(
@@ -148,6 +149,7 @@ def build_discovery_pool(
                     round(item.expansion * 100),
                     round(item.risk * 100),
                     (item.affinity > 0) - (item.affinity < 0),
+                    *([item.personalized_reason] if item.personalized_reason else []),
                 ]
             )
         lists[key] = {"rows": rows, "full": len(scored) <= depth}
@@ -250,7 +252,9 @@ def pool_rows(
         summaries: dict[str, FragranceSummary] = {}
         results: list[DiscoveryResult] = []
         for row in entry["rows"]:
-            identifier, taste, expansion, risk, score, evidence, tp, ep, rp, sign = row
+            identifier, taste, expansion, risk, score, evidence, tp, ep, rp, sign, *extra = row
+            if len(extra) > 1 or (extra and not isinstance(extra[0], str)):
+                return None
             data = fragrances[identifier]
             summary_data = data["f"]
             if filters.gender and summary_data.get("gender") != filters.gender:
@@ -279,6 +283,7 @@ def pool_rows(
             season_fit = seasons.get(fit_season, 0.0) if fit_season else None
             results.append(
                 DiscoveryResult(
+                    profile_version=payload.get("profile_version"),
                     fragrance=summary,
                     taste_match=taste,
                     collection_expansion=expansion,
@@ -287,7 +292,7 @@ def pool_rows(
                     mode=mode,
                     season_fit=season_fit,
                     evidence_coverage=evidence,
-                    reasons=_reasons(tp, ep, rp, fit_season, season_fit, sign, evidence),
+                    reasons=extra + _reasons(tp, ep, rp, fit_season, season_fit, sign, evidence),
                 )
             )
         return results, entry["full"] is True

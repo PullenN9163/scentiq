@@ -17,6 +17,8 @@ def create_events_router(get_session: object, current_user: CurrentUserDependenc
         session: Annotated[Session, Depends(get_session)],
         user: Annotated[AuthenticatedUser, Depends(current_user)],
     ) -> InteractionEventResult:
-        return EventService(session).record(user.user_id, batch)
+        result = EventService(session).record(user.user_id, batch)
+        session.commit()
+        return result
 
     return router

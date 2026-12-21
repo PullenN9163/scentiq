@@ -18,6 +18,7 @@ afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();});
 describe("DiscoverExperience", () => {
   it("offers discovery directions while preserving active filters",()=>{
     render(<DiscoverExperience results={[discoveryResult()]} selectedFamily="Woody" selectedSeason="fall" selectedGender="unisex" selectedMinimumValue="4"/>);
+    expect(screen.getByRole("link", { name: "For You" })).toHaveAttribute("aria-current", "page");
     const direction=screen.getByRole("link",{name:"Explore something new"});
     expect(direction).toHaveAttribute("href","/discover?mode=explore&family=Woody&season=fall&gender=unisex&minimum_value=4");
     expect(screen.getByText("Featured discovery")).toBeVisible();

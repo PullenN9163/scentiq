@@ -48,6 +48,7 @@ describe("discover copy", () => {
 describe("DiscoverAtelier", () => {
   it("shows the hero and the grid without scores", () => {
     render(<DiscoverAtelier results={results} wishlistIds={[]} />);
+    expect(screen.getByRole("button", { name: /^For You/ })).toHaveAttribute("aria-pressed", "true");
     const hero = screen.getByTestId("discover-hero");
     expect(within(hero).getByRole("heading", { name: "Hero Scent" })).toBeInTheDocument();
     expect(within(hero).getByText("Adds a fresh dimension to your woody shelf.")).toBeInTheDocument();

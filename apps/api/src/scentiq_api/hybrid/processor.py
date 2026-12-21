@@ -8,6 +8,7 @@ from scentiq_api.repositories.discovery import DISCOVERY_CANDIDATE_POOL
 from scentiq_api.schemas import DiscoveryResult, LayeringMode, LayeringSuggestion
 from scentiq_api.services.discovery_pool import ScoredDiscovery, build_discovery_pool
 from scentiq_api.services.recommendation_scoring import (
+    discover_interest,
     discovery_score,
     feature_affinity,
     pair_score,
@@ -88,6 +89,17 @@ def _scored_discovery(
             )
             / 4
         )
+        boost, personalized_reason = discover_interest(
+            request.taste_features,
+            accords=set(candidate.accords),
+            notes=set(candidate.notes),
+            family=candidate.family,
+            market=candidate.fragrance.gender,
+            affinity=affinity,
+            taste=taste,
+            mode=mode,
+            evidence=evidence,
+        )
         reasons = [
             f"{round(taste * 100)}% match to positive taste signals; "
             "unrated ownership is weak evidence.",
@@ -104,6 +116,8 @@ def _scored_discovery(
             reasons.append(
                 "Limited catalog evidence; compare the fragrance details before deciding."
             )
+        if personalized_reason:
+            reasons.insert(0, personalized_reason)
         results.append(
             ScoredDiscovery(
                 result=DiscoveryResult(
@@ -111,7 +125,7 @@ def _scored_discovery(
                     taste_match=round(taste, 4),
                     collection_expansion=round(expansion, 4),
                     redundancy_risk=round(risk, 4),
-                    score=round(score, 4),
+                    score=round(score + boost, 4),
                     generation_mode="baseline",
                     profile_version=request.profile_version,
                     mode=mode,
@@ -123,6 +137,7 @@ def _scored_discovery(
                 expansion=expansion,
                 risk=risk,
                 affinity=affinity,
+                personalized_reason=personalized_reason,
             )
         )
     return sorted(

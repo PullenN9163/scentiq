@@ -1575,7 +1575,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "view" | "accept" | "reject" | "skip" | "dismiss" | "wear" | "like" | "dislike" | "surprise_click" | "surprise_shown" | "filter_select" | "stack_save" | "stack_edit" | "stack_discard" | "stack_wear";
+            event_type: "view" | "discover_open" | "accept" | "reject" | "skip" | "dismiss" | "wear" | "like" | "dislike" | "surprise_click" | "surprise_shown" | "filter_select" | "stack_save" | "stack_edit" | "stack_discard" | "stack_wear";
             /** Fragrance Ids */
             fragrance_ids?: string[];
             /** Rating */

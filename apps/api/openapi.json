@@ -2187,6 +2187,7 @@
           "event_type": {
             "enum": [
               "view",
+              "discover_open",
               "accept",
               "reject",
               "skip",

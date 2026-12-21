@@ -217,7 +217,7 @@ function DiscoverContent({
         </div>
       </div>
       {!isSearching && <nav className="discovery-directions" aria-label="Discovery directions">
-        {[{value:"balance",title:"Balance my collection",description:"Find the missing piece",icon:Layers},{value:"taste",title:"More of what I love",description:"Follow your signature",icon:Heart},{value:"explore",title:"Explore something new",description:"Step beyond the familiar",icon:Sparkles},{value:"seasonal",title:"Prepare for a season",description:"Meet your next season",icon:Sun}].map(({value,title,description,icon:Icon}) => <Link key={value} href={directionHref(value)} aria-label={title} aria-current={filters.mode === value ? "page" : undefined} className="discovery-direction"><Icon size={20} aria-hidden="true" /><strong>{title}</strong><span>{description}</span><ArrowUpRight className="discovery-direction__arrow" size={16} aria-hidden="true" /></Link>)}
+        {[{value:"balance",title:"For You",description:"Explore your taste",icon:Layers},{value:"taste",title:"More of what I love",description:"Follow your signature",icon:Heart},{value:"explore",title:"Explore something new",description:"Step beyond the familiar",icon:Sparkles},{value:"seasonal",title:"Prepare for a season",description:"Meet your next season",icon:Sun}].map(({value,title,description,icon:Icon}) => <Link key={value} href={directionHref(value)} aria-label={title} aria-current={filters.mode === value ? "page" : undefined} className="discovery-direction"><Icon size={20} aria-hidden="true" /><strong>{title}</strong><span>{description}</span><ArrowUpRight className="discovery-direction__arrow" size={16} aria-hidden="true" /></Link>)}
       </nav>}
       {sessionExpired && <p role="alert" className="field-error">Your session expired. <Link href="/sign-in">Sign in again</Link> to continue.</p>}
       <form id="discovery-filter-panel" className="discover-filters" method="get" onSubmit={event=>{event.preventDefault();writeUrl(activeQuery,filters,true);}} hidden={!filtersOpen}>
@@ -225,7 +225,7 @@ function DiscoverContent({
           <label>
             Discovery direction
             <select className="select" name="mode" value={filters.mode} onChange={event=>{const next={...filters,mode:event.target.value};setActiveFilters(next);writeUrl(activeQuery,next,true);}}>
-              <option value="balance">Balance my collection</option>
+              <option value="balance">For You</option>
               <option value="taste">More of what I love</option>
               <option value="explore">Explore something new</option>
               <option value="seasonal">Prepare for a season</option>

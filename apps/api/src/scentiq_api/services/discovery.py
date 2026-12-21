@@ -8,7 +8,11 @@ from scentiq_api.schemas import DiscoveryResult
 from scentiq_api.schemas.discovery import DiscoveryMode
 from scentiq_api.services.fragrances import to_fragrance_summary
 from scentiq_api.services.personalized_ranking import rerank, surface_context
-from scentiq_api.services.recommendation_scoring import discovery_score, positive_taste_overlap
+from scentiq_api.services.recommendation_scoring import (
+    discover_interest,
+    discovery_score,
+    positive_taste_overlap,
+)
 from scentiq_api.services.taste_profile import TasteProfileService
 
 
@@ -48,10 +52,15 @@ class DiscoveryService:
         minimum_value: float | None = None,
         mode: DiscoveryMode = "balance",
         rank_with_ai: bool = True,
+        include_browsing: bool = True,
     ) -> list[DiscoveryResult]:
         owned = self._repository.owned(user_id)
         profile = TasteProfileService(self._repository._session).for_user(user_id)
-        context = surface_context(self._repository._session, user_id, profile)
+        context = (
+            surface_context(self._repository._session, user_id, profile)
+            if rank_with_ai or (mode == "seasonal" and season is None)
+            else {}
+        )
         if mode == "seasonal" and season is None:
             season = str(context["season"])
         candidates = self._repository.candidates(
@@ -101,13 +110,14 @@ class DiscoveryService:
                 if season
                 else None
             )
+            affinity = profile.affinity(candidate)
             score = discovery_score(
                 taste,
                 expansion,
                 risk,
                 mode=mode,
                 season_fit=season_fit,
-                affinity=profile.affinity(candidate),
+                affinity=affinity,
             )
             evidence = (
                 sum(
@@ -120,6 +130,17 @@ class DiscoveryService:
                 )
                 / 4
             )
+            boost, personalized_reason = discover_interest(
+                profile.features if include_browsing else {},
+                accords=candidate_accord_ids,
+                notes=candidate_notes,
+                family=candidate.olfactory_family,
+                market=candidate.gender,
+                affinity=affinity,
+                taste=taste,
+                mode=mode,
+                evidence=evidence,
+            )
             reasons = [
                 f"{round(taste * 100)}% match to positive taste signals; "
                 "unrated ownership is weak evidence.",
@@ -128,23 +149,26 @@ class DiscoveryService:
             ]
             if season_fit is not None:
                 reasons.append(f"Recorded {season} suitability: {round(season_fit * 100)}%.")
-            if profile.affinity(candidate) > 0:
+            if affinity > 0:
                 reasons.append(
                     "Personal taste fit from explicit preferences and rated scent profiles."
                 )
-            elif profile.affinity(candidate) < 0:
+            elif affinity < 0:
                 reasons.append("Some recorded scent signals conflict with your personal taste.")
             if evidence < 0.5:
                 reasons.append(
                     "Limited catalog evidence; compare the fragrance details before deciding."
                 )
+            if personalized_reason:
+                reasons.insert(0, personalized_reason)
             results.append(
                 DiscoveryResult(
+                    profile_version=profile.version,
                     fragrance=to_fragrance_summary(candidate),
                     taste_match=round(taste, 4),
                     collection_expansion=round(expansion, 4),
                     redundancy_risk=round(risk, 4),
-                    score=round(score, 4),
+                    score=round(score + boost, 4),
                     mode=mode,
                     season_fit=season_fit,
                     evidence_coverage=evidence,
@@ -173,7 +197,6 @@ class DiscoveryService:
                         "taste_match": row.taste_match,
                         "collection_expansion": row.collection_expansion,
                         "redundancy": row.redundancy_risk,
-                        "reasons": row.reasons,
                     },
                 }
                 for row in ranked

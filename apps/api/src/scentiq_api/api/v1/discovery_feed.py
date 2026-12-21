@@ -12,7 +12,7 @@ from scentiq_api.models import Fragrance
 from scentiq_api.repositories import DiscoveryRepository, HybridJobRepository
 from scentiq_api.schemas.discovery import DiscoveryFeedResponse, DiscoveryMode, DiscoveryResult
 from scentiq_api.services import DiscoveryService, HybridJobService
-from scentiq_api.services.discovery_pool import PoolFilters, pool_rows
+from scentiq_api.services.discovery_pool import POOL_VERSION, PoolFilters, pool_rows
 from scentiq_api.services.taste_profile import TasteProfileService
 from scentiq_api.services.ttl_cache import TtlLruCache
 
@@ -180,8 +180,10 @@ def create_discovery_feed_router(
         trusted_excluded_ids: set[UUID] | None = None
         if snapshot is not None:
             payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
+            pool = payload.get("discovery_pool")
             hard_versions_match = (
-                snapshot.catalog_version == catalog_version
+                (not isinstance(pool, dict) or pool.get("version") == POOL_VERSION)
+                and snapshot.catalog_version == catalog_version
                 and snapshot.algorithm_version == algorithm_version
             )
             snapshot_time = snapshot.created_at
@@ -212,8 +214,6 @@ def create_discovery_feed_router(
                 )
             stale = stale or not compatible_profile
             refresh_required = stale
-        else:
-            profile = TasteProfileService(session).for_user(user_id)
         if snapshot is not None and not filtered:
             selected_season = None
             if mode == "seasonal":

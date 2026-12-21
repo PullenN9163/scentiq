@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 InteractionEventType = Literal[
     "view",
+    "discover_open",
     "accept",
     "reject",
     "skip",

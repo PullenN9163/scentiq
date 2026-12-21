@@ -705,7 +705,7 @@ class WearRecommendationService:
             ],
             context={
                 **context.model_dump(mode="json"),
-                "taste_features": profile.features,
+                "taste_features": profile.ranking_features,
                 "variety_preference": profile.variety,
             },
             version=profile.version,
