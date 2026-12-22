@@ -30,7 +30,7 @@ const serviceDoubles={
   },
 };
 const server=await createServer({
-  configFile:false, root:dir, cacheDir:path.join(root,'node_modules/.vite-visual'),
+  configFile:false, root:dir, publicDir:path.join(root,'public'), cacheDir:path.join(root,'node_modules/.vite-visual'),
   plugins:[serviceDoubles,react()],
   resolve:{alias:{'@':root,'next/link':path.join(dir,'next-link.tsx'),'next/image':path.join(dir,'next-image.tsx'),'next/navigation':path.join(dir,'next-navigation.ts'),'@clerk/nextjs':path.join(dir,'clerk.tsx')}},
   server:{host:'127.0.0.1',port:3100,strictPort:true,fs:{allow:[root]}},

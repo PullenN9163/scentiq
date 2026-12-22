@@ -203,7 +203,7 @@ test.describe("intelligence screens", () => {
     ["/week", "My Week"],
     ["/layering", "Layering Studio"],
     ["/discover", "Discover"],
-    ["/agent", "Ask ScentIQ"],
+    ["/agent", "Ask Scentinel"],
   ] as const;
 
   for (const [route, heading] of routes) {

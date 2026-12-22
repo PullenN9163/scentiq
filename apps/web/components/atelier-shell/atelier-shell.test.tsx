@@ -69,7 +69,7 @@ describe("AtelierShell", () => {
   it("opens the Ask panel from Ask", async () => {
     renderShell();
     await userEvent.click(screen.getAllByRole("button", { name: /Ask/ })[0]);
-    expect(await screen.findByRole("dialog", { name: "Ask" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Scentinel" })).toBeInTheDocument();
   });
 
   it("puts Your taste, Settings, appearance and sign out in the account menu", async () => {

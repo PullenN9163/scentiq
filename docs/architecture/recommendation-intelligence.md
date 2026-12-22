@@ -1,6 +1,6 @@
 # Personalized recommendation intelligence
 
-ScentIQ shares a member taste profile across Today, My Week, discovery, layering, and Ask ScentIQ. Candidate eligibility and application guidance remain backend responsibilities. Optional Azure inference compares bounded candidates; unavailable inference returns personalized baseline results.
+ScentIQ shares a member taste profile across Today, My Week, discovery, layering, and Scentinel. Candidate eligibility and application guidance remain backend responsibilities. Optional Azure inference compares bounded candidates; unavailable inference returns personalized baseline results.
 
 ## Taste and eligibility
 

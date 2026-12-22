@@ -1,12 +1,15 @@
 import { SignIn } from "@clerk/nextjs";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppearanceControl } from "@/components/ui/theme-provider";
 import { AtelierAuthFrame } from "@/features/auth/atelier-auth-frame";
 import { isAtelierEnabled } from "@/lib/atelier-flag";
 
+export const metadata: Metadata = { title: "Sign in · ScentIQ" };
+
 /**
- * Invite-only sign-in. Enrolment is controlled in Clerk (invitations or an
- * allowlist), so this page only renders the provider's own flow.
+ * Who may enrol is decided in Clerk, so this page only renders the
+ * provider's own flow.
  */
 export default function SignInPage() {
   if (isAtelierEnabled()) return <AtelierAuthFrame mode="sign-in"><SignIn /></AtelierAuthFrame>;

@@ -51,7 +51,7 @@ describe("Ask panel", () => {
     const user = userEvent.setup();
     renderAsk();
     await user.click(screen.getByRole("button", { name: "Open Ask" }));
-    const panel = await screen.findByRole("dialog", { name: "Ask" });
+    const panel = await screen.findByRole("dialog", { name: "Scentinel" });
     expect(within(panel).getByRole("heading", { name: "What should we decide?" })).toBeInTheDocument();
     for (const label of ["Wear today", "Plan my week", "What am I neglecting?", "Layer this", "What should I buy next?"]) {
       expect(within(panel).getByRole("button", { name: label })).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("Ask panel", () => {
     const user = userEvent.setup();
     renderAsk();
     await user.keyboard("{Control>}k{/Control}");
-    expect(await screen.findByRole("dialog", { name: "Ask" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Scentinel" })).toBeInTheDocument();
   });
 });
 

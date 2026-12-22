@@ -25,14 +25,14 @@ COPY apps/web/features ./apps/web/features
 COPY apps/web/lib ./apps/web/lib
 COPY apps/web/test ./apps/web/test
 COPY apps/web/types ./apps/web/types
+COPY apps/web/public ./apps/web/public
 COPY apps/web/instrumentation.ts ./apps/web/instrumentation.ts
 # Route protection lives here. Without this file the image builds and runs but
 # no route is protected, so it must never be omitted.
 COPY apps/web/proxy.ts ./apps/web/proxy.ts
 COPY apps/web/next.config.ts apps/web/next-env.d.ts apps/web/tsconfig.json apps/web/vitest.setup.ts ./apps/web/
 
-RUN mkdir -p apps/web/public \
-    && pnpm --filter @scentiq/web build
+RUN pnpm --filter @scentiq/web build
 
 FROM node:24-bookworm-slim AS runtime
 

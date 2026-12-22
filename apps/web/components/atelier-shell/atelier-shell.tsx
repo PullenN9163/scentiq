@@ -74,8 +74,8 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
         <div className={styles.topActions}>
           <button type="button" className={styles.askField} onClick={openAsk}>
             <i className={styles.askDot} aria-hidden="true" />
-            <span className={styles.askLong}>Ask about your collection</span>
-            <span className={styles.askShort}>Ask</span>
+            <span className={styles.askLong}>Ask Scentinel</span>
+            <span className={styles.askShort}>Ask Scentinel</span>
             <kbd className={styles.kbd} aria-hidden="true">{shortcut}</kbd>
           </button>
           <AccountMenu />
@@ -86,7 +86,7 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
         <div className={styles.topActions}>
           <button type="button" className={styles.askButton} onClick={openAsk}>
             <i className={styles.askDot} aria-hidden="true" />
-            Ask
+            Ask Scentinel
           </button>
           <AccountMenu />
         </div>

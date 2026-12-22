@@ -11,7 +11,7 @@ Only FastAPI receives provider configuration. The browser and Next.js workload r
 | `AZURE_OPENAI_DEPLOYMENT` | Existing deployment name supporting Responses and function tools. Blank uses fallback. |
 | `AZURE_CLIENT_ID` | Existing API managed identity client ID in Azure. |
 | `AZURE_OPENAI_API_KEY` | Optional local-development credential. Ignored when a managed identity client ID is configured or in production. |
-| `AGENT_PROMPT_VERSION` | Reviewed application policy version; currently `scentiq-agent-v1`. |
+| `AGENT_PROMPT_VERSION` | Reviewed application policy version; currently `scentiq-agent-v2`. |
 | `AGENT_MAX_TOOL_CALLS` | Default and maximum six total calls, including fallback. |
 | `AGENT_MAX_TURNS` | Default and maximum four provider turns. |
 | `AGENT_TIMEOUT_SECONDS` | Default and maximum 25 seconds, including fallback. |

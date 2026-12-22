@@ -2,6 +2,7 @@
 import {useEffect, useState, type ReactNode} from "react";
 import {Button, Chip, FragranceCard, FragranceRow, Plate, Sheet} from "@/components/atelier";
 import {accordFor} from "@/lib/accord";
+import {demoSummaries, demoView} from "./demo";
 import {toast} from "sonner";
 import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
@@ -96,7 +97,8 @@ function PrimitivesView({fragrances}: {fragrances: FragranceSummary[]}) {
 }
 
 export function atelierView(view: string, fragrances: FragranceSummary[], params: URLSearchParams = new URLSearchParams()): ReactNode | null {
-  const shelf = atelierFragrances(fragrances);
+  if (params.has("demo") && view !== "blend") return demoView(view, fragrances[0]);
+  const shelf = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
   switch (view) {
     case "primitives": return <PrimitivesView fragrances={shelf}/>;
     case "today-atelier": return todayFixture(shelf, params);

@@ -565,7 +565,7 @@ module api 'modules/container-app.bicep' = if (deployApplications) {
       { name: 'AI_MONTHLY_BUDGET_USD', value: string(aiMonthlyBudgetUsd) }
       { name: 'AZURE_OPENAI_ENDPOINT', value: azureOpenAIEndpoint }
       { name: 'AZURE_OPENAI_DEPLOYMENT', value: azureOpenAIDeployment }
-      { name: 'AGENT_PROMPT_VERSION', value: 'scentiq-agent-v1' }
+      { name: 'AGENT_PROMPT_VERSION', value: 'scentiq-agent-v2' }
       { name: 'AGENT_MAX_TOOL_CALLS', value: '6' }
       { name: 'AGENT_MAX_TURNS', value: '4' }
       { name: 'AGENT_TIMEOUT_SECONDS', value: '25' }

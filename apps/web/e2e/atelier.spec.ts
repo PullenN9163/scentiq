@@ -37,6 +37,25 @@ test.describe("Atelier views fit and use the Atelier tokens", () => {
   }
 });
 
+/** iPad mini, 11-inch and 13-inch, held both ways. */
+const tablets = [[744, 1133], [1133, 744], [834, 1210], [1210, 834], [1024, 1366], [1366, 1024]] as const;
+
+test.describe("Public pages on iPad", () => {
+  for (const view of ["landing-atelier", "sign-in-atelier", "sign-up-atelier"] as const) {
+    for (const [width, height] of tablets) {
+      test(`${view} fits an iPad at ${width} by ${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto(`/?view=${view}&theme=light`);
+        await expectFits(page);
+        // The first action must be on screen without scrolling.
+        const action = view === "landing-atelier" ? page.getByRole("link", { name: "Start your collection" }).first() : page.getByRole("button", { name: "Continue", exact: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+      });
+    }
+  }
+});
+
 test.describe("Atelier baseline screenshots", () => {
   for (const view of snapshotViews) {
     for (const width of [390, 1440] as const) {

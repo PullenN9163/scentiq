@@ -10,19 +10,19 @@ it("titles the sign-in form and renders the Clerk form beside it", () => {
     </AtelierAuthFrame>,
   );
 
-  expect(screen.getByRole("heading", { level: 1, name: "Welcome back" })).toBeVisible();
-  expect(screen.getByText("Sign in to see what to wear today.")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Welcome back." })).toBeVisible();
+  expect(screen.getByText(/Sign in to see what to wear today\./)).toBeVisible();
   expect(screen.getByRole("form", { name: "Clerk form" })).toBeVisible();
   expect(screen.getByRole("link", { name: "ScentIQ" })).toHaveAttribute("href", "/");
 });
 
-it("titles the sign-up form for a new shelf", () => {
+it("titles the sign-up form for a new collection", () => {
   render(
     <AtelierAuthFrame mode="sign-up">
       <form aria-label="Clerk form" />
     </AtelierAuthFrame>,
   );
 
-  expect(screen.getByRole("heading", { level: 1, name: "Make a shelf" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Start with what you own." })).toBeVisible();
   expect(screen.getByRole("form", { name: "Clerk form" })).toBeVisible();
 });

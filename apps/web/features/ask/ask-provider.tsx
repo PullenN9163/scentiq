@@ -59,7 +59,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
   return (
     <AskContextValue value={api}>
       {children}
-      <Sheet open={open} onOpenChange={setOpen} title="Ask" panelWidth={440}>
+      <Sheet open={open} onOpenChange={setOpen} title="Scentinel" panelWidth={440}>
         <Conversation conversation={conversation} context={context} onClearContext={() => setContext(null)} autoFocus={open} />
       </Sheet>
     </AskContextValue>

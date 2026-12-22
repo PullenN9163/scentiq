@@ -1,12 +1,15 @@
 import { SignUp } from "@clerk/nextjs";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppearanceControl } from "@/components/ui/theme-provider";
 import { AtelierAuthFrame } from "@/features/auth/atelier-auth-frame";
 import { isAtelierEnabled } from "@/lib/atelier-flag";
 
+export const metadata: Metadata = { title: "Create your account · ScentIQ" };
+
 /**
- * Sign-up exists for invited people completing enrolment. Clerk refuses anyone
- * without an invitation, so this page does not gate anything itself.
+ * Open sign-up. Any restriction (allowlist, invitations) lives in Clerk, so
+ * this page does not gate anything itself.
  */
 export default function SignUpPage() {
   if (isAtelierEnabled()) return <AtelierAuthFrame mode="sign-up"><SignUp /></AtelierAuthFrame>;

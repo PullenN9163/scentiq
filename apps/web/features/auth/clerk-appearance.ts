@@ -6,6 +6,10 @@ import styles from "./auth.module.css";
  * layout only when the Atelier flag is on.
  */
 export const atelierClerkAppearance = {
+  layout: {
+    socialButtonsPlacement: "top" as const,
+    socialButtonsVariant: "blockButton" as const,
+  },
   variables: {
     colorPrimary: "var(--action)",
     colorTextOnPrimaryBackground: "var(--on-action)",
@@ -15,17 +19,24 @@ export const atelierClerkAppearance = {
     colorInputBackground: "var(--surface-sunken)",
     colorInputText: "var(--ink)",
     colorNeutral: "var(--ink)",
+    colorDanger: "var(--danger)",
+    colorSuccess: "var(--success)",
     borderRadius: "0.875rem",
     fontFamily: "var(--font-sans)",
   },
   elements: {
+    rootBox: styles.clerkRoot,
+    cardBox: styles.clerkRoot,
     card: styles.clerkCard,
     headerTitle: styles.clerkHidden,
     headerSubtitle: styles.clerkHidden,
     formButtonPrimary: styles.clerkPrimary,
     socialButtonsBlockButton: styles.clerkSocial,
     socialButtonsProviderIcon__apple: styles.clerkAppleIcon,
+    formFieldLabel: styles.clerkLabel,
     formFieldInput: styles.clerkInput,
+    formFieldErrorText: styles.clerkError,
+    otpCodeFieldInput: styles.clerkCode,
     dividerLine: styles.clerkDivider,
     footer: styles.clerkFooter,
     footerActionLink: styles.clerkLink,

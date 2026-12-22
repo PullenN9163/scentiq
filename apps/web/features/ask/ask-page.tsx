@@ -11,7 +11,7 @@ export function AskPage() {
   const local = useConversation(true);
   return (
     <div className="at-page">
-      <h1 className={`at-display-lg ${styles.pageTitle}`}>Ask</h1>
+      <h1 className={`at-display-lg ${styles.pageTitle}`}>Scentinel</h1>
       <Conversation conversation={shared ?? local} layout="page" autoFocus />
     </div>
   );

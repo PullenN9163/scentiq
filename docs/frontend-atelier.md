@@ -19,7 +19,7 @@ Each signed-in page checks the flag on its own, so a page that has not been conv
 
 Atelier tokens are defined in two files under `apps/web/app/`:
 
-- `atelier.css` holds the color, shadow, spacing, radius and font-family tokens. Light values sit on `html[data-atelier]`. Dark values apply to `html[data-atelier][data-theme="dark"]` and to any nested element with `data-theme="dark"`. The Blend studio and the closing band of the landing page use the nested form to stay dark in either appearance.
+- `atelier.css` holds the color, shadow, spacing, radius and font-family tokens. Light values sit on `html[data-atelier]`. Dark values apply to `html[data-atelier][data-theme="dark"]` and to any nested element with `data-theme="dark"`. The Blend studio and the dark sections of the public pages use the nested form to stay dark in either appearance.
 - `atelier-base.css` holds the base page styles, the type scale (`at-display-xl`, `at-title`, `at-body`, `at-overline` and the other `at-` classes), the page gutter, focus rings and the reduced-motion rules.
 
 The two type faces, Fraunces for display and Figtree for text, load through `next/font` in the root layout with `display: swap`. Only the weights the type scale uses are loaded.
@@ -41,6 +41,19 @@ Shared Atelier components live in `apps/web/components/atelier/`. Import them fr
 
 The shell lives in `apps/web/components/atelier-shell/`. It renders the top bar on tablet and desktop, the floating dock on phones, the account menu and the Ask field. The Blend studio uses a studio mode with no top bar or dock.
 
+## Public pages
+
+The landing page lives in `features/landing/`. It is a server component; the hero (`shelf-scene.tsx`), the demo (`live-demo.tsx`), the audience rows and the Scentinel conversation are client components.
+
+- **The hero is relit, not animated.** Six renders of the same shelf, one per light, are added together in a small WebGL shader. The pointer or a tap chooses the lit bottle; left alone, the light walks the shelf.
+- **The demo runs in the browser.** `demo-scoring.ts` is a small port of the wear-v2 rules in `apps/api/src/scentiq_api/services/wear_scoring.py`. Change both together. It makes no requests and saves nothing.
+- **The sample shelf is one generated file**, `demo-shelf-data.ts`. Notes, accords, ratings and votes are real catalog data. Wear history is invented, and the page says so. To feature a different collection, follow `scripts/renders/README.md`.
+- **Images** are served from `apps/web/public/landing/`. Use WebP or PNG: other file types may be sent to sign-in by `proxy.ts`.
+
+Shared effects live in `components/atmosphere/`: `MistCanvas` is the drifting mist, and `GlintField` draws light along the edge of any element marked `data-glint`.
+
+The assistant is called **Scentinel** wherever members see it. Routes, event names and the `agent` and `ask` folders keep their original names.
+
 ## Accord mapping
 
 `apps/web/lib/accord.ts` turns a fragrance into one of eleven accord keys: woody, fresh, amber, floral, green, citrus, spicy, musk, gourmand, aquatic and neutral.
@@ -57,7 +70,8 @@ Motion follows a small set of rules:
 
 - Single-element states, such as hover, pressed and focus, use CSS transitions.
 - Exit animations, shared-element transitions, drags and springs use Motion. Motion tokens live in `apps/web/lib/motion.ts`.
-- Signature motion appears in three places only: the Blend studio (mist, liquid and bloom), the moment a wear is logged, and the new pick on Today. The Today bloom opens the accord color outward from the bottle over about 600 milliseconds. It plays once when the day's first pick appears and again whenever "Not today" or "Not for me" brings a new pick.
+- Signature motion in the signed-in app appears in three places only: the Blend studio (mist, liquid and bloom), the moment a wear is logged, and the new pick on Today. The Today bloom opens the accord color outward from the bottle over about 600 milliseconds. It plays once when the day's first pick appears and again whenever "Not today" or "Not for me" brings a new pick.
+- The public pages have their own signature: the relit shelf, mist behind the hero, Scentinel and sign-in, and the edge glint. These stop when they leave the screen. Do not add them to signed-in pages.
 - Reduced motion is honored everywhere. With the system setting for reduced motion, or with the "Reduce effects" setting turned on in Settings, movement, mist, liquid and bloom are removed and content appears in place. `effectsReduced()` in `components/atelier/mist.ts` checks both.
 
 ## Layout
@@ -94,6 +108,8 @@ It serves `http://127.0.0.1:3100/?view=<name>&theme=<light|dark>`. Atelier views
 | `blend` | Blend studio. Options: `few`, `empty`, `error`, `nosaved`, `a=`, `stack=`, `saved=`, `mode=`, `goal=` |
 | `primitives` | Component gallery |
 
+Add `demo=1` to `collection-atelier`, `week-atelier`, `insights-atelier`, `discover-atelier` or `blend` to fill it with the public page's sample shelf.
+
 Add `shell=atelier` to any page view to render it inside the Atelier shell.
 
 ## Verification
@@ -107,7 +123,7 @@ pnpm test:web
 pnpm build
 ```
 
-The visual suite in `apps/web/e2e/atelier.spec.ts` checks each Atelier view at 390, 820, 1180 and 1440 pixels in both appearances. It confirms that the page does not scroll horizontally, that the Atelier tokens are active and that no page error occurs. It also takes baseline screenshots of the main screens. Run it with the visual configuration:
+The visual suite in `apps/web/e2e/atelier.spec.ts` checks each Atelier view at 390, 820, 1180 and 1440 pixels in both appearances. It confirms that the page does not scroll horizontally, that the Atelier tokens are active and that no page error occurs. It checks the public pages at iPad mini, 11-inch and 13-inch sizes in both orientations. It also takes baseline screenshots of the main screens. Run it with the visual configuration:
 
 ```sh
 pnpm --filter @scentiq/web test:visual --update-snapshots
