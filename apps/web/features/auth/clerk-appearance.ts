@@ -1,5 +1,17 @@
 import styles from "./auth.module.css";
 
+/** Only the two form pages: they bring their own heading and card, which Clerk's other windows do not have. */
+const formPage = {
+  elements: {
+    rootBox: styles.clerkRoot,
+    cardBox: styles.clerkRoot,
+    card: styles.clerkCard,
+    headerTitle: styles.clerkHidden,
+    headerSubtitle: styles.clerkHidden,
+    footer: styles.clerkFooter,
+  },
+};
+
 /**
  * Clerk appearance for the Atelier interface. Colors reference the Atelier
  * tokens so the hosted form follows the page's theme. Applied in the root
@@ -25,11 +37,6 @@ export const atelierClerkAppearance = {
     fontFamily: "var(--font-sans)",
   },
   elements: {
-    rootBox: styles.clerkRoot,
-    cardBox: styles.clerkRoot,
-    card: styles.clerkCard,
-    headerTitle: styles.clerkHidden,
-    headerSubtitle: styles.clerkHidden,
     formButtonPrimary: styles.clerkPrimary,
     socialButtonsBlockButton: styles.clerkSocial,
     socialButtonsProviderIcon__apple: styles.clerkAppleIcon,
@@ -38,7 +45,8 @@ export const atelierClerkAppearance = {
     formFieldErrorText: styles.clerkError,
     otpCodeFieldInput: styles.clerkCode,
     dividerLine: styles.clerkDivider,
-    footer: styles.clerkFooter,
     footerActionLink: styles.clerkLink,
   },
+  signIn: formPage,
+  signUp: formPage,
 };

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { cn } from "@/lib/utils";
 
-import { setImage } from "./demo-shelf";
+import { setImage, setImageSet } from "./demo-shelf";
 import styles from "./landing.module.css";
 import { useCalm } from "./use-calm";
 
@@ -17,7 +17,7 @@ export function BottlePhoto({ slug, sizes, className }: { slug: string; sizes: s
         <motion.img
           key={slug}
           src={setImage(slug, 600)}
-          srcSet={`${setImage(slug, 600)} 600w, ${setImage(slug, 1200)} 1200w`}
+          srcSet={setImageSet(slug)}
           sizes={sizes}
           alt=""
           loading="lazy"

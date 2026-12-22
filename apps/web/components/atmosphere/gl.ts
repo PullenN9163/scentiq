@@ -64,6 +64,40 @@ export function createProgram(canvas: HTMLCanvasElement, fragment: string): Prog
 }
 
 /**
+ * Runs `start`, which draws on the canvas and returns how to stop. If the browser
+ * takes the graphics context away (sleep, low memory), the canvas is hidden so
+ * whatever is behind it shows, and drawing starts again when it comes back.
+ */
+export function mountCanvas(canvas: HTMLCanvasElement, start: () => (() => void) | undefined): { restart: () => void; unmount: () => void } {
+  let stop = start();
+  const restart = () => {
+    stop?.();
+    stop = start();
+  };
+  const lost = (event: Event) => {
+    // Without this the browser never offers the context back.
+    event.preventDefault();
+    stop?.();
+    stop = undefined;
+    canvas.style.visibility = "hidden";
+  };
+  const restored = () => {
+    canvas.style.visibility = "";
+    restart();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", restored);
+  return {
+    restart,
+    unmount() {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+      stop?.();
+    },
+  };
+}
+
+/**
  * Calls `frame` while the canvas is on screen and the tab is visible. Keeps the
  * drawing buffer at `scale` CSS pixels. Returns a function that stops it.
  */

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { effectsReduced } from "@/components/atelier/mist";
-import { animate, channels, createProgram, MIST_GLSL } from "@/components/atmosphere/gl";
+import { animate, channels, createProgram, MIST_GLSL, mountCanvas } from "@/components/atmosphere/gl";
 
 import styles from "./landing.module.css";
 
@@ -40,27 +40,29 @@ export function PourCanvas({ first, second }: { first: string; second: string })
   useEffect(() => {
     const element = canvas.current;
     if (!element || effectsReduced()) return;
-    const program = createProgram(element, FRAGMENT);
-    if (!program) return;
-    const { gl, uniform } = program;
-    const a = [...colors.current.first];
-    const b = [...colors.current.second];
-    const stop = animate(element, () => 0.75, (seconds, delta) => {
-      const goal = colors.current;
-      goal.pour = Math.min(1, goal.pour + delta * 0.45);
-      for (let index = 0; index < 3; index += 1) {
-        a[index] += (goal.first[index] - a[index]) * Math.min(1, delta * 4);
-        b[index] += (goal.second[index] - b[index]) * Math.min(1, delta * 4);
-      }
-      gl.viewport(0, 0, element.width, element.height);
-      gl.uniform2f(uniform("size"), element.width, element.height);
-      gl.uniform1f(uniform("time"), seconds + 30);
-      gl.uniform1f(uniform("pour"), 1 - (1 - goal.pour) ** 3);
-      gl.uniform3f(uniform("a"), a[0], a[1], a[2]);
-      gl.uniform3f(uniform("b"), b[0], b[1], b[2]);
-      program.draw();
-    });
-    return () => { stop(); program.dispose(); };
+    return mountCanvas(element, () => {
+      const program = createProgram(element, FRAGMENT);
+      if (!program) return;
+      const { gl, uniform } = program;
+      const a = [...colors.current.first];
+      const b = [...colors.current.second];
+      const stop = animate(element, () => 0.75, (seconds, delta) => {
+        const goal = colors.current;
+        goal.pour = Math.min(1, goal.pour + delta * 0.45);
+        for (let index = 0; index < 3; index += 1) {
+          a[index] += (goal.first[index] - a[index]) * Math.min(1, delta * 4);
+          b[index] += (goal.second[index] - b[index]) * Math.min(1, delta * 4);
+        }
+        gl.viewport(0, 0, element.width, element.height);
+        gl.uniform2f(uniform("size"), element.width, element.height);
+        gl.uniform1f(uniform("time"), seconds + 30);
+        gl.uniform1f(uniform("pour"), 1 - (1 - goal.pour) ** 3);
+        gl.uniform3f(uniform("a"), a[0], a[1], a[2]);
+        gl.uniform3f(uniform("b"), b[0], b[1], b[2]);
+        program.draw();
+      });
+      return () => { stop(); program.dispose(); };
+    }).unmount;
   }, []);
 
   return <canvas ref={canvas} className={styles.pour} style={{ background: `linear-gradient(115deg, ${first} 35%, ${second} 65%)` }} aria-hidden="true" />;

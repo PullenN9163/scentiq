@@ -44,6 +44,7 @@
   text-align: right;
 }
 .sceneDay span { grid-area: 1 / 1; opacity: 0; transition: opacity 300ms ease-out; }
+.sceneDay[data-still="true"] span:nth-child(2),
 .sceneDay span[data-on="true"] { opacity: 0.9; transition: opacity 700ms ease-out 220ms; }
 
 .nav {
@@ -97,11 +98,27 @@
   .heroCopy h1 { font-size: clamp(72px, 7.1vw, 136px); }
   .heroCopy > p { max-width: min(21em, 31vw); font-size: clamp(17px, 1.6vw, 19px); }
 }
-@media (max-width: 699px) { .sceneStill { object-position: 50% 64% !important; } }
+/* Upright phones have their own still, lit on the middle bottle. */
+@media (max-width: 699px) and (orientation: portrait) {
+  .sceneStill { object-position: 50% 64% !important; }
+  .sceneDay[data-still="true"] span:nth-child(2) { opacity: 0; }
+  .sceneDay[data-still="true"] span:nth-child(3) { opacity: 0.9; }
+}
 @media (max-width: 899px), (max-aspect-ratio: 6/5) {
   .sceneStill { object-position: 75% 64%; }
   .scene::after { background: linear-gradient(180deg, #070504cc 0%, #0705047a 44%, transparent 66%), linear-gradient(0deg, #070504 0%, transparent 14%); }
   .sceneDay { right: auto; left: var(--edge); bottom: var(--space-5); font-size: 16px; text-align: left; }
+}
+
+/* A phone on its side: everything, buttons included, on one short screen. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .hero { min-height: 340px; }
+  .heroCopy { align-content: center; gap: var(--space-3); padding-block: 0 var(--space-5); }
+  .heroCopy h1 { font-size: clamp(40px, 12vh, 56px); }
+  .heroCopy > p { max-width: min(21em, 40vw); font-size: 15px; }
+  .sceneDay { display: none; }
+  .sceneStill { object-position: 25% 64%; }
+  .scene::after { background: linear-gradient(90deg, #070504e6 0%, #070504b3 34%, transparent 62%); }
 }
 
 /* The main button: light crosses it the way it crosses a cap. */
@@ -184,6 +201,7 @@
 .slider:hover::-webkit-slider-thumb { transform: scale(1.12); }
 
 .demoPick { display: grid; grid-area: pick; align-content: end; gap: var(--space-5); padding-top: var(--space-7); }
+.blendPick { padding-bottom: var(--space-5); }
 .demoName { display: grid; gap: var(--space-2); animation: arrive 620ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .demoHouse { font-weight: 500; }
 .demoName h3 { font-size: clamp(38px, 4.8vw, 68px); line-height: 0.98; letter-spacing: -0.035em; }
@@ -230,7 +248,7 @@
   .demoControls, .demoPick, .demoFacts { padding-inline: var(--demo-pad); }
   .demoControls { padding-top: var(--demo-pad); }
   .demoFacts { padding-bottom: var(--demo-pad); }
-  .demoPick:last-of-type { padding-bottom: var(--demo-pad); }
+  .blendPick { padding-bottom: var(--demo-pad); }
 }
 @media (min-width: 1000px) {
   .demo { --demo-pad: var(--space-8); }

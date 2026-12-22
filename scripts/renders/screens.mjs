@@ -39,4 +39,10 @@ await Promise.all(["light", "dark"].map(async (theme) => {
     await phone.close();
   }
 }));
+
+// The link preview is the top of the page itself, without its buttons.
+const share = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
+await share.goto("http://127.0.0.1:3100/?view=landing-atelier&theme=dark", { waitUntil: "networkidle" });
+await share.addStyleTag({ content: "header nav, header a:not(:first-child), section:first-of-type a, [data-still] { visibility: hidden !important }" });
+await share.screenshot({ path: path.join(out, "share.png") });
 await browser.close();

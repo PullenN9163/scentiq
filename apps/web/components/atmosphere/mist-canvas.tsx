@@ -6,7 +6,7 @@ import { effectsReduced } from "@/components/atelier/mist";
 import { cn } from "@/lib/utils";
 
 import styles from "./atmosphere.module.css";
-import { animate, channels, createProgram, MIST_GLSL } from "./gl";
+import { animate, channels, createProgram, MIST_GLSL, mountCanvas } from "./gl";
 
 const FRAGMENT = `
 uniform vec2 size;uniform float time,strength;uniform vec3 tint;uniform vec2 source;
@@ -32,22 +32,24 @@ export function MistCanvas({ color, strength = 0.7, source = [0.5, 0.4], classNa
   useEffect(() => {
     const element = canvas.current;
     if (!element || effectsReduced()) return;
-    const program = createProgram(element, FRAGMENT);
-    if (!program) return;
-    const { gl, uniform } = program;
-    const tint = [...target.current];
-    const stop = animate(element, () => 0.5, (seconds, delta) => {
-      for (let index = 0; index < 3; index += 1) tint[index] += (target.current[index] - tint[index]) * Math.min(1, delta * 2.2);
-      gl.viewport(0, 0, element.width, element.height);
-      gl.uniform2f(uniform("size"), element.width, element.height);
-      gl.uniform1f(uniform("time"), seconds + 20);
-      gl.uniform1f(uniform("strength"), strength);
-      gl.uniform3f(uniform("tint"), tint[0], tint[1], tint[2]);
-      gl.uniform2f(uniform("source"), sourceX, sourceY);
-      program.draw();
-      element.dataset.live = "true";
-    });
-    return () => { stop(); program.dispose(); };
+    return mountCanvas(element, () => {
+      const program = createProgram(element, FRAGMENT);
+      if (!program) return;
+      const { gl, uniform } = program;
+      const tint = [...target.current];
+      const stop = animate(element, () => 0.5, (seconds, delta) => {
+        for (let index = 0; index < 3; index += 1) tint[index] += (target.current[index] - tint[index]) * Math.min(1, delta * 2.2);
+        gl.viewport(0, 0, element.width, element.height);
+        gl.uniform2f(uniform("size"), element.width, element.height);
+        gl.uniform1f(uniform("time"), seconds + 20);
+        gl.uniform1f(uniform("strength"), strength);
+        gl.uniform3f(uniform("tint"), tint[0], tint[1], tint[2]);
+        gl.uniform2f(uniform("source"), sourceX, sourceY);
+        program.draw();
+        element.dataset.live = "true";
+      });
+      return () => { stop(); program.dispose(); };
+    }).unmount;
   }, [strength, sourceX, sourceY]);
 
   return <canvas ref={canvas} className={cn(styles.mist, className)} aria-hidden="true" />;

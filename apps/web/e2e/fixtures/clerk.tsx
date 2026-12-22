@@ -5,7 +5,7 @@ export const UserButton = () => <button className="avatar" aria-label="Open user
 export const SignedIn = ({children}:{children:ReactNode}) => {void children; return null;};
 export const SignedOut = ({children}:{children:ReactNode}) => children;
 // A stand-in for Clerk's hosted form. The Atelier version wears the real appearance classes.
-const look=atelierClerkAppearance.elements;
+const look={...atelierClerkAppearance.elements,...atelierClerkAppearance.signIn.elements};
 function Form({up=false}:{up?:boolean}) {
   if(document.documentElement.dataset.atelier!=="true") return <div className="card auth-card"><div className="card__content"><h2>Sign in to ScentIQ</h2><label className="label" htmlFor="email">Email address</label><input id="email" className="input" type="email"/><button className="button button--primary">Continue</button></div></div>;
   const stack={display:"grid",gap:16} as const;

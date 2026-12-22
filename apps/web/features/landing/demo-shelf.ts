@@ -46,6 +46,10 @@ export function setImage(slug: string, width: 600 | 1200 = 1200): string {
   return `/landing/set-${slug}-${width}.webp`;
 }
 
+export function setImageSet(slug: string): string {
+  return `${setImage(slug, 600)} 600w, ${setImage(slug, 1200)} 1200w`;
+}
+
 export function packImage(slug: string): string {
   return `/landing/pack-${slug}.webp`;
 }

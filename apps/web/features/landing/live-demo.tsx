@@ -5,10 +5,11 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button, Chip, SegmentedControl } from "@/components/atelier";
 import { accordVars } from "@/lib/accord";
+import { cn } from "@/lib/utils";
 
 import { BottlePhoto } from "./bottle-photo";
 import { list, rankShelf, readBlend, toFahrenheit, type DemoContext, type DemoOccasion } from "./demo-scoring";
-import { DEMO_SHELF, demoAccord, demoFragrance, liquidColor, setImage } from "./demo-shelf";
+import { DEMO_SHELF, demoAccord, demoFragrance, liquidColor, setImageSet } from "./demo-shelf";
 import styles from "./landing.module.css";
 import { PourCanvas } from "./pour-canvas";
 
@@ -19,6 +20,8 @@ const OCCASIONS: [DemoOccasion, string][] = [
   ["date", "Date"],
   ["formal", "Black tie"],
 ];
+
+const PHOTO_SIZES = "(max-width: 899px) 92vw, 560px";
 
 const COLDEST = -7;
 const HOTTEST = 36;
@@ -41,11 +44,15 @@ export function LiveDemo() {
   useEffect(() => {
     const element = root.current;
     if (!element || typeof IntersectionObserver === "undefined") return;
-    const width = window.innerWidth * window.devicePixelRatio > 1300 ? 1200 : 600;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      for (const { slug } of DEMO_SHELF) new Image().src = setImage(slug, width);
+      for (const { slug } of DEMO_SHELF) {
+        // The same choice the photo itself will make, so each file is fetched once.
+        const photo = new Image();
+        photo.sizes = PHOTO_SIZES;
+        photo.srcset = setImageSet(slug);
+      }
     }, { rootMargin: "400px" });
     observer.observe(element);
     return () => observer.disconnect();
@@ -140,7 +147,7 @@ function TodayDemo() {
         </div>
       </dl>
 
-      <BottlePhoto slug={fragrance.slug} className={styles.demoPhoto} sizes="(max-width: 899px) 92vw, 560px" />
+      <BottlePhoto slug={fragrance.slug} className={styles.demoPhoto} sizes={PHOTO_SIZES} />
     </div>
   );
 }
@@ -166,7 +173,7 @@ function BlendDemo() {
           ))}
         </div>
       </div>
-      <div className={styles.demoPick} aria-live="polite">
+      <div className={cn(styles.demoPick, styles.blendPick)} aria-live="polite">
         <div key={pair.join()} className={styles.demoName}>
           {same ? (
             <><h3>Twice the same</h3><p className={styles.demoNotes}>Pick a second bottle to pour something new.</p></>
