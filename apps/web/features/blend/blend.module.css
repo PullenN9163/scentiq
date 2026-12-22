@@ -145,6 +145,25 @@
 .carried { position: fixed; top: -36px; left: -34px; z-index: 20; pointer-events: none; }
 .carried .bottlePlate { opacity: 0.94; box-shadow: 0 14px 34px #0009; }
 
+/* Narrow phones: the button keeps clear of the bottle. */
+@media (max-width: 374px) {
+  .sprayButton { gap: 6px; padding: 0 12px; }
+}
+@media (max-width: 351px) {
+  .sprayButton { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
+  .sprayLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sprayHint { max-width: 13ch; }
+}
+
+/* A phone with its browser bars showing: a lower bottle and shelf, so the recipe keeps its place. */
+@media (min-height: 641px) and (max-height: 740px) and (max-width: 699px) {
+  .room { scroll-padding-bottom: 160px; }
+  .flaskArea { height: 32dvh; }
+  .shelf { gap: 0; padding-top: 2px; }
+  .bottle { width: 60px; gap: 3px; }
+  .bottlePlate { width: 60px; height: 54px; }
+}
+
 /* A short phone cannot spare a fixed shelf: everything scrolls together. */
 @media (max-height: 640px) and (max-width: 899px) {
   .room { scroll-padding-bottom: 0; }

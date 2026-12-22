@@ -207,7 +207,15 @@ test.describe("Blend Studio recipe", () => {
     await expect(page.getByRole("button", { name: "Add By the Fireplace" })).toBeVisible();
   });
 
-  for (const [name, width, height] of [["phone", 390, 844], ["short phone", 375, 600], ["upright tablet", 768, 1024], ["wide tablet", 1024, 768], ["desktop", 1440, 900]] as const) {
+  test("a pair's whole recipe shows above the shelf on a phone with its browser bars", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await open(page, DUSK);
+    const shelf = (await page.getByRole("region", { name: "Shelf" }).boundingBox())!;
+    const second = (await page.getByRole("button", { name: /out of the blend$/ }).nth(1).boundingBox())!;
+    expect(second.y + second.height).toBeLessThanOrEqual(shelf.y);
+  });
+
+  for (const [name, width, height] of [["phone", 390, 844], ["short phone", 375, 600], ["narrow phone", 360, 740], ["smallest phone", 320, 640], ["phone with browser bars", 390, 664], ["upright tablet", 768, 1024], ["wide tablet", 1024, 768], ["desktop", 1440, 900]] as const) {
     test(`the bottle, pump and controls fit a ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, THREE);
@@ -220,6 +228,8 @@ test.describe("Blend Studio recipe", () => {
       expect(button!.height).toBeGreaterThanOrEqual(44);
       // The button never covers the pump, and on one column the title starts below the stage.
       expect(button!.x > head!.x + head!.width || button!.y > head!.y + head!.height).toBe(true);
+      // Nor the glass: the body reaches about a fifth of the stage height either side of the pump.
+      expect(button!.x).toBeGreaterThanOrEqual(head!.x + head!.width / 2 + stage!.height * 0.2);
       if (width < 900) expect(title!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height - 1);
     });
   }
