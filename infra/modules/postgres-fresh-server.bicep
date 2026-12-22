@@ -5,6 +5,8 @@ param administratorLogin string
 param administratorPassword string
 param skuName string
 param tenantId string
+@allowed(['1', '2', '3'])
+param availabilityZone string?
 param commonTags object
 
 resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
@@ -18,6 +20,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   properties: {
     administratorLogin: administratorLogin
     administratorLoginPassword: administratorPassword
+    availabilityZone: availabilityZone
     version: '18'
     storage: {
       storageSizeGB: 32

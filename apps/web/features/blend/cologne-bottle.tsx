@@ -1,13 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { effectsReduced, resolveColor } from "@/components/atelier/mist";
+import { resolveColor } from "@/components/atelier/mist";
 import type { AccordKey } from "@/lib/accord";
 
 import { webglAvailable, type BottleLayer } from "./bottle-model";
 import { Flask, type FlaskLayer } from "./flask";
+import type { SprayController, SprayStatus } from "./spray-control";
 import styles from "./blend.module.css";
 
 const Scene = dynamic(() => import("./cologne-scene"), { ssr: false });
@@ -22,30 +23,48 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
+/** The page's own type families (set on <html>), so the bottle's label matches the studio. */
+function labelFonts(element: Element) {
+  const style = getComputedStyle(element);
+  return {
+    serif: style.getPropertyValue("--font-serif").trim() || "Georgia, 'Times New Roman', serif",
+    sans: style.getPropertyValue("--font-sans").trim() || "system-ui, -apple-system, 'Segoe UI', sans-serif",
+  };
+}
+
 /**
- * The blend as a 3D cologne bottle with a pump atomizer: glass shell, gold collar, liquid bands
- * sized by each scent's share of the sprays. Without WebGL (or if the scene fails) the SVG flask
- * is shown instead. Decorative; the same information is in text beside it.
+ * The blend as a round, heavy-glass bottle with a silver atomizer. Drag it and the liquid moves
+ * like water; press the atomizer to spray, and keep pressing for a continuous mist. Without WebGL
+ * (or if the scene fails, or the GPU drops it) a still drawing stands in. Decorative: the recipe,
+ * the match and a real spray button are on the page beside it.
  */
 export function CologneBottle({
   layers,
   fill,
-  title,
-  percent,
-  sprayKey,
+  name,
+  added,
+  spray,
+  spraying,
+  reducedMotion,
 }: {
+  /** What is in the bottle, in application order. */
   layers: readonly FlaskLayer[];
   fill: number;
-  title: string;
-  percent: number | null;
-  /** Changes whenever a scent is added, which fires the atomizer. */
-  sprayKey: string;
+  /** What the label says: the blend's name, or nothing on an empty bottle. */
+  name: string | null;
+  /** The scent that has just joined, which pours in as a plume of its colour. */
+  added: string | null;
+  spray: SprayController;
+  spraying: SprayStatus;
+  reducedMotion: boolean;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
-  // Client-only capability check; the server and first paint use the flat flask.
+  const [lost, setLost] = useState(false);
+  const onLost = useCallback(() => setLost(true), []);
+  // Client-only capability check; the server and first paint use the drawing.
   const canRender = useSyncExternalStore(() => () => {}, webglAvailable, () => false);
-  const flask = <Flask layers={layers} fill={fill} />;
-  if (!canRender) return flask;
+  const flask = <Flask layers={layers} name={name} fill={fill} spraying={spraying} />;
+  if (!canRender || lost) return flask;
   const colorOf = (accord: AccordKey) =>
     resolveColor(wrapper.current ?? document.documentElement, `--chart-${accord === "neutral" ? "musk" : accord}`);
   return (
@@ -55,10 +74,12 @@ export function CologneBottle({
           layers={layers as readonly BottleLayer[]}
           colorOf={colorOf}
           fill={fill}
-          title={title}
-          percent={percent}
-          sprayKey={sprayKey}
-          reducedMotion={effectsReduced()}
+          name={name}
+          added={added}
+          spray={spray}
+          reducedMotion={reducedMotion}
+          fonts={labelFonts(document.documentElement)}
+          onLost={onLost}
         />
       </SceneBoundary>
     </div>

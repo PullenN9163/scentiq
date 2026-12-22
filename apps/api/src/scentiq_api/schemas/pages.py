@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 
+from scentiq_api.schemas.calendar import CalendarConnectionResponse, CalendarProviderStatus
 from scentiq_api.schemas.catalog import (
     CommunityResponse,
     FragranceDetail,
@@ -14,10 +15,17 @@ from scentiq_api.schemas.recommendations import RecommendationBundleResponse
 from scentiq_api.schemas.wear import WearLogResponse
 
 
+class SettingsPageResponse(BaseModel):
+    me: MeResponse
+    providers: list[CalendarProviderStatus]
+    connections: list[CalendarConnectionResponse]
+
+
 class DashboardPageResponse(BaseModel):
     me: MeResponse
     insights: CollectionInsightsResponse
     recent_wears: list[WearLogResponse]
+    has_calendar_connections: bool | None = None
 
 
 class LayeringPageResponse(BaseModel):

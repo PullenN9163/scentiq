@@ -253,6 +253,7 @@ export interface CollectionInsights {
 }
 
 export interface DashboardPageData {
+  has_calendar_connections?: boolean | null;
   me: Me;
   insights: CollectionInsights;
   recent_wears: WearLogEntry[];

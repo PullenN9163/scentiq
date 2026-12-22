@@ -9,6 +9,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import String, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from scentiq_api.models import Brand, Fragrance
+from scentiq_api.repositories import FragranceRepository
 
 pytestmark = pytest.mark.integration
 
@@ -179,5 +183,27 @@ def test_catalog_migration_backfills_search_text_for_existing_rows() -> None:
                 )
                 == "maison elan d s and durga parfum"
             )
+    finally:
+        engine.dispose()
+
+
+def test_catalog_word_similarity_ranks_literal_matches_first() -> None:
+    command.upgrade(_alembic_config(), "head")
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with Session(engine) as session:
+            brand = Brand(name="Example", slug=uuid4().hex)
+            for name in ("Sauvage", "Sauvagge", "Other"):
+                session.add(
+                    Fragrance(
+                        brand=brand,
+                        name=name,
+                        concentration="edp",
+                        search_text=f"example {name.lower()} edp",
+                    )
+                )
+            session.flush()
+            results = FragranceRepository(session).search(uuid4(), query="sauvagge exam")
+            assert [item.name for item in results] == ["Sauvagge", "Sauvage"]
     finally:
         engine.dispose()

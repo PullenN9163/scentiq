@@ -10,9 +10,10 @@ from typing import cast
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import Session, joinedload
 
 from scentiq_api.errors import not_found, unprocessable
 from scentiq_api.logging import diagnostic_logger, format_runtime_event
@@ -20,6 +21,7 @@ from scentiq_api.models import (
     CalendarEvent,
     Fragrance,
     FragranceAccord,
+    FragranceNote,
     Recommendation,
     RecommendationCandidate,
     RecommendationDecision,
@@ -28,7 +30,7 @@ from scentiq_api.models import (
     WearFeedback,
     WearLog,
 )
-from scentiq_api.models.recommendation_choices import RecommendationFeedback
+from scentiq_api.models.recommendation_choices import RecommendationChoice, RecommendationFeedback
 from scentiq_api.repositories.calendar import CalendarRepository
 from scentiq_api.repositories.layering import LayeringRepository
 from scentiq_api.schemas.layering import LayeringGoal
@@ -48,6 +50,7 @@ from scentiq_api.services.fragrances import to_fragrance_summary
 from scentiq_api.services.layering import LayeringService
 from scentiq_api.services.personalized_ranking import rerank
 from scentiq_api.services.recommendation_choices import RecommendationChoiceService
+from scentiq_api.services.recommendation_context import RecommendationContextBuilder
 from scentiq_api.services.taste_profile import TasteProfile, TasteProfileService
 from scentiq_api.services.wear_scoring import (
     WEAR_ALGORITHM_VERSION,
@@ -88,8 +91,12 @@ class WearRecommendationService:
         self.clock = clock
         # Milliseconds spent building candidate inputs during the current plan (diagnostics only).
         self._inputs_ms = 0.0
+        self._builder = RecommendationContextBuilder(session, clock=clock)
+        self._history: dict[UUID, list[tuple[WearLog, WearFeedback | None]]] = {}
+        self._rejects: dict[UUID, list[tuple[datetime, object]]] = {}
         self._profiles: dict[UUID, TasteProfile] = {}
         self._owned_ids: dict[UUID, set[UUID]] = {}
+        self._too_strong_ids: dict[UUID, set[UUID]] = {}
 
     def _preferences(self, user_id: UUID) -> UserPreference | None:
         return self.session.get(UserPreference, user_id)
@@ -127,24 +134,33 @@ class WearRecommendationService:
         except ZoneInfoNotFoundError:
             return ZoneInfo("UTC")
 
-    def _owned(self, user_id: UUID) -> list[UserCollectionItem]:
-        return list(
+    def _owned(self, user_id: UUID, *, build_profile: bool = False) -> list[UserCollectionItem]:
+        query = select(UserCollectionItem).where(UserCollectionItem.user_id == user_id)
+        if not build_profile:
+            query = query.where(UserCollectionItem.status == "owned")
+        items = list(
             self.session.scalars(
-                select(UserCollectionItem)
-                .where(UserCollectionItem.user_id == user_id, UserCollectionItem.status == "owned")
-                .options(
+                query.options(
                     joinedload(UserCollectionItem.fragrance).joinedload(Fragrance.brand),
                     joinedload(UserCollectionItem.fragrance).selectinload(Fragrance.seasons),
                     joinedload(UserCollectionItem.fragrance).selectinload(Fragrance.occasions),
                     joinedload(UserCollectionItem.fragrance).joinedload(Fragrance.community),
-                    joinedload(UserCollectionItem.fragrance).selectinload(Fragrance.note_links),
+                    joinedload(UserCollectionItem.fragrance)
+                    .selectinload(Fragrance.note_links)
+                    .joinedload(FragranceNote.note),
                     joinedload(UserCollectionItem.fragrance)
                     .selectinload(Fragrance.accord_links)
                     .joinedload(FragranceAccord.accord),
-                )
-                .order_by(UserCollectionItem.created_at, UserCollectionItem.id)
+                ).order_by(UserCollectionItem.created_at, UserCollectionItem.id)
             )
         )
+        if build_profile:
+            self._profiles[user_id] = TasteProfileService(self.session).from_collection(
+                user_id, self._preferences(user_id), items
+            )
+            items = [item for item in items if item.status == "owned"]
+        self._owned_ids[user_id] = {item.fragrance_id for item in items}
+        return items
 
     def _context(
         self,
@@ -155,10 +171,8 @@ class WearRecommendationService:
         key: str,
         duration_minutes: int | None = None,
     ) -> RecommendationContext:
-        from scentiq_api.services.recommendation_context import RecommendationContextBuilder
-
         return RecommendationContext.model_validate(
-            RecommendationContextBuilder(self.session, clock=self.clock).build(
+            self._builder.build(
                 user_id, when, source=source, key=key, duration_minutes=duration_minutes
             )
         )
@@ -169,9 +183,9 @@ class WearRecommendationService:
         preferences = self._preferences(user_id)
         zone = self._zone(preferences)
         today = self.clock().astimezone(zone).date()
-        owned = self._owned(user_id)
+        collection = self._owned(user_id, build_profile=True)
         profile = self._taste_profile(user_id)
-        owned = [item for item in owned if item.fragrance_id not in profile.excluded_ids]
+        owned = [item for item in collection if item.fragrance_id not in profile.excluded_ids]
         loaded_at = timer.monotonic()
         gaps = []
         if not owned:
@@ -184,6 +198,9 @@ class WearRecommendationService:
             user_id, start, end, include_hidden=False
         )
         events_at = timer.monotonic()
+        self._builder.preload(
+            user_id, today, days, preferences.location_label if preferences else None
+        )
         contexts = []
         for offset in range(days):
             day = today + timedelta(days=offset)
@@ -313,6 +330,9 @@ class WearRecommendationService:
             ):
                 if row.context_key is not None:
                     accepted_by_key.setdefault(row.context_key, row)
+        pending = [c for c in contexts if c.context_key not in accepted_by_key]
+        if owned and pending:
+            self._load_history(user_id, pending)
         for context in contexts if owned else []:
             accepted = accepted_by_key.get(context.context_key)
             if accepted:
@@ -331,8 +351,8 @@ class WearRecommendationService:
             gaps.append(
                 "Some fragrances repeat to balance your collection size and contextual fit."
             )
-        if owned and recommendations:
-            self._attach_blends(user_id, recommendations)
+        if recommendations and len({item.fragrance_id for item in owned}) > 1:
+            self._attach_blends(user_id, recommendations, collection)
         finished_at = timer.monotonic()
         diagnostic_logger.info(
             format_runtime_event(
@@ -354,7 +374,10 @@ class WearRecommendationService:
         )
 
     def _attach_blends(
-        self, user_id: UUID, recommendations: list[WearRecommendationResponse]
+        self,
+        user_id: UUID,
+        recommendations: list[WearRecommendationResponse],
+        collection: list[UserCollectionItem],
     ) -> None:
         """Offer each pick a researched blend, varied across the plan.
 
@@ -364,16 +387,20 @@ class WearRecommendationService:
         Weak blends are left out rather than pushed.
         """
         layering = LayeringService(LayeringRepository(self.session))
-        preloaded = layering.preload(user_id, self._taste_profile(user_id))
+        preloaded = layering.preload(user_id, self._taste_profile(user_id), collection=collection)
         used: set[tuple[str, ...]] = set()
+        by_anchor = {}
         for response in recommendations:
-            suggestions = layering.stack_suggestions(
-                user_id,
-                anchor_id=response.fragrance.id,
-                goal=cast(LayeringGoal, blend_goal(response.context)),
-                limit=6,
-                preloaded=preloaded,
-            )
+            key = (response.fragrance.id, blend_goal(response.context))
+            if key not in by_anchor:
+                by_anchor[key] = layering.stack_suggestions(
+                    user_id,
+                    anchor_id=response.fragrance.id,
+                    goal=cast(LayeringGoal, blend_goal(response.context)),
+                    limit=6,
+                    preloaded=preloaded,
+                )
+            suggestions = by_anchor[key]
             fresh = [
                 stack
                 for stack in suggestions
@@ -388,8 +415,12 @@ class WearRecommendationService:
 
     def _forget_request_state(self) -> None:
         """Drop per-request memoized reads so a reused service never sees stale data."""
+        self._builder = RecommendationContextBuilder(self.session, clock=self.clock)
+        self._history.clear()
+        self._rejects.clear()
         self._profiles.clear()
         self._owned_ids.clear()
+        self._too_strong_ids.clear()
 
     def today(self, user_id: UUID) -> WearRecommendationPlan:
         self._forget_request_state()
@@ -419,52 +450,69 @@ class WearRecommendationService:
         context = self._context(user_id, when, source=request.source, key=key)
         changes = request.model_dump(exclude_none=True, exclude={"recommended_for", "source"})
         context = RecommendationContext.model_validate({**context.model_dump(), **changes})
+        self._load_history(user_id, [context])
         return self._generate(user_id, context, owned)
+
+    def _load_history(self, user_id: UUID, contexts: list[RecommendationContext]) -> None:
+        """Fetch the union once. Each context still applies its own rolling cutoffs."""
+        now = self.clock()
+        first = min(max(c.recommended_for, now) for c in contexts)
+        last = max(max(c.recommended_for, now) for c in contexts)
+        wears = (
+            select(WearLog, WearFeedback, UserCollectionItem.fragrance_id)
+            .join(UserCollectionItem, UserCollectionItem.id == WearLog.collection_item_id)
+            .outerjoin(WearFeedback, WearFeedback.wear_log_id == WearLog.id)
+            .where(
+                WearLog.user_id == user_id,
+                UserCollectionItem.user_id == user_id,
+                WearLog.worn_at.between(first - timedelta(days=365), last),
+            )
+        )
+        for wear, feedback, fid in self.session.execute(wears):
+            self._history.setdefault(fid, []).append((wear, feedback))
+        rejected = (
+            select(
+                Recommendation.fragrance_id,
+                Recommendation.context_data,
+                Recommendation.recommended_for,
+            )
+            .join(
+                RecommendationDecision,
+                RecommendationDecision.recommendation_id == Recommendation.id,
+            )
+            .where(
+                Recommendation.user_id == user_id,
+                RecommendationDecision.user_id == user_id,
+                RecommendationDecision.action == "rejected",
+                Recommendation.recommended_for >= first - timedelta(days=30),
+            )
+        )
+        for fid, data, when in self.session.execute(rejected):
+            self._rejects.setdefault(fid, []).append((aware(when), data.get("occasion")))
 
     def _inputs(
         self, user_id: UUID, context: RecommendationContext, owned: list[UserCollectionItem]
     ) -> list[tuple[UserCollectionItem, CandidateInput]]:
         reference_time = max(context.recommended_for, self.clock())
-        # Bounded historical window, loaded once per context rather than per candidate.
-        histories = list(
-            self.session.execute(
-                select(WearLog, WearFeedback, UserCollectionItem.fragrance_id)
-                .join(UserCollectionItem, UserCollectionItem.id == WearLog.collection_item_id)
-                .outerjoin(WearFeedback, WearFeedback.wear_log_id == WearLog.id)
-                .where(
-                    WearLog.user_id == user_id,
-                    WearLog.worn_at <= reference_time,
-                    WearLog.worn_at >= reference_time - timedelta(days=365),
-                )
-            )
-        )
-        rejects = list(
-            self.session.execute(
-                select(Recommendation.fragrance_id, Recommendation.context_data)
-                .join(
-                    RecommendationDecision,
-                    RecommendationDecision.recommendation_id == Recommendation.id,
-                )
-                .where(
-                    Recommendation.user_id == user_id,
-                    RecommendationDecision.user_id == user_id,
-                    RecommendationDecision.action == "rejected",
-                    Recommendation.recommended_for >= reference_time - timedelta(days=30),
-                )
-            )
-        )
         inputs = []
-        strong_feedback = set(
-            self.session.scalars(
-                select(RecommendationFeedback.fragrance_id).where(
-                    RecommendationFeedback.user_id == user_id,
-                    RecommendationFeedback.reason == "too_strong",
+        # Unlike the rolling wear and rejection windows, this set is stable across a plan.
+        if user_id not in self._too_strong_ids:
+            self._too_strong_ids[user_id] = set(
+                self.session.scalars(
+                    select(RecommendationFeedback.fragrance_id).where(
+                        RecommendationFeedback.user_id == user_id,
+                        RecommendationFeedback.reason == "too_strong",
+                    )
                 )
             )
-        )
+        strong_feedback = self._too_strong_ids[user_id]
         for item in owned:
             fragrance = item.fragrance
-            rows = [(wear, feedback) for wear, feedback, fid in histories if fid == fragrance.id]
+            rows = [
+                (wear, feedback)
+                for wear, feedback in self._history.get(fragrance.id, [])
+                if reference_time - timedelta(days=365) <= aware(wear.worn_at) <= reference_time
+            ]
             ratings = [
                 feedback.rating
                 for _, feedback in rows
@@ -515,8 +563,9 @@ class WearRecommendationService:
                         ),
                         rejections=sum(
                             1
-                            for fid, data in rejects
-                            if fid == fragrance.id and data.get("occasion") == context.occasion
+                            for when, occasion in self._rejects.get(fragrance.id, [])
+                            if when >= reference_time - timedelta(days=30)
+                            and occasion == context.occasion
                         ),
                     ),
                 )
@@ -584,9 +633,9 @@ class WearRecommendationService:
             Recommendation.input_fingerprint == fingerprint,
             Recommendation.algorithm_version == WEAR_ALGORITHM_VERSION,
         )
-        existing = self.session.scalar(statement)
+        existing = self._lookup(user_id, statement)
         if existing is not None:
-            return self._response(user_id, existing)
+            return existing
         scores = [
             (
                 item,
@@ -656,7 +705,7 @@ class WearRecommendationService:
             ],
             context={
                 **context.model_dump(mode="json"),
-                "taste_features": profile.features,
+                "taste_features": profile.ranking_features,
                 "variety_preference": profile.variety,
             },
             version=profile.version,
@@ -664,7 +713,9 @@ class WearRecommendationService:
         by_id = {str(item.fragrance_id): (item, score) for item, score in distinct}
         distinct = [by_id[key] for key in ranking.ordered_ids]
         item, best = distinct[0]
-        record = Recommendation(
+        # Atomic insert avoids two savepoint round trips for every new day.
+        insert = sqlite_insert if self.session.get_bind().dialect.name == "sqlite" else pg_insert
+        new_record = insert(Recommendation).values(
             user_id=user_id,
             recommended_for=context.recommended_for,
             context=context.occasion or "open_day",
@@ -681,38 +732,44 @@ class WearRecommendationService:
             warnings=best.warnings,
             algorithm_version=WEAR_ALGORITHM_VERSION,
         )
-        try:
-            with self.session.begin_nested():
-                self.session.add(record)
-                self.session.flush()
-                for rank, (candidate_item, score) in enumerate(distinct, 1):
-                    self.session.add(
-                        RecommendationCandidate(
-                            recommendation_id=record.id,
-                            fragrance_id=candidate_item.fragrance_id,
-                            rank=rank,
-                            score=Decimal(str(score.score)),
-                            score_components=score.components,
-                            guidance={
-                                "recommended_sprays": score.sprays,
-                                "evidence_coverage": score.evidence_coverage,
-                                "reasons": score.reasons,
-                                "warnings": score.warnings,
-                                "generation_mode": ranking.generation_mode,
-                                "model_version": ranking.model_version,
-                                "profile_version": profile.version,
-                                "ai_reasons": ranking.explanations.get(
-                                    str(candidate_item.fragrance_id), []
-                                ),
-                            },
-                        )
-                    )
-                self.session.flush()
-        except IntegrityError:
-            existing = self.session.scalar(statement)
-            if existing is None:
-                raise
-            return self._response(user_id, existing)
+        record = self.session.scalar(
+            new_record.on_conflict_do_nothing(
+                index_elements=["user_id", "context_key", "input_fingerprint", "algorithm_version"]
+            ).returning(Recommendation)
+        )
+        if record is None:
+            # Another transaction committed the same plan while we ranked it.
+            return self._response(user_id, self.session.scalars(statement).one())
+        candidates: list[
+            tuple[
+                RecommendationCandidate,
+                Fragrance,
+                RecommendationDecision | None,
+                RecommendationChoice | None,
+            ]
+        ] = []
+        for rank, (candidate_item, score) in enumerate(distinct, 1):
+            candidate = RecommendationCandidate(
+                recommendation_id=record.id,
+                fragrance_id=candidate_item.fragrance_id,
+                rank=rank,
+                score=Decimal(str(score.score)),
+                score_components=score.components,
+                guidance={
+                    "recommended_sprays": score.sprays,
+                    "evidence_coverage": score.evidence_coverage,
+                    "reasons": score.reasons,
+                    "warnings": score.warnings,
+                    "generation_mode": ranking.generation_mode,
+                    "model_version": ranking.model_version,
+                    "profile_version": profile.version,
+                    "ai_reasons": ranking.explanations.get(str(candidate_item.fragrance_id), []),
+                },
+            )
+
+            self.session.add(candidate)
+            candidates.append((candidate, candidate_item.fragrance, None, None))
+        self.session.flush()
         diagnostic_logger.info(
             format_runtime_event(
                 "wear_recommendation_generated",
@@ -722,13 +779,13 @@ class WearRecommendationService:
                 candidate_count=len(distinct),
                 selected_fragrance_id=str(record.fragrance_id),
                 score=float(record.score),
-                evidence_coverage=record.evidence_coverage,
+                evidence_coverage=float(record.evidence_coverage),
                 generation_mode=ranking.generation_mode,
                 planned_repeat=bool((planned or {}).get(record.fragrance_id, 0)),
                 elapsed_ms=round((timer.monotonic() - started) * 1000),
             )
         )
-        return self._response(user_id, record)
+        return self._render(user_id, record, candidates)
 
     def get(self, user_id: UUID, recommendation_id: UUID, *, lock: bool = False) -> Recommendation:
         statement = select(Recommendation).where(
@@ -742,18 +799,67 @@ class WearRecommendationService:
         return record
 
     def _response(self, user_id: UUID, record: Recommendation) -> WearRecommendationResponse:
-        candidates = list(
+        result = self._lookup(user_id, select(Recommendation).where(Recommendation.id == record.id))
+        if result is None:
+            raise not_found("Recommendation not found")
+        return result
+
+    def _lookup(
+        self, user_id: UUID, statement: Select[tuple[Recommendation]]
+    ) -> WearRecommendationResponse | None:
+        """Load one unique plan entry and its ranked alternatives in one round trip."""
+        rows = (
             self.session.execute(
-                select(RecommendationCandidate, Fragrance)
+                statement.add_columns(
+                    RecommendationCandidate, Fragrance, RecommendationDecision, RecommendationChoice
+                )
+                .select_from(Recommendation)
+                .join(
+                    RecommendationCandidate,
+                    RecommendationCandidate.recommendation_id == Recommendation.id,
+                )
+                .outerjoin(
+                    RecommendationChoice,
+                    RecommendationChoice.recommendation_id
+                    == RecommendationCandidate.recommendation_id,
+                )
                 .join(Fragrance, Fragrance.id == RecommendationCandidate.fragrance_id)
-                .where(RecommendationCandidate.recommendation_id == record.id)
+                # At most one decision per recommendation. Keep undecided candidates.
+                .outerjoin(
+                    RecommendationDecision,
+                    (
+                        RecommendationDecision.recommendation_id
+                        == RecommendationCandidate.recommendation_id
+                    )
+                    & (RecommendationDecision.user_id == user_id),
+                )
+                .where(Recommendation.user_id == user_id)
                 .options(
                     joinedload(Fragrance.brand),
-                    selectinload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
+                    joinedload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
                 )
                 .order_by(RecommendationCandidate.rank)
             )
+            .unique()
+            .all()
         )
+        if not rows:
+            return None
+        return self._render(user_id, rows[0][0], [(c, f, d, choice) for _, c, f, d, choice in rows])
+
+    def _render(
+        self,
+        user_id: UUID,
+        record: Recommendation,
+        candidates: list[
+            tuple[
+                RecommendationCandidate,
+                Fragrance,
+                RecommendationDecision | None,
+                RecommendationChoice | None,
+            ]
+        ],
+    ) -> WearRecommendationResponse:
         results = [
             WearRecommendationCandidate.model_validate(
                 {
@@ -763,14 +869,9 @@ class WearRecommendationService:
                     **candidate.guidance,
                 }
             )
-            for candidate, fragrance in candidates
+            for candidate, fragrance, _, _ in candidates
         ]
-        decision = self.session.scalar(
-            select(RecommendationDecision).where(
-                RecommendationDecision.user_id == user_id,
-                RecommendationDecision.recommendation_id == record.id,
-            )
-        )
+        decision = candidates[0][2]
         response = WearRecommendationResponse(
             **results[0].model_dump(),
             id=record.id,
@@ -792,6 +893,7 @@ class WearRecommendationService:
         return RecommendationChoiceService(self.session).current(
             user_id,
             response,
+            loaded_choice=candidates[0][3],
             owned_ids=self._owned_fragrance_ids(user_id),
             excluded_ids=self._taste_profile(user_id).excluded_ids,
         )
@@ -839,8 +941,6 @@ class WearRecommendationService:
         decision.action = request.action
         decision.selected_fragrance_id = selected
         if selected is not None and request.action in {"accepted", "replaced"}:
-            from scentiq_api.models.recommendation_choices import RecommendationChoice
-
             choice = self.session.get(RecommendationChoice, recommendation_id)
             if choice is None:
                 choice = RecommendationChoice(

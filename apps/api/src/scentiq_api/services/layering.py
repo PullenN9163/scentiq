@@ -10,7 +10,7 @@ from typing import Literal, cast
 from uuid import UUID
 
 from scentiq_api.errors import not_found, unprocessable
-from scentiq_api.models import Fragrance, WearLog
+from scentiq_api.models import Fragrance, UserCollectionItem, WearLog
 from scentiq_api.models.layer_stacks import LayerStack, LayerStackItem, LayerStackWear
 from scentiq_api.repositories import HybridJobRepository, LayeringRepository
 from scentiq_api.schemas import LayeringMode, LayeringSuggestion
@@ -64,13 +64,18 @@ class LayeringService:
         self._repository = repository
 
     def _inputs(
-        self, user_id: UUID, profile: TasteProfile | None = None
+        self,
+        user_id: UUID,
+        profile: TasteProfile | None = None,
+        *,
+        collection: list[UserCollectionItem] | None = None,
     ) -> tuple[
         dict[UUID, float],
         int | None,
         dict[UUID, tuple[str | None, float | None]],
     ]:
-        collection = self._repository.collection_items(user_id)
+        if collection is None:
+            collection = self._repository.collection_items(user_id)
         counts = self._repository.wear_counts(user_id)
         preferences = self._repository.preferences(user_id)
         profile = profile or TasteProfileService(self._repository._session).for_user(user_id)
@@ -151,14 +156,27 @@ class LayeringService:
             inputs=inputs,
         )
 
-    def preload(self, user_id: UUID, profile: TasteProfile | None = None) -> PreloadedLayering:
+    def preload(
+        self,
+        user_id: UUID,
+        profile: TasteProfile | None = None,
+        *,
+        collection: list[UserCollectionItem] | None = None,
+    ) -> PreloadedLayering:
         """One load of owned scents, taste, saved stacks and inputs for many suggestion runs."""
         profile = profile or TasteProfileService(self._repository._session).for_user(user_id)
+        if collection is None:
+            owned = self._repository.owned(user_id)
+        else:
+            # The planner has already loaded this member's bottles and scent metadata.
+            if any(item.user_id != user_id or item.status != "owned" for item in collection):
+                raise ValueError("Expected the member's owned collection")
+            owned = list({item.fragrance_id: item.fragrance for item in collection}.values())
         return PreloadedLayering(
-            owned=self._repository.owned(user_id),
+            owned=owned,
             profile=profile,
             history=self._repository.stacks(user_id),
-            inputs=self._inputs(user_id, profile),
+            inputs=self._inputs(user_id, profile, collection=collection),
         )
 
     def stack_suggestions(

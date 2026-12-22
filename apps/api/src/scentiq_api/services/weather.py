@@ -13,14 +13,21 @@ from scentiq_api.integrations.weather import (
     WeatherProviderError,
     condition_for_code,
 )
-from scentiq_api.integrations.weather.open_meteo import FORECAST_DAYS, Place
+from scentiq_api.integrations.weather.open_meteo import FORECAST_DAYS, DailyForecast, Place
 from scentiq_api.models import UserPreference, WeatherSnapshot
 from scentiq_api.repositories import UserRepository, WeatherRepository
 from scentiq_api.repositories.weather import day_key
 from scentiq_api.schemas import ForecastDay, PlaceResponse, WeatherForecastResponse
+from scentiq_api.services.ttl_cache import TtlLruCache
 
 # How long a fetched forecast is served before the provider is asked again.
 FORECAST_TTL = timedelta(minutes=60)
+# Only public meteorological data is shared. Persist the real observation time
+# so a cache hit never extends the lifetime of a member's stored forecast.
+_PROVIDER_TTL = timedelta(minutes=5)
+_FORECASTS: TtlLruCache[tuple[datetime, list[DailyForecast]]] = TtlLruCache(
+    max_entries=64, ttl_seconds=_PROVIDER_TTL.total_seconds()
+)
 WEATHER_SOURCE = "open-meteo"
 DEFAULT_TEMPERATURE_UNIT = "fahrenheit"
 MAX_PLACE_RESULTS = 5
@@ -110,18 +117,30 @@ class WeatherService:
 
         try:
             assert preferences.latitude is not None and preferences.longitude is not None
-            forecasts = self._provider.daily_forecast(
+            key = (
+                self._provider,
                 preferences.latitude,
                 preferences.longitude,
                 preferences.timezone,
+                today,
             )
+            entry = _FORECASTS.get(key)
+            if entry is not None and timedelta() <= now - entry[0] < _PROVIDER_TTL:
+                fetched_at, forecasts = entry
+            else:
+                fetched_at = now
+                forecasts = self._provider.daily_forecast(
+                    preferences.latitude, preferences.longitude, preferences.timezone
+                )
+                if forecasts and forecasts[0].day == today:
+                    _FORECASTS.put(key, (now, forecasts))
         except WeatherProviderError:
             if cached:
                 return self._response(preferences, label, unit, cached, stale=True)
             raise weather_unavailable() from None
 
-        stored = [
-            self._weather.upsert(
+        stored = self._weather.upsert_many(
+            [
                 WeatherSnapshot(
                     user_id=user_id,
                     location_label=label,
@@ -133,13 +152,13 @@ class WeatherService:
                     weather_code=forecast.weather_code,
                     condition=condition_for_code(forecast.weather_code),
                     source=WEATHER_SOURCE,
-                    fetched_at=now,
+                    fetched_at=fetched_at,
                     hourly_forecast=list(forecast.hourly),
                 )
-            )
-            for forecast in forecasts
-            if forecast.day >= today
-        ]
+                for forecast in forecasts
+                if forecast.day >= today
+            ]
+        )
         if not stored:
             raise weather_unavailable()
         return self._response(preferences, label, unit, stored, stale=False)

@@ -64,30 +64,34 @@ class WeatherRepository:
         )
 
     def upsert(self, snapshot: WeatherSnapshot) -> WeatherSnapshot:
-        """Insert or overwrite the member's forecast for that day.
+        return self.upsert_many([snapshot])[0]
 
-        A single `INSERT ... ON CONFLICT` so two requests refreshing the same
-        forecast at once cannot race into a unique-constraint failure.
-        """
-        values = {
-            "id": snapshot.id or uuid4(),
-            "user_id": snapshot.user_id,
-            "forecast_at": snapshot.forecast_at,
-            **{field: getattr(snapshot, field) for field in _REFRESHED_FIELDS},
-        }
+    def upsert_many(self, snapshots: list[WeatherSnapshot]) -> list[WeatherSnapshot]:
+        """Refresh the forecast in one statement, including rows already in this session."""
+        if not snapshots:
+            return []
+        # PostgreSQL cannot update the same conflict key twice in one INSERT.
+        unique = {(row.user_id, row.forecast_at): row for row in snapshots}
+        values = [
+            {
+                "id": snapshot.id or uuid4(),
+                "user_id": snapshot.user_id,
+                "forecast_at": snapshot.forecast_at,
+                **{field: getattr(snapshot, field) for field in _REFRESHED_FIELDS},
+            }
+            for snapshot in unique.values()
+        ]
         dialect = self._session.get_bind().dialect.name
         insert = postgresql_insert if dialect == "postgresql" else sqlite_insert
-        statement = insert(WeatherSnapshot).values(**values)
+        statement = insert(WeatherSnapshot).values(values)
         statement = statement.on_conflict_do_update(
             index_elements=[WeatherSnapshot.user_id, WeatherSnapshot.forecast_at],
             set_={field: statement.excluded[field] for field in _REFRESHED_FIELDS},
         )
-        self._session.execute(statement)
-        stored = self.get_day(snapshot.user_id, snapshot.forecast_at.astimezone(UTC).date())
-        assert stored is not None
-        # The row may already be loaded from an earlier read in this session.
-        self._session.refresh(stored)
-        return stored
+        rows = self._session.scalars(
+            statement.returning(WeatherSnapshot), execution_options={"populate_existing": True}
+        )
+        return sorted(rows, key=lambda row: row.forecast_at)
 
     def delete_from(self, user_id: UUID, first_day: date) -> None:
         """Drop forecasts for today onward, e.g. after the location changes.
@@ -96,7 +100,9 @@ class WeatherRepository:
         something.
         """
         self._session.execute(
-            delete(WeatherSnapshot).where(
+            delete(WeatherSnapshot)
+            .execution_options(synchronize_session="fetch")
+            .where(
                 WeatherSnapshot.user_id == user_id,
                 WeatherSnapshot.forecast_at >= day_key(first_day),
             )

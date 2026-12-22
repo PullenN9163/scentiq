@@ -1,26 +1,36 @@
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { layerHeights, layerTops, type FlaskLayer } from "./flask";
+import { Flask, mixedColor, surfaceTop, type FlaskLayer } from "./flask";
 
 const layers: FlaskLayer[] = [
   { id: "a", accord: "woody", sprays: 2 },
   { id: "b", accord: "amber", sprays: 1 },
 ];
 
-describe("flask geometry", () => {
-  it("splits the fill by spray share, bottom layer first", () => {
-    expect(layerHeights(layers)).toEqual([2 / 3, 1 / 3]);
+describe("still flask", () => {
+  it("raises the surface with the fill", () => {
+    expect(surfaceTop(0.85)).toBeLessThan(surfaceTop(0.4));
+    expect(surfaceTop(2)).toBe(surfaceTop(1));
   });
 
-  it("places each layer's top edge from the foot of the flask upward", () => {
-    // Fill runs from y 104 (top) to 260 (foot): 156 units.
-    const [bottom, top] = layerTops(layers, 1);
-    expect(bottom).toBeCloseTo(260 - (2 / 3) * 156);
-    expect(top).toBeCloseTo(104);
+  it("holds one liquid, its colour mixed by share of the sprays", () => {
+    expect(mixedColor(layers)).toBe("color-mix(in oklab, var(--chart-woody), var(--chart-amber) 33%)");
+    expect(mixedColor([])).toBe("");
+    render(<Flask layers={layers} fill={0.85} />);
+    expect(screen.getAllByTestId("flask-liquid")).toHaveLength(1);
   });
 
-  it("shrinks the fill for a single bottle and handles no sprays", () => {
-    expect(layerTops([{ id: "a", accord: "fresh", sprays: 1 }], 0.4)[0]).toBeCloseTo(260 - 0.4 * 156);
-    expect(layerHeights([{ id: "a", accord: "fresh", sprays: 0 }, { id: "b", accord: "fresh", sprays: 0 }])).toEqual([0.5, 0.5]);
+  it("is empty when nothing is chosen", () => {
+    render(<Flask layers={[]} fill={0} />);
+    expect(screen.queryByTestId("flask-liquid")).toBeNull();
+    expect(screen.queryByTestId("flask-label")).toBeNull();
+  });
+
+  it("carries the blend's name on its label, over two lines when it is long", () => {
+    render(<Flask layers={layers} name="Amber Dusk at Midnight" fill={0.85} />);
+    const lines = [...screen.getByTestId("flask-label").querySelectorAll("text")].map((line) => line.textContent);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(" ")).toBe("Amber Dusk at Midnight");
   });
 });

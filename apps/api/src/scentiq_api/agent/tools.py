@@ -338,7 +338,11 @@ class AgentTools:
         if name == "get_discover_recommendations":
             assert isinstance(args, DiscoverArgs)
             return DiscoveryService(DiscoveryRepository(session)).discover(
-                user_id, mode=args.mode, season=args.season, limit=args.limit
+                user_id,
+                mode=args.mode,
+                season=args.season,
+                limit=args.limit,
+                include_browsing=False,
             )
         layering = LayeringService(LayeringRepository(session))
         if name == "evaluate_layering_stack":

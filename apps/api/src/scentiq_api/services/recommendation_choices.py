@@ -1,5 +1,6 @@
 """Stable displayed selections; recommendation row locks serialize advances in PostgreSQL."""
 
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -31,6 +32,7 @@ class RecommendationChoiceService:
         user_id: UUID,
         response: WearRecommendationResponse,
         *,
+        loaded_choice: RecommendationChoice | Literal["unloaded"] | None = "unloaded",
         owned_ids: set[UUID] | None = None,
         excluded_ids: frozenset[UUID] | set[UUID] | None = None,
     ) -> WearRecommendationResponse:
@@ -63,7 +65,11 @@ class RecommendationChoiceService:
                 "recommendation_changed",
                 "Refresh recommendations for your updated collection or preferences",
             )
-        state = self.session.get(RecommendationChoice, response.id)
+        state = (
+            self.session.get(RecommendationChoice, response.id)
+            if loaded_choice == "unloaded"
+            else loaded_choice
+        )
         selected_id: UUID | None = state.selected_fragrance_id if state else response.fragrance.id
         accepted = response.decision
         if accepted and accepted.action in {"accepted", "replaced"}:

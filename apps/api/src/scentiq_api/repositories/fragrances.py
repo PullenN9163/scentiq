@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, desc, func, or_, select
-from sqlalchemy.orm import Session, joinedload, load_only, selectinload
+from sqlalchemy import ColumnElement, Select, and_, desc, func, or_, select
+from sqlalchemy.orm import Session, contains_eager, joinedload, load_only, selectinload
 from sqlalchemy.sql.base import ExecutableOption
 
 from scentiq_api.catalog_import.normalize import fold
@@ -26,6 +26,7 @@ from scentiq_api.models import (
 )
 
 MAX_SEARCH_LIMIT = 50
+_CONCENTRATIONS = {"edp": "eau de parfum", "edt": "eau de toilette", "edc": "eau de cologne"}
 
 
 def _catalog_options() -> tuple[ExecutableOption, ...]:
@@ -41,8 +42,10 @@ def _catalog_options() -> tuple[ExecutableOption, ...]:
     )
 
 
-def _summary_options() -> tuple[ExecutableOption, ...]:
+def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
     """Load exactly the fields read by ``to_fragrance_summary``."""
+    # On short pages SQLAlchemy limits the parent query before joining accords.
+    load_accords = joinedload if bounded else selectinload
     return (
         load_only(
             Fragrance.id,
@@ -61,8 +64,9 @@ def _summary_options() -> tuple[ExecutableOption, ...]:
             Fragrance.longevity_score,
             Fragrance.projection_level,
         ),
-        joinedload(Fragrance.brand),
-        selectinload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
+        # Reuse the brand join required for sorting rather than joining it twice.
+        contains_eager(Fragrance.brand),
+        load_accords(Fragrance.accord_links).joinedload(FragranceAccord.accord),
     )
 
 
@@ -87,6 +91,10 @@ class FragranceRepository:
             .options(*(options if options is not None else _catalog_options()))
         )
 
+    def has_custom_entries(self, user_id: UUID) -> bool:
+        owned = select(Fragrance.id).where(Fragrance.owner_user_id == user_id)
+        return bool(self._session.scalar(select(owned.exists())))
+
     def search(
         self,
         user_id: UUID,
@@ -105,14 +113,32 @@ class FragranceRepository:
         _max_limit: int = MAX_SEARCH_LIMIT,
         _options: tuple[ExecutableOption, ...] | None = None,
     ) -> list[Fragrance]:
-        statement = self._base_query(user_id, options=_options or _summary_options())
+        statement = self._base_query(
+            user_id,
+            options=_options
+            or _summary_options(bounded=limit is not None and limit <= MAX_SEARCH_LIMIT),
+        )
         if shared_only:
             statement = statement.where(Fragrance.owner_user_id.is_(None))
         if exclude_ids:
             statement = statement.where(Fragrance.id.not_in(exclude_ids))
-        if query:
-            folded_query = fold(query)
-            statement = statement.where(Fragrance.search_text.ilike(f"%{folded_query}%"))
+        folded_query = fold(query or "")
+        if query and query.strip() and not folded_query:
+            return []
+        document = Fragrance.search_text
+        literal_matches = []
+        postgres = self._session.get_bind().dialect.name == "postgresql"
+        for term in dict.fromkeys(folded_query.split()):
+            literal: ColumnElement[bool] = document.like(f"%{term}%")
+            if term in _CONCENTRATIONS:
+                literal = or_(literal, document.like(f"%{_CONCENTRATIONS[term]}%"))
+            literal_matches.append(literal)
+            # pg_trgm word similarity compares against part of the indexed document.
+            # Keep short fragments literal to avoid noisy near matches.
+            if postgres and len(term) >= 5:
+                statement = statement.where(or_(literal, document.bool_op("%>")(term)))
+            else:
+                statement = statement.where(literal)
         if gender:
             statement = statement.where(Fragrance.gender == gender)
         if family:
@@ -132,10 +158,13 @@ class FragranceRepository:
                 )
             )
 
-        dialect = self._session.get_bind().dialect.name
-        if sort == "relevance" and query and dialect == "postgresql":
+        if sort == "relevance" and folded_query:
             statement = statement.order_by(
-                desc(func.similarity(Fragrance.search_text, fold(query))),
+                and_(*literal_matches).desc(),
+                (func.lower(Fragrance.name) == folded_query).desc(),
+                func.lower(Fragrance.name).like(f"{folded_query}%").desc(),
+                document.like(f"%{folded_query}%").desc(),
+                document.like(f"{folded_query}%").desc(),
                 desc(Fragrance.popularity_score).nullslast(),
                 Brand.name,
                 Fragrance.name,
@@ -153,9 +182,10 @@ class FragranceRepository:
             statement = statement.order_by(
                 desc(Fragrance.popularity_score).nullslast(), Brand.name, Fragrance.name
             )
+        statement = statement.order_by(Fragrance.id)
         if limit is not None:
             statement = statement.offset(max(offset, 0)).limit(min(max(limit, 1), _max_limit))
-        return list(self._session.scalars(statement))
+        return list(self._session.scalars(statement).unique())
 
     def get(self, user_id: UUID, fragrance_id: UUID) -> Fragrance | None:
         statement = (

@@ -18,6 +18,7 @@ afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();});
 describe("DiscoverExperience", () => {
   it("offers discovery directions while preserving active filters",()=>{
     render(<DiscoverExperience results={[discoveryResult()]} selectedFamily="Woody" selectedSeason="fall" selectedGender="unisex" selectedMinimumValue="4"/>);
+    expect(screen.getByRole("link", { name: "For You" })).toHaveAttribute("aria-current", "page");
     const direction=screen.getByRole("link",{name:"Explore something new"});
     expect(direction).toHaveAttribute("href","/discover?mode=explore&family=Woody&season=fall&gender=unisex&minimum_value=4");
     expect(screen.getByText("Featured discovery")).toBeVisible();
@@ -44,11 +45,11 @@ describe("DiscoverExperience", () => {
     rerender(<DiscoverExperience results={[]} query="second" catalogResults={[fragranceSummary({name:"Second scent"})]} />);
     expect(screen.getByRole("heading", {name:"Second scent"})).toBeVisible();
     expect(screen.queryByRole("heading", {name:"First scent"})).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox")).toHaveValue("second");
+    expect(screen.getByRole("combobox", { name: "Search the fragrance catalog" })).toHaveValue("second");
   });
   it("keeps search available when recommendations fail", () => {
     render(<DiscoverExperience results={[]} recommendationError="Recommendations are unavailable. Try again." />);
-    expect(screen.getByRole("searchbox")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Search the fragrance catalog" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Recommendations are unavailable");
     expect(screen.queryByText("No recommendations yet")).not.toBeInTheDocument();
   });
@@ -130,7 +131,7 @@ describe("DiscoverExperience", () => {
     );
 
     expect(
-      screen.getByRole("searchbox", { name: "Search the fragrance catalog" }),
+      screen.getByRole("combobox", { name: "Search the fragrance catalog" }),
     ).toHaveValue("source");
     expect(screen.getByRole("heading", { name: "Source Scent" })).toBeVisible();
     expect(screen.getByText("Eau de parfum")).toBeVisible();
@@ -139,6 +140,18 @@ describe("DiscoverExperience", () => {
       "href",
       "/collection/11111111-1111-4111-8111-111111111111?from=discover&q=source",
     );
+  });
+
+  it("suggests matches after editing a server-rendered search", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => Response.json([fragranceSummary({ name: "Bleu de Chanel" })]));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DiscoverExperience results={[]} />);
+    await user.type(screen.getByRole("combobox", { name: "Search the fragrance catalog" }), "ble chan");
+    expect(await screen.findByRole("option", { name: /Bleu de Chanel/ })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("explains when catalog search has no matches", () => {
@@ -162,7 +175,7 @@ describe("DiscoverExperience", () => {
     const calls=fetchMock.mock.calls.map(call=>String(call[0]));
     expect(calls.some(url=>url.startsWith("/api/discover/feed"))).toBe(false);
     expect(calls.some(url=>url.includes("/api/discover/search?q=cedar")&&url.includes("family=Woody")&&url.includes("gender=unisex")&&url.includes("season=fall")&&url.includes("minimum_value=4"))).toBe(true);
-    fireEvent.change(screen.getByRole("searchbox"),{target:{value:"cedar musk"}});
+    fireEvent.change(screen.getByRole("combobox", { name: "Search the fragrance catalog" }),{target:{value:"cedar musk"}});
     await act(async()=>{await vi.advanceTimersByTimeAsync(199);});
     expect(fetchMock.mock.calls.filter(call=>String(call[0]).startsWith("/api/discover/search"))).toHaveLength(1);
     await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
@@ -178,7 +191,7 @@ describe("DiscoverExperience", () => {
     vi.stubGlobal("fetch",fetchMock);
     render(<DiscoverExperience results={[]} query="first" liveMode/>);
     await waitFor(()=>expect(pending).toHaveLength(1));
-    fireEvent.change(screen.getByRole("searchbox"),{target:{value:"second"}});
+    fireEvent.change(screen.getByRole("combobox", { name: "Search the fragrance catalog" }),{target:{value:"second"}});
     await waitFor(()=>expect(pending).toHaveLength(2));
     await act(async()=>pending[1]!.resolve(new Response(JSON.stringify([fragranceSummary({id:"second",name:"Second result"})]))));
     expect(screen.getByRole("heading",{name:"Second result"})).toBeVisible();
@@ -212,7 +225,7 @@ describe("DiscoverExperience", () => {
     render(<DiscoverExperience results={[]} query="scent" catalogResults={items}/>);
     fireEvent.click(screen.getByRole("button",{name:"Load more"}));
     await waitFor(()=>expect(searchCatalogPage).toHaveBeenCalled());
-    fireEvent.change(screen.getByRole("searchbox"),{target:{value:"new query"}});
+    fireEvent.change(screen.getByRole("combobox", { name: "Search the fragrance catalog" }),{target:{value:"new query"}});
     resolveMore([fragranceSummary({id:"stale-page",name:"Stale page scent"})]);
     await act(async()=>{await Promise.resolve();});
     expect(screen.queryByRole("heading",{name:"Stale page scent"})).not.toBeInTheDocument();

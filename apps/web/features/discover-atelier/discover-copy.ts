@@ -5,7 +5,7 @@ export type DiscoverMode = "balance" | "taste" | "explore" | "seasonal";
 export type DiscoverFilters = { mode: DiscoverMode; season: string; family: string; gender: string; minimum_value: string };
 
 export const MODES: { value: DiscoverMode; label: string; shortLabel: string }[] = [
-  { value: "balance", label: "Balance my shelf", shortLabel: "Balance" },
+  { value: "balance", label: "For You", shortLabel: "For You" },
   { value: "taste", label: "More of what I love", shortLabel: "Love" },
   { value: "explore", label: "Explore something new", shortLabel: "Explore" },
   { value: "seasonal", label: "For the season", shortLabel: "Season" },

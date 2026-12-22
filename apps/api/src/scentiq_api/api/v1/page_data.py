@@ -72,16 +72,17 @@ def create_page_data_router(
         user: Annotated[AuthenticatedUser, Depends(current_user)],
         lite: Annotated[bool, Query()] = False,
     ) -> DashboardPageResponse:
-        me = ProfileService(UserRepository(session)).get(user.user_id)
         insights_service = InsightsService(InsightsRepository(session))
+        connected = None
+        if lite:
+            me, insights, connected = insights_service.dashboard_header(user.user_id)
+        else:
+            me = ProfileService(UserRepository(session)).get(user.user_id)
+            insights = insights_service.for_user(user.user_id)
         response = DashboardPageResponse(
             me=me,
-            # Today needs only the headline counts; the full breakdown is for Insights.
-            insights=(
-                insights_service.totals_for_user(user.user_id)
-                if lite
-                else insights_service.for_user(user.user_id)
-            ),
+            insights=insights,
+            has_calendar_connections=connected,
             recent_wears=wears(session).list_for_user(user.user_id, limit=10),
         )
         session.commit()

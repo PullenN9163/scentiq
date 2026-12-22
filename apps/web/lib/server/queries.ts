@@ -135,7 +135,10 @@ export function getWearLogs(
  * reported as a state for the page to show, never thrown, so it cannot take
  * down the screen it sits on. Only an authentication failure propagates.
  */
-export async function getWeather(): Promise<WeatherResult> {
+export async function getWeather(location?: string | null): Promise<WeatherResult> {
+  // A known missing location always produces a 409. Undefined means the caller
+  // has no profile snapshot and must still ask the service.
+  if (location === null) return { status: "location_required" };
   try {
     const forecast = await apiClient.get<WeatherForecast>("/api/v1/weather/forecast");
     return { status: "ok", forecast };
@@ -172,9 +175,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Like the forecast, calendar trouble is a state for the page rather than an
  * error, so a provider outage cannot take down the screen.
  */
-export async function getCalendarRange(start: Date, end: Date): Promise<CalendarResult> {
+export async function getCalendarForSpan(
+  span: Promise<{ start: Date; end: Date }>,
+): Promise<CalendarResult> {
   try {
-    const connections = await getCalendarConnections();
+    // The connection check needs no dates. Start it while Week resolves its timezone.
+    const [connections, { start, end }] = await Promise.all([getCalendarConnections(), span]);
     if (connections.length === 0) return { status: "not_connected" };
     const events = await getCalendarEvents(start, end);
     return {
@@ -195,5 +201,8 @@ export async function getCalendarRange(start: Date, end: Date): Promise<Calendar
  * profile read that supplies the member's zone; `eventsOn` then narrows it.
  */
 export function getCalendarAround(now = new Date()): Promise<CalendarResult> {
-  return getCalendarRange(new Date(now.getTime() - DAY_MS), new Date(now.getTime() + 2 * DAY_MS));
+  return getCalendarForSpan(Promise.resolve({
+    start: new Date(now.getTime() - DAY_MS),
+    end: new Date(now.getTime() + 2 * DAY_MS),
+  }));
 }

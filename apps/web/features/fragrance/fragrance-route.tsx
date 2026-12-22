@@ -1,3 +1,5 @@
+import { auth } from "@clerk/nextjs/server";
+import { recordEvents } from "@/lib/server/event-actions";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -12,6 +14,7 @@ import type { LayeringStackSuggestion } from "@/types/layering";
 
 import { FragranceContent, FragranceSkeleton } from "./fragrance-content";
 import { FragranceSheetFrame } from "./fragrance-sheet-frame";
+import { DiscoverOpen } from "./discover-open";
 import { InterceptGuard } from "./intercept-guard";
 import { LayersWellWith, LayersWellWithSkeleton } from "./layers-well-with";
 import { RetryButton } from "./retry-button";
@@ -40,11 +43,31 @@ async function load(fragranceId: string): Promise<FragrancePageData | { failure:
   }
 }
 
-/** The existing detail page, unchanged, for the flag-off path. */
-async function LegacyDetail({ fragranceId, back }: { fragranceId: string; back: { href: string; label: string } }) {
+function isDiscoverSearch(query: FragranceQuery) {
+  return query.from === "discover" && typeof query.q === "string" && !!query.q.trim();
+}
+
+// Bind the resolved catalog ID and account in the server action closure.
+// A stale tab must never teach a different member after a session switch.
+async function openSignal(id: string) {
+  const origin = await auth().catch(() => null);
+  const member = origin?.userId;
+  if (!member) return null;
+  async function recordAction() {
+    "use server";
+    if ((await auth()).userId !== member) return;
+    await recordEvents([{ event_type: "discover_open", fragrance_ids: [id] }]);
+  }
+  return <DiscoverOpen id={id} recordAction={recordAction} />;
+}
+
+async function LegacyDetail({ search, fragranceId, back }: { search: boolean; fragranceId: string; back: { href: string; label: string } }) {
   const data = await load(fragranceId);
   if ("failure" in data) return data.failure === "unavailable" ? <UnavailableState /> : <ErrorState message={data.message} />;
-  return <FragranceDetailView fragrance={data.fragrance} ownedItem={data.collection_item} wears={data.recent_wears} backHref={back.href} backLabel={back.label} />;
+  return <>
+    {search && await openSignal(data.fragrance.id)}
+    <FragranceDetailView fragrance={data.fragrance} ownedItem={data.collection_item} wears={data.recent_wears} backHref={back.href} backLabel={back.label} />
+  </>;
 }
 
 async function LayersFor({ anchorId }: { anchorId: string }) {
@@ -58,20 +81,23 @@ async function LayersFor({ anchorId }: { anchorId: string }) {
   return <LayersWellWith anchorId={anchorId} suggestions={suggestions} />;
 }
 
-async function AtelierDetail({ fragranceId, variant, back }: { fragranceId: string; variant: "page" | "sheet"; back?: { href: string; label: string } }) {
+async function AtelierDetail({ search, fragranceId, variant, back }: { search: boolean; fragranceId: string; variant: "page" | "sheet"; back?: { href: string; label: string } }) {
   const data = await load(fragranceId);
   if ("failure" in data) {
     if (data.failure === "unavailable" && variant === "page") return <AtelierUnavailable retry={<RetryButton />} />;
     return <AtelierError title="This fragrance did not load" message={data.message} retry={<RetryButton />} />;
   }
   return (
-    <FragranceContent
-      data={data}
-      variant={variant}
-      back={back}
-      // Only a fragrance you own can anchor a blend, so asking about any other one is a wasted request.
-      layersWell={data.collection_item?.status === "owned" ? <Suspense fallback={<LayersWellWithSkeleton />}><LayersFor anchorId={data.fragrance.id} /></Suspense> : undefined}
-    />
+    <>
+      {search && await openSignal(data.fragrance.id)}
+      <FragranceContent
+        data={data}
+        variant={variant}
+        back={back}
+        // Only a fragrance you own can anchor a blend, so asking about any other one is a wasted request.
+        layersWell={data.collection_item?.status === "owned" ? <Suspense fallback={<LayersWellWithSkeleton />}><LayersFor anchorId={data.fragrance.id} /></Suspense> : undefined}
+      />
+    </>
   );
 }
 
@@ -81,14 +107,14 @@ export function FragrancePageRoute({ fragranceId, query, atelier }: { fragranceI
   if (!atelier) {
     return (
       <Suspense fallback={<LoadingState rows={4} label="Loading fragrance" />}>
-        <LegacyDetail fragranceId={fragranceId} back={back} />
+        <LegacyDetail search={isDiscoverSearch(query)} fragranceId={fragranceId} back={back} />
       </Suspense>
     );
   }
   return (
     <div className="at-page">
       <Suspense fallback={<FragranceSkeleton />}>
-        <AtelierDetail fragranceId={fragranceId} variant="page" back={{ href: back.href, label: back.label.replace("Back to collection", "Collection").replace("Back to Discover", "Discover") }} />
+        <AtelierDetail search={isDiscoverSearch(query)} fragranceId={fragranceId} variant="page" back={{ href: back.href, label: back.label.replace("Back to collection", "Collection").replace("Back to Discover", "Discover") }} />
       </Suspense>
     </div>
   );
@@ -111,7 +137,7 @@ export function FragranceSheetRoute({ fragranceId, query, atelier }: { fragrance
     <InterceptGuard id={fragranceId}>
     <FragranceSheetFrame id={fragranceId} title="Fragrance" fullHref={fullHref}>
       <Suspense fallback={<FragranceSkeleton />}>
-        <AtelierDetail fragranceId={fragranceId} variant="sheet" />
+        <AtelierDetail search={isDiscoverSearch(query)} fragranceId={fragranceId} variant="sheet" />
       </Suspense>
     </FragranceSheetFrame>
     </InterceptGuard>

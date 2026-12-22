@@ -6,26 +6,25 @@ import { SettingsAtelier, SettingsSkeleton } from "@/features/settings-atelier/s
 import { sectionFrom } from "@/features/settings-atelier/sections";
 import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
 import { isAtelierEnabled } from "@/lib/atelier-flag";
-import { ApiError } from "@/lib/server/api-client";
-import { getCalendarConnections, getCalendarProviders, getMe } from "@/lib/server/queries";
+import { ApiError, apiClient } from "@/lib/server/api-client";
+import { getMe } from "@/lib/server/queries";
 import type { CalendarConnection, CalendarProviderStatus, Me } from "@/types/api";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** Calendar data is optional here: an outage shows in its card, not the page. */
-async function loadCalendar(): Promise<{
+type SettingsData = {
+  me: Me;
   providers: CalendarProviderStatus[] | null;
   connections: CalendarConnection[] | null;
-}> {
+};
+
+async function loadSettings(): Promise<SettingsData> {
   try {
-    const [providers, connections] = await Promise.all([
-      getCalendarProviders(),
-      getCalendarConnections(),
-    ]);
-    return { providers, connections };
+    return await apiClient.get<SettingsData>("/api/v1/calendar/settings");
   } catch (error) {
-    if (error instanceof ApiError && error.kind === "unauthorized") throw error;
-    return { providers: null, connections: null };
+    if (error instanceof ApiError && (error.kind === "unauthorized" || error.kind === "forbidden")) throw error;
+    return { me: await getMe(), providers: null, connections: null };
   }
 }
 
@@ -34,13 +33,12 @@ function single(value: string | string[] | undefined): string | null {
 }
 
 async function SettingsBoundary({ searchParams }: { searchParams: SearchParams }) {
-  let me: Me;
-  let calendar: Awaited<ReturnType<typeof loadCalendar>>;
+  let settings: SettingsData;
   const parameters = await searchParams;
   const calendarNotice = single(parameters.calendar) ?? single(parameters.calendar_error);
 
   try {
-    [me, calendar] = await Promise.all([getMe(), loadCalendar()]);
+    settings = await loadSettings();
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") {
       return isAtelierEnabled() ? <AtelierUnavailable /> : <UnavailableState />;
@@ -51,15 +49,16 @@ async function SettingsBoundary({ searchParams }: { searchParams: SearchParams }
     throw error;
   }
 
+  const { me, providers, connections } = settings;
   if (isAtelierEnabled()) {
     const sectionParameter = single(parameters.section);
-    return <SettingsAtelier me={me} calendarProviders={calendar.providers} calendarConnections={calendar.connections} calendarNotice={calendarNotice} initialSection={sectionFrom(sectionParameter ? `?section=${sectionParameter}` : calendarNotice ? "?section=calendar" : null, null)} />;
+    return <SettingsAtelier me={me} calendarProviders={providers} calendarConnections={connections} calendarNotice={calendarNotice} initialSection={sectionFrom(sectionParameter ? `?section=${sectionParameter}` : calendarNotice ? "?section=calendar" : null, null)} />;
   }
   return (
     <SettingsView
       me={me}
-      calendarProviders={calendar.providers}
-      calendarConnections={calendar.connections}
+      calendarProviders={providers}
+      calendarConnections={connections}
       calendarNotice={calendarNotice}
     />
   );

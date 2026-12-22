@@ -1,3 +1,4 @@
+import { fragranceMatcher } from "@/lib/fragrance-match";
 import { ACCORD_KEYS, accordFor, type AccordKey } from "@/lib/accord";
 import type { CollectionItem, OwnershipType } from "@/types/api";
 
@@ -66,11 +67,10 @@ function compareSort(sort: SortKey) {
 
 /** Client-side search (name and house), accord chips (any of), format, then sort. */
 export function applyFilters(items: readonly CollectionItem[], filters: CollectionFilters): CollectionItem[] {
-  const needle = filters.query.trim().toLowerCase();
+  const matches = fragranceMatcher(filters.query);
   return items
     .filter((item) => {
-      const label = `${item.fragrance.brand.name} ${item.fragrance.name}`.toLowerCase();
-      if (needle && !label.includes(needle)) return false;
+      if (!matches(item.fragrance)) return false;
       if (filters.accords.length > 0 && !filters.accords.includes(accordFor(item.fragrance))) return false;
       if (filters.formats.length > 0 && !filters.formats.includes(item.ownership_type)) return false;
       return true;

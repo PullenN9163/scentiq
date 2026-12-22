@@ -191,6 +191,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settings
+         * @description Load the signed-in member's settings under one authenticated session.
+         */
+        get: operations["settings_api_v1_calendar_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collection": {
         parameters: {
             query?: never;
@@ -1303,6 +1323,8 @@ export interface components {
         };
         /** DashboardPageResponse */
         DashboardPageResponse: {
+            /** Has Calendar Connections */
+            has_calendar_connections?: boolean | null;
             insights: components["schemas"]["CollectionInsightsResponse"];
             me: components["schemas"]["MeResponse"];
             /** Recent Wears */
@@ -1553,7 +1575,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "view" | "accept" | "reject" | "skip" | "dismiss" | "wear" | "like" | "dislike" | "surprise_click" | "surprise_shown" | "filter_select" | "stack_save" | "stack_edit" | "stack_discard" | "stack_wear";
+            event_type: "view" | "discover_open" | "accept" | "reject" | "skip" | "dismiss" | "wear" | "like" | "dislike" | "surprise_click" | "surprise_shown" | "filter_select" | "stack_save" | "stack_edit" | "stack_discard" | "stack_wear";
             /** Fragrance Ids */
             fragrance_ids?: string[];
             /** Rating */
@@ -2287,6 +2309,14 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** SettingsPageResponse */
+        SettingsPageResponse: {
+            /** Connections */
+            connections: components["schemas"]["CalendarConnectionResponse"][];
+            me: components["schemas"]["MeResponse"];
+            /** Providers */
+            providers: components["schemas"]["CalendarProviderStatus"][];
+        };
         /** SourceResponse */
         SourceResponse: {
             /** Source */
@@ -2961,6 +2991,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarProviderStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_api_v1_calendar_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsPageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4219,7 +4280,9 @@ export interface operations {
     };
     today_api_v1_recommendations_today_get: {
         parameters: {
-            query?: never;
+            query?: {
+                warm_week?: boolean;
+            };
             header?: {
                 authorization?: string | null;
             };

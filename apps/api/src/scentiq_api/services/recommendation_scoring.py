@@ -21,6 +21,51 @@ def discovery_score(
     return score + 0.3 * affinity
 
 
+def discover_interest(
+    features: dict[str, float],
+    *,
+    accords: set[str],
+    notes: set[str],
+    family: str | None,
+    market: str | None,
+    affinity: float,
+    taste: float,
+    mode: str,
+    evidence: float,
+) -> tuple[float, str | None]:
+    """A soft preference, never a gender inference or a hard catalog filter."""
+    if mode not in {"balance", "taste"}:
+        return 0, None
+    market_fit = features.get(f"market:{market}", 0)
+    if affinity < 0:
+        return 0, "Some traits differ from your recorded preferences."
+    # Family-only records have no accord/note overlap score. Give strong
+    # positive preferences enough weight to compete with pure novelty.
+    preference = 0.10 * affinity if not accords and not notes else 0.0
+    category = 0.04 * market_fit
+    keys = _trait_keys(accords, notes, family)
+    # A single common note is weaker evidence than a close profile match.
+    if keys:
+        browse = sum(features.get("browse:" + key, 0) for key in keys) / len(keys)
+        saved = sum(features.get("wishlist:" + key, 0) for key in keys) / len(keys)
+        if saved and 0.16 * saved >= 0.22 * browse:
+            return preference + category + 0.16 * saved, "Shares scent traits with your wishlist."
+        if browse:
+            return (
+                preference + 0.22 * browse + category,
+                "Shares scent traits with a recent search result you opened.",
+            )
+    if affinity > 0 or taste > 0:
+        return preference + category, "Shares scent traits with your collection or preferences."
+    return preference + category, (
+        "A familiar catalog category to explore."
+        if market_fit
+        else "A catalog pick to explore."
+        if evidence >= 0.5
+        else "An exploratory pick with limited catalog details."
+    )
+
+
 def pair_score(
     shared: float, contrast: float, season: float, mode: str, affinity: float = 0
 ) -> float:
@@ -33,12 +78,21 @@ def pair_score(
     return max(0, min(1, score + 0.15 * affinity))
 
 
-def feature_affinity(
-    features: dict[str, float], *, accords: set[str], notes: set[str], family: str | None
-) -> float:
+def _trait_keys(accords: set[str], notes: set[str], family: str | None) -> set[str]:
     keys = {f"accord:{key}" for key in accords} | {f"note:{key}" for key in notes}
     if family:
         keys.add("family:" + family.casefold().replace(" ", "-"))
+    return keys
+
+
+def feature_affinity(
+    features: dict[str, float],
+    *,
+    accords: set[str],
+    notes: set[str],
+    family: str | None,
+) -> float:
+    keys = _trait_keys(accords, notes, family)
     values = [features[key] for key in keys if key in features]
     return sum(values) / len(values) if values else 0
 

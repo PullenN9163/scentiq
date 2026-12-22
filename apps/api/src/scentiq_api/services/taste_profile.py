@@ -10,7 +10,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from scentiq_api.models import (
     Fragrance,
@@ -26,6 +26,7 @@ from scentiq_api.models.learning import InteractionEvent
 from scentiq_api.models.planning import Recommendation, RecommendationDecision
 from scentiq_api.models.recommendation_choices import RecommendationFeedback
 from scentiq_api.models.taste import UserTasteProfile
+from scentiq_api.services.events import DISCOVER_OPEN
 
 IMPLICIT_WINDOW = timedelta(days=120)
 IMPLICIT_LIMIT = 300
@@ -55,6 +56,15 @@ class TasteProfile:
     features: dict[str, float]
     excluded_ids: frozenset[UUID]
     variety: str
+
+    @property
+    def ranking_features(self) -> dict[str, float]:
+        """Keep Discover browsing out of general model prompts."""
+        return {
+            k: v
+            for k, v in self.features.items()
+            if not k.startswith(("browse:", "market:", "wishlist:"))
+        }
 
     def affinity(self, fragrance: Fragrance) -> float:
         values = [
@@ -86,6 +96,19 @@ class TasteProfileService:
                 )
             )
         )
+        return self.from_collection(user_id, preferences, collection)
+
+    def from_collection(
+        self,
+        user_id: UUID,
+        preferences: UserPreference | None,
+        collection: list[UserCollectionItem],
+    ) -> TasteProfile:
+        """Reuse a complete member collection, including ratings on non-owned items."""
+        if any(item.user_id != user_id for item in collection) or (
+            preferences and preferences.user_id != user_id
+        ):
+            raise ValueError("Mismatched member inputs")
         ratings: dict[UUID, list[float]] = defaultdict(list)
         fragrances = {item.fragrance_id: item.fragrance for item in collection}
         # Duplicate bottle/decant rows contribute a single average personal rating.
@@ -95,12 +118,19 @@ class TasteProfileService:
                 item_ratings[item.fragrance_id].append(float(item.user_rating))
         for fragrance_id, values in item_ratings.items():
             ratings[fragrance_id].append(mean(values))
-        for fragrance_id, rating in self.session.execute(
+        # Preserve every rating, even repeated ratings of the same fragrance.
+        wear_ratings = (
             select(UserCollectionItem.fragrance_id, WearFeedback.rating)
             .join(WearLog, WearLog.collection_item_id == UserCollectionItem.id)
             .join(WearFeedback, WearFeedback.wear_log_id == WearLog.id)
             .where(WearLog.user_id == user_id, WearFeedback.rating.is_not(None))
-        ):
+        )
+        stack_ratings = (
+            select(LayerStackItem.fragrance_id, LayerStackWear.rating)
+            .join(LayerStackWear, LayerStackWear.stack_id == LayerStackItem.stack_id)
+            .where(LayerStackWear.user_id == user_id, LayerStackWear.rating.is_not(None))
+        )
+        for fragrance_id, rating in self.session.execute(wear_ratings.union_all(stack_ratings)):
             ratings[fragrance_id].append(float(rating))
         disliked_ids = set(
             self.session.scalars(
@@ -112,12 +142,6 @@ class TasteProfileService:
         )
         for fragrance_id in disliked_ids:
             ratings[fragrance_id].append(1.0)
-        for fragrance_id, rating in self.session.execute(
-            select(LayerStackItem.fragrance_id, LayerStackWear.rating)
-            .join(LayerStackWear, LayerStackWear.stack_id == LayerStackItem.stack_id)
-            .where(LayerStackWear.user_id == user_id, LayerStackWear.rating.is_not(None))
-        ):
-            ratings[fragrance_id].append(float(rating))
         # Implicit signals: what the member accepted, replaced, rejected or dismissed, and which
         # blends they saved or discarded. Each counts as a mild 4 (liked) or 2 (disliked) rating,
         # so explicit ratings and preferences still dominate.
@@ -142,6 +166,7 @@ class TasteProfileService:
             {UUID(value) for value in (preferences.excluded_fragrance_ids if preferences else [])}
             | disliked_ids
         )
+        features.update(self._discovery_features(user_id, collection, exclusions))
         variety = preferences.variety_preference if preferences else "balanced"
         version = hashlib.sha256(
             json.dumps(
@@ -171,6 +196,78 @@ class TasteProfileService:
             cached.version, cached.features = version, features
         self.session.flush()
         return TasteProfile(version, features, exclusions, variety)
+
+    def _discovery_features(
+        self, user_id: UUID, collection: list[UserCollectionItem], excluded: frozenset[UUID]
+    ) -> dict[str, float]:
+        """Learn low-confidence interest separately from explicit likes/dislikes."""
+        recent = self.session.execute(
+            select(InteractionEvent.fragrance_ids, InteractionEvent.created_at)
+            .where(
+                InteractionEvent.user_id == user_id,
+                InteractionEvent.event_type == DISCOVER_OPEN,
+                InteractionEvent.created_at >= datetime.now(UTC) - timedelta(days=30),
+            )
+            .order_by(InteractionEvent.created_at.desc(), InteractionEvent.id)
+            .limit(60)
+        )
+        browsed: dict[UUID, float] = {}
+        recent_cutoff = datetime.now(UTC) - timedelta(days=7)
+        for values, event_at in recent:
+            if len(values) != 1:
+                continue
+            try:
+                item_id = UUID(values[0])
+            except ValueError, TypeError:
+                continue
+            if item_id not in excluded:
+                timestamp = event_at if event_at.tzinfo else event_at.replace(tzinfo=UTC)
+                browsed.setdefault(item_id, 1.0 if timestamp >= recent_cutoff else 0.5)
+            if len(browsed) >= 24:
+                break
+        owned = {
+            item.fragrance_id: item.fragrance
+            for item in collection
+            if item.status == "owned"
+            and item.fragrance_id not in excluded
+            and (item.user_rating is None or item.user_rating >= 3)
+        }
+        features: dict[str, float] = {}
+        markets: dict[str, float] = defaultdict(float)
+        for saved in collection:
+            if (
+                saved.status == "wishlist"
+                and saved.fragrance_id not in excluded
+                and saved.fragrance_id not in owned
+                and saved.user_rating is None
+            ):
+                for key in fragrance_features(saved.fragrance):
+                    features[f"wishlist:{key}"] = 1.0
+        for item in owned.values():
+            if item.gender:
+                markets[item.gender] += 1
+        if browsed:
+            fragrances = self.session.scalars(
+                select(Fragrance)
+                .where(Fragrance.id.in_(browsed), Fragrance.owner_user_id.is_(None))
+                .options(
+                    selectinload(Fragrance.accord_links).joinedload(FragranceAccord.accord),
+                    selectinload(Fragrance.note_links).joinedload(FragranceNote.note),
+                )
+            )
+            for fragrance in fragrances:
+                weight = browsed[fragrance.id]
+                for key in fragrance_features(fragrance):
+                    browse_key = f"browse:{key}"
+                    features[browse_key] = max(weight, features.get(browse_key, 0))
+                if fragrance.gender and fragrance.id not in owned:
+                    markets[fragrance.gender] += 0.5 * weight
+        total = sum(markets.values())
+        if total:
+            features.update(
+                {f"market:{key}": round(value / total, 4) for key, value in markets.items()}
+            )
+        return features
 
     def _implicit_ratings(self, user_id: UUID) -> list[tuple[UUID, float]]:
         """Mild pseudo-ratings from recent behaviour, bounded in age and count."""

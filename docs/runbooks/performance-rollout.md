@@ -1,6 +1,6 @@
 # Performance rollout and database co-location
 
-This runbook controls the rollout of ScentIQ's page-shaped reads, recommendation snapshots, and optional PostgreSQL move from North Central US to East US. It is designed to keep the existing synchronous APIs available at every stage.
+This runbook controls the rollout of ScentIQ's page-shaped reads, recommendation snapshots, and optional East US 2 co-location of the application and PostgreSQL. It is designed to keep the existing synchronous APIs available at every stage.
 
 ## Service-level objectives
 
@@ -41,22 +41,50 @@ Run the private same-origin benchmark with `node scripts/discovery-benchmark.mjs
 
 The current offline tests exercise a 24-hour-old snapshot and confirm stale data stays marked stale while a refresh remains pending. They do not simulate a 24-hour live outage. To verify actual recovery, schedule a supervised 24-hour worker-offline window in a nonproduction environment with representative data. Keep the web/API online, stop the worker, and sample the signed-in discovery feed and recommendation response periodically. Confirm pages continue with bounded synchronous fallback, never report the old snapshot as fresh, and record no writes or data loss. Then restart one worker, observe queue age, poison count, and bridge status, and verify that a result for the current input version is promoted and the next read reports fresh within five minutes. Record the exact window, sample times, request p50/p75/p95, error rate, queue age, result version, and recovery time before claiming completion. Do not label a unit test or a short smoke test as a completed 24-hour soak.
 
+## East US 2 preparation
+
+The independent [foundation template](../../infra/eastus2-foundation.bicep) targets only
+`scentiq-rg-dev-eus2`. Compile offline with `az bicep build --file infra/eastus2-foundation.bicep --stdout`.
+The current deployment workflow still targets East US. Compilation does not authorize a deployment.
+
+- **Cost and access.** The consumption environment uses Azure-managed networking. PostgreSQL
+  starts with no IP exceptions. This is a public endpoint with restricted access, not a private
+  subnet. Before funding the move, establish a stable, scoped outbound route for all revisions
+  and jobs. Do not allow every Azure service. If no acceptable route fits the budget, stop.
+  Reprice managed load balancers, public IPs and private DNS before selecting a VNet.
+- **Bootstrap.** Check names, zone 2 capacity and the subscription budget. Preview changes
+  against a new empty group. Supply a generated administrator password as a secure deployment
+  parameter. Create separate runtime and migration roles. Restore into the empty application
+  database using verified TLS. Never pass the administrator credential to the app.
+- **Storage and identity.** Copy immutable image digests, verify blob counts and checksums,
+  preserve user UUIDs and the ordered OAuth encryption keyring. Bind the new identities to
+  target-only secrets, image pull and storage permissions. Validate Clerk authorized parties,
+  both calendar redirect URLs, image origins and the internal service token. Keep the duplicate
+  bridge disabled until source queues drain and the home worker is redirected.
+- **Release.** Prepare a separate GitHub environment, OIDC federation, parameter file and
+  workflow targets for the new group, registry, migration job and web hostname. Recreate
+  alerts and budget notifications. Never apply the current dev parameter file to the target.
+  Run the validation below before changing traffic. If checks fail before writes resume,
+  return traffic and job processing to the source. After new writes, reconcile them before
+  rollback. Re-enable protection locks after recovery validation.
+
 ## PostgreSQL co-location rehearsal
 
 The current application workloads run in East US while PostgreSQL is configured in North Central US. Do not move the database on assumption alone. First capture the page-path p50/p75/p95 and database dependency duration for 24 hours. A co-location move is justified only when cross-region database time contributes at least 150 ms to p75 page requests or at least 25% of their server duration.
 
 Rehearse in the test resource group:
 
-1. Create a point-in-time East US restore with the guarded restore workflow in `azure-recovery.md`. Never overwrite or delete the source server.
-2. Deploy a test API revision in East US against the restored database. Keep external ingress disabled.
+1. Check subscription status, regional provisioning access, PostgreSQL 18 and B1ms availability, and the temporary overlap budget before creating resources. Check the actual resource location even if the name ends in `eus`. Stop if East US 2 provisioning is restricted and follow [Microsoft's region access procedure](https://learn.microsoft.com/en-us/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors).
+   [Point-in-time restore](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-backup-restore) stays in the source region. Use the guarded workflow in `azure-recovery.md` for recovery verification only. For the cross-region rehearsal, provision a separately named East US 2 target after approval, match the source version, compute, storage and retention, then load an approved logical backup over verified TLS using `pg_dump` and `pg_restore`. Verify extensions, roles, grants, sequences and indexes, then refresh planner statistics. Isolate queues and external integrations. Never overwrite or delete the source server.
+2. Deploy a test API revision in East US 2 against the restored database. Keep external ingress disabled.
 3. Run the authenticated page-path suite against both test APIs with the same warm dataset. Record at least 100 samples per path and compare p50, p75, p95, error rate, and PostgreSQL CPU.
 4. Validate migrations, row counts, identity ownership boundaries, collection mutations, job invalidation, bridge dispatch, and result promotion.
 5. Estimate the steady-state server cost with Azure's current price for the same B1ms class. The move must stay inside the approved incremental budget.
-6. Delete the rehearsal restore only through the guarded cleanup procedure after results are recorded.
+6. Record the cutover duration, capacity and costs. Obtain approval for cleanup of the specific temporary target. The same-region recovery script does not manage this server.
 
-Approve a production move only if East US improves page p75 by at least 15%, does not regress p95 or error rate, and passes the full recovery rehearsal. Schedule a maintenance window, take a final restore point, deploy the new database URL through Key Vault, and retain the old server without writes until post-cutover verification finishes.
+Approve a production move only if East US 2 improves page p75 by at least 15%, does not regress p95 or error rate, and passes the full recovery rehearsal. Schedule a maintenance window, drain jobs and pause all writers including token refreshes. Take a final recovery point and repeat the verified copy into a clean target. Reconcile counts and sequences before switching. Update the adopted server name, region, alert scopes and database URL in Key Vault together. Verify the API, bridge and migration job all resolve the new endpoint before resuming writes. Retain the old server read-only.
 
-Rollback immediately if authentication provisioning, collection writes, migration checks, or the latency/error thresholds fail. Restore the prior Key Vault database URL and Container App revision; do not attempt to repair data by copying individual rows during the incident.
+If validation fails before any new writes, restore the previous infrastructure parameters, Key Vault database URL and Container App revision. After new writes, freeze writers and reconcile the delta before reverting to avoid losing data.
 
 ## Cache and rendering checks
 

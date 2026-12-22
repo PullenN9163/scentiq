@@ -1,9 +1,10 @@
 "use client";
 
+import { fragranceMatcher } from "@/lib/fragrance-match";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { animate, motion, type PanInfo } from "motion/react";
-import { ChevronLeft, Search, SlidersHorizontal } from "lucide-react";
+import { animate, motion, useMotionValue, type PanInfo } from "motion/react";
+import { ChevronLeft, Search, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -14,36 +15,36 @@ import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { SegmentedControl } from "@/components/atelier/segmented-control";
 import { Sheet } from "@/components/atelier/sheet";
-import { accordFor, accordVars, type AccordKey } from "@/lib/accord";
-import { generateBlendName } from "@/lib/blend-names";
-import { motionTokens } from "@/lib/motion";
+import { accordFor, type AccordKey } from "@/lib/accord";
 import { recordEvents } from "@/lib/server/event-actions";
 import { getLayeringIntelligence, logLayerStackWear, rateLayerStackWear, saveLayerStack } from "@/lib/server/layering-actions";
 import { cn } from "@/lib/utils";
 import type { CollectionItem, FragranceSummary } from "@/types/api";
 import type { LayeringGoal, LayeringStackSuggestion, SavedLayeringStack, StackMode } from "@/types/layering";
 
-import { RatingSheet, SaveSheet, VaultSheet } from "./blend-sheets";
+import { RatingSheet, ReplaceSheet, SaveSheet, VaultSheet } from "./blend-sheets";
 import { GOAL_LABELS, MODES, MORE_GOALS, PRIMARY_GOALS, scoreOf } from "./blend-copy";
 import { snapshotOfSaved } from "./blend-start";
 import { blendReducer, initialBlend, sameBlend, suggestionMatches, type BlendStart } from "./blend-state";
+import { suggestedTitle } from "./blend-title";
 import { CologneBottle } from "./cologne-bottle";
 import { type FlaskLayer } from "./flask";
+import { Recipe } from "./recipe";
+import { SprayButton } from "./spray-button";
+import { SprayController, type SprayStatus } from "./spray-control";
 import { SprayZones } from "./spray-zones";
+import { useEffectsReduced } from "./use-effects-reduced";
 import { useBlendEvaluation } from "./use-blend-evaluation";
 import styles from "./blend.module.css";
 
 const UNDO_MS = 6000;
-/** A drag shorter than this is a tap. */
-const DRAG_SLOP_PX = 6;
 
 type SaveMode = "save" | "wear";
 
 /**
- * The Blend studio: a dark room, a glass flask, the member's owned bottles on
- * a shelf. Adding a bottle pours it in; the API's suggested spray split sets
- * the layer heights; the score and verdict react. Blends are saved, worn and
- * rated from here, and the cabinet lists the saved ones.
+ * The Blend studio answers one question: what will these scents be like together, and how should
+ * I wear them? One bottle holds the mix, the recipe beside it says what goes on, in what order and
+ * how much, and the member's shelf runs along the bottom. Blends are saved, worn and rated here.
  */
 export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: CollectionItem[]; saved: SavedLayeringStack[]; supportedGoals?: LayeringGoal[]; start: BlendStart }) {
   const router = useRouter();
@@ -66,12 +67,17 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const lastSurprise = useRef<string | null>(null);
   const pourTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const flaskRef = useRef<HTMLDivElement>(null);
-  const atomizerRef = useRef<HTMLSpanElement>(null);
   const wearRef = useRef<HTMLButtonElement>(null);
-  const roomRef = useRef<HTMLDivElement>(null);
   const shownRef = useRef<number | null>(null);
   const dragged = useRef(false);
   const [counting, setCounting] = useState<number | null>(null);
+  const [spray] = useState(() => new SprayController());
+  const [spraying, setSpraying] = useState<SprayStatus>("idle");
+  const still = useEffectsReduced();
+  /** The bottle being dragged off the shelf, drawn above the page as it moves. */
+  const [carried, setCarried] = useState<FragranceSummary | null>(null);
+  const carriedX = useMotionValue(0);
+  const carriedY = useMotionValue(0);
 
   const byId = useMemo(() => new Map<string, FragranceSummary>(owned.map((item) => [item.fragrance.id, item.fragrance])), [owned]);
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); pourTimers.current.forEach(clearTimeout); }, []);
@@ -82,6 +88,8 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
     undoTimer.current = setTimeout(() => setUndoVisible(false), UNDO_MS);
   }
   const toggle = (id: string) => { dispatch({ type: "toggle", id }); changed(); };
+  const remove = (id: string) => { dispatch({ type: "remove", id }); changed(); };
+  const replace = (id: string) => { dispatch({ type: "replace", id }); changed(); };
   const setGoal = (goal: LayeringGoal) => {
     dispatch({ type: "goal", goal });
     changed();
@@ -93,7 +101,7 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
     void recordEvents([{ event_type: "filter_select", subject_type: "ui", context: { mode, goal: state.goal ?? "none" } }]);
   };
 
-  /** A bottle dropped on the flask is added; anywhere else it snaps back. */
+  /** A bottle dropped on the stage is added; anywhere else it goes back to the shelf. */
   function dropOnFlask(id: string, point: PanInfo["point"]) {
     const box = flaskRef.current?.getBoundingClientRect();
     if (!box || state.ids.includes(id)) return;
@@ -136,36 +144,46 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
     ? items.map((item) => ({ id: item.fragrance.id, accord: accordFor(item.fragrance), sprays: item.suggested_sprays }))
     : state.ids.flatMap((id) => { const fragrance = byId.get(id); return fragrance ? [{ id, accord: accordFor(fragrance), sprays: 1 }] : []; });
   const fill = state.ids.length === 1 ? 0.4 : layers.length ? 0.85 : 0;
-  const glow = layers.map((layer) => `var(--chart-${layer.accord === "neutral" ? "musk" : layer.accord})`);
-  const glowColor = glow.length === 0 ? "transparent" : glow.slice(1).reduce((mix, color) => `color-mix(in srgb, ${mix}, ${color})`, glow[0]);
+  const chosen = state.ids.flatMap((id) => byId.get(id) ?? []);
+  const reading = state.ids.length >= 2 && !suggestion && state.status !== "error";
   const notes = suggestion ? [...new Set([...suggestion.shared_notes, ...suggestion.bridge_signals])].slice(0, 3) : [];
   const goals = [...PRIMARY_GOALS, ...(moreGoals ? MORE_GOALS : [])].filter((goal) => !supportedGoals || supportedGoals.includes(goal));
   const lastName = state.lastAdded ? byId.get(state.lastAdded)?.name : null;
   const announcement = suggestion && lastName ? `Added ${lastName}. Score ${scoreOf(suggestion.score)}, ${suggestion.verdict}.` : "";
-  const shelf = owned.filter((item) => !query.trim() || `${item.fragrance.name} ${item.fragrance.brand.name}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const lastAddedFragrance = state.lastAdded ? byId.get(state.lastAdded) : undefined;
+  const matchesQuery = fragranceMatcher(query);
+  const shelf = owned.filter((item) => matchesQuery(item.fragrance));
+  const waiting = state.waiting ? byId.get(state.waiting) : undefined;
 
   // The saved blend this flask matches, if any (by bottles, mode and tilt).
   const savedMatch = useMemo(() => saved.find((entry) => sameBlend(snapshotOfSaved(entry), state)) ?? null, [saved, state]);
   const savedId = savedMatch?.id ?? (state.savedId && saved.some((entry) => entry.id === state.savedId) ? state.savedId : null);
   const existing = savedMatch;
+  const suggestedName = suggestedTitle([...state.ids].sort(), layers.map((layer) => layer.accord));
+  const title = state.ids.length === 0 ? "Choose your first fragrance" : state.ids.length === 1 ? "Now choose a second" : (saved.find((entry) => entry.id === savedId)?.name ?? suggestedName);
+  // The bottle's label: the blend's name, or the scent's own while it is alone.
+  const labelName = state.ids.length >= 2 ? title : (chosen[0]?.name ?? null);
 
-  // Each bottle added sprays a burst of mist from the atomizer into the flask.
-  useEffect(() => {
-    const id = state.lastAdded;
-    const fragrance = id ? byId.get(id) : undefined;
-    if (!fragrance || !atomizerRef.current || !flaskRef.current) return;
-    const key = accordFor(fragrance);
-    const color = resolveColor(flaskRef.current, `--chart-${key === "neutral" ? "musk" : key}`);
-    void playMist({ from: centerOf(atomizerRef.current), to: centerOf(flaskRef.current), color, particles: 32 });
-  }, [state.lastAdded, byId]);
+  // An empty bottle has nothing to spray.
+  const filled = state.ids.length > 0;
+  useEffect(() => spray.setEnabled(filled), [spray, filled]);
+  useEffect(() => spray.onStatus(setSpraying), [spray]);
 
-  // Waves and bubbles stop drifting while the tab is hidden.
+  // A held spray belongs to a finger or key that is really there. Leaving the window lets go of
+  // it, hiding the tab or closing the studio stops everything, and nothing starts again by itself.
   useEffect(() => {
-    const sync = () => roomRef.current?.setAttribute("data-paused", String(document.hidden));
-    document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
-  }, []);
+    const letGo = () => spray.cancelHold();
+    const stop = () => { if (document.hidden) spray.stop(); };
+    const leave = () => spray.stop();
+    window.addEventListener("blur", letGo);
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", stop);
+    return () => {
+      window.removeEventListener("blur", letGo);
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", stop);
+      spray.stop();
+    };
+  }, [spray]);
 
   // The numeral counts to its new value; with reduced effects it simply changes.
   const target = suggestion ? scoreOf(suggestion.score) : null;
@@ -284,86 +302,96 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   }
 
   return (
-    <div className={styles.room} data-theme="dark" ref={roomRef}>
+    <div className={styles.room} data-theme="dark">
       <header className={styles.bar}>
-        <Button variant="text" onClick={done}><ChevronLeft aria-hidden="true" />Done</Button>
+        <Button variant="text" className={styles.done} onClick={done}><ChevronLeft aria-hidden="true" />Done</Button>
+        <h1 className={styles.barTitle}>Blend Studio</h1>
         <div className={styles.barActions}>
-          <Button variant="outline" size="sm" onClick={() => setVaultOpen(true)}>Blends <span key={pulse} className={pulse ? styles.landed : undefined}>{saved.length}</span></Button>
-          <Button variant="soft" size="sm" disabled={surprising} onClick={surprise}>{surprising ? "Finding…" : "Surprise me"}</Button>
-          <Button size="sm" disabled={state.ids.length < 2 || committing} onClick={() => { setSaveError(null); setSaveMode("save"); }}>Save blend</Button>
+          <Button variant="soft" size="sm" onClick={() => setVaultOpen(true)}>Blends <span key={pulse} className={pulse ? styles.landed : undefined}>{saved.length}</span></Button>
+          <Button size="sm" aria-label="Save blend" disabled={state.ids.length < 2 || committing} onClick={() => { setSaveError(null); setSaveMode("save"); }}><span>Save<span className={styles.wide}> blend</span></span></Button>
         </div>
       </header>
 
       <div className={styles.stage}>
-        <div className={styles.flaskArea} ref={flaskRef}>
-          <span className={styles.glow} style={{ backgroundColor: glowColor }} aria-hidden="true" />
-          <span ref={atomizerRef} className={styles.atomizer} aria-hidden="true" />
-          {lastAddedFragrance ? (
-            // The plate lifts from the shelf into the flask's neck, then fades.
-            <motion.div key={`${state.lastAdded}:${state.ids.join()}`} className={styles.ghost} initial={{ y: 120, scale: 0.8 }} animate={{ y: 0, scale: 1 }} transition={motionTokens.springLively} aria-hidden="true">
-              <Plate fragrance={plateFragrance(lastAddedFragrance)} accord={accordFor(lastAddedFragrance)} className={styles.ghostPlate} decorative compact />
-            </motion.div>
-          ) : null}
-          <CologneBottle layers={layers} fill={fill} title={items ? items.map((item) => item.fragrance.name).join(" + ") : "Your blend"} percent={target} sprayKey={state.lastAdded ? `${state.lastAdded}:${state.ids.length}` : ""} />
-          {state.ids.length === 0 ? <p className={styles.prompt}>Tap or drag a bottle into the flask</p> : null}
-          {state.ids.length === 1 ? <p className={styles.prompt}>Add a second bottle</p> : null}
+        <div className={cn(styles.flaskArea, carried && styles.dropReady)} ref={flaskRef}>
+          <CologneBottle
+            layers={layers}
+            fill={fill}
+            name={labelName}
+            added={state.lastAdded}
+            spray={spray}
+            spraying={spraying}
+            reducedMotion={still}
+          />
+          <SprayButton spray={spray} status={spraying} disabled={!filled} still={still} />
         </div>
 
-        <section className={styles.reading} aria-label="Blend reading">
-          {suggestion ? (
-            <>
-              <p className={styles.numeral}><span className="at-tabular">{numeral}</span><span aria-hidden="true">%</span></p>
-              <p className={styles.verdict}>{suggestion.verdict}</p>
-            </>
-          ) : state.ids.length >= 2 ? (
-            <p className={cn(styles.verdict, styles.waiting)} aria-busy="true">Reading the blend…</p>
-          ) : null}
-          {items ? (
-            <div className={styles.chips} aria-label="In the flask">
-              {items.map((item) => <Chip key={item.fragrance.id} className={styles.strand} style={accordVars(accordFor(item.fragrance))}>{item.fragrance.name} · {item.suggested_sprays} {item.suggested_sprays === 1 ? "spray" : "sprays"}</Chip>)}
+        <div className={styles.side}>
+          <section className={styles.reading} aria-label="Blend reading">
+            <h2 className={styles.title} data-invitation={state.ids.length < 2}>{title}</h2>
+            {suggestion ? (
+              <p className={styles.match}>
+                <span className={styles.matchValue}><span>{numeral}</span>% match</span>
+                <span>{suggestion.verdict}</span>
+                <Button variant="text" size="sm" onClick={() => setWhyOpen(true)}>Why it works</Button>
+              </p>
+            ) : reading ? (
+              <p className={styles.match} aria-busy="true">Reading the blend. The split shown is provisional.</p>
+            ) : state.ids.length === 0 ? (
+              <p className={styles.match}>Tap one on your shelf, or drag it to the bottle.</p>
+            ) : state.ids.length === 1 ? (
+              <p className={styles.match}>Two or three together show how well they match and how to wear them.</p>
+            ) : null}
+            {state.status === "error" ? (
+              <p className={styles.error} role="alert">Could not read this blend. <Button variant="text" size="sm" onClick={retry}>Try again</Button></p>
+            ) : null}
+            {chosen.length ? <Recipe fragrances={chosen} items={items} onRemove={remove} /> : null}
+            {notes.length ? <p className={styles.notes}><span>In common</span> {notes.join(", ")}</p> : null}
+            <div className={styles.actions}>
+              {suggestion ? <Button ref={wearRef} variant="outline" size="sm" disabled={committing} onClick={onWear}>{savedId ? "Wear this blend" : "Save and wear"}</Button> : null}
+              {state.ids.length ? <Button variant="soft" size="sm" className={styles.tune} onClick={() => setTuneOpen(true)}><SlidersHorizontal aria-hidden="true" />Tune</Button> : null}
+              {undoVisible && state.history.length > 0 ? <Button variant="text" size="sm" onClick={() => { dispatch({ type: "undo" }); setUndoVisible(false); }}>Undo</Button> : null}
             </div>
-          ) : null}
-          {notes.length ? <div className={styles.chips} aria-label="Shared notes">{notes.map((note) => <Chip key={note} variant="note">{note}</Chip>)}</div> : null}
-          {suggestion ? <Button variant="text" size="sm" onClick={() => setWhyOpen(true)}>Why it works</Button> : null}
-          {suggestion ? <Button ref={wearRef} variant="primary" size="sm" disabled={committing} onClick={onWear}>{savedId ? "Wear this blend" : "Save and wear"}</Button> : null}
-          {state.status === "error" ? (
-            <p className={styles.error} role="alert">Could not read this blend. Try again. <Button variant="text" size="sm" onClick={retry}>Try again</Button></p>
-          ) : null}
-          {undoVisible && state.history.length > 0 ? <Button variant="text" size="sm" onClick={() => { dispatch({ type: "undo" }); setUndoVisible(false); }}>Undo</Button> : null}
-          <Button variant="soft" size="sm" className={styles.tune} onClick={() => setTuneOpen(true)}><SlidersHorizontal aria-hidden="true" />Tune</Button>
-        </section>
-
-        <div className={styles.desktopControls}>{controls}</div>
+          </section>
+          <div className={styles.inlineControls}>{controls}</div>
+        </div>
       </div>
 
-      <div className={styles.shelf}>
-        {owned.length > 12 ? (
+      <section className={styles.shelf} aria-label="Shelf">
+        <div className={styles.shelfBar}>
           <label className={styles.shelfSearch}>
             <Search aria-hidden="true" />
             <span className="sr-only">Find a bottle</span>
             <input type="search" value={query} placeholder="Find a bottle" onChange={(event) => setQuery(event.target.value)} />
           </label>
-        ) : null}
-        <ul className={styles.rail} aria-label="Your shelf">
+          <Button variant="text" size="sm" disabled={surprising} onClick={surprise}><Sparkles aria-hidden="true" />{surprising ? "Finding…" : "Surprise me"}</Button>
+        </div>
+        {shelf.length === 0 ? <p className={styles.noMatch} role="status">Nothing on your shelf matches “{query}”.</p> : null}
+        {/* The browser's own image drag would take the pointer away from a bottle being picked up. */}
+        <ul className={styles.rail} aria-label="Your shelf" onDragStart={(event) => event.preventDefault()}>
           {shelf.map((item) => {
-            const position = state.ids.indexOf(item.fragrance.id);
+            const position = (items ? items.map((entry) => entry.fragrance.id) : state.ids).indexOf(item.fragrance.id);
             const inFlask = position >= 0;
             return (
               <li key={item.id}>
                 <motion.button
                   type="button"
-                  className={cn(styles.bottle, inFlask && styles.inFlask)}
+                  className={cn(styles.bottle, inFlask && styles.inFlask, carried?.id === item.fragrance.id && styles.lifted)}
                   aria-pressed={inFlask}
                   aria-label={`${inFlask ? "Remove" : "Add"} ${item.fragrance.name}`}
-                  drag
-                  dragSnapToOrigin
-                  dragElastic={0.6}
-                  dragMomentum={false}
-                  onPointerDown={() => { dragged.current = false; }}
-                  onDragEnd={(_event, info) => {
-                    dragged.current = Math.hypot(info.offset.x, info.offset.y) > DRAG_SLOP_PX;
-                    if (dragged.current) dropOnFlask(item.fragrance.id, info.point);
+                  onPanStart={(event, info) => {
+                    // A finger moving along the shelf is scrolling it; lifting upward picks a bottle up.
+                    if (inFlask || (event.pointerType === "touch" && -info.offset.y < Math.abs(info.offset.x))) return;
+                    dragged.current = true;
+                    setCarried(item.fragrance);
                   }}
+                  onPan={(_event, info) => { carriedX.set(info.point.x); carriedY.set(info.point.y); }}
+                  onPanEnd={(_event, info) => {
+                    if (carried?.id !== item.fragrance.id) return;
+                    setCarried(null);
+                    dropOnFlask(item.fragrance.id, info.point);
+                  }}
+                  onPointerDown={() => { dragged.current = false; }}
                   onClick={() => {
                     if (dragged.current) { dragged.current = false; return; }
                     toggle(item.fragrance.id);
@@ -383,7 +411,12 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
             );
           })}
         </ul>
-      </div>
+      </section>
+      {carried ? (
+        <motion.div className={styles.carried} style={{ x: carriedX, y: carriedY }} aria-hidden="true">
+          <Plate fragrance={plateFragrance(carried)} accord={accordFor(carried)} className={styles.bottlePlate} decorative compact sizes="96px" />
+        </motion.div>
+      ) : null}
 
       <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
 
@@ -411,13 +444,14 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
         onOpenChange={(open) => { if (!open) setSaveMode(null); }}
         title={saveMode === "wear" ? "Save and wear" : "Save blend"}
         submitLabel={saveMode === "wear" ? "Save and wear" : "Save blend"}
-        suggestedName={generateBlendName(items ? items.map((item) => accordFor(item.fragrance)) : layers.map((layer) => layer.accord))}
+        suggestedName={suggestedName}
         existing={saveMode === "save" ? existing : null}
         pending={committing}
         error={saveError}
         onSubmit={(name, note) => saveBlend(name, note, saveMode === "wear")}
         onOpenExisting={(id) => { setSaveMode(null); router.push(`/layering?saved=${id}`); }}
       />
+      <ReplaceSheet incoming={waiting ?? null} current={(items ? items.flatMap((item) => byId.get(item.fragrance.id) ?? []) : chosen)} onReplace={replace} onKeep={() => dispatch({ type: "keep" })} />
       <RatingSheet open={rating !== null} onOpenChange={(open) => { if (!open) setRating(null); }} pending={ratingPending} onRate={rate} />
       <VaultSheet open={vaultOpen} onOpenChange={setVaultOpen} saved={saved} />
     </div>

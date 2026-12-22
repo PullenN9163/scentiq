@@ -7,6 +7,8 @@ export type BlendSnapshot = { ids: string[]; mode: StackMode; goal: LayeringGoal
 export type BlendState = BlendSnapshot & {
   /** The latest evaluation for the current ids, mode and goal. */
   suggestion: LayeringStackSuggestion | null;
+  /** Exactly what `suggestion` was read for, so a score is never shown for another goal or mode. */
+  readFor: BlendSnapshot | null;
   status: "idle" | "evaluating" | "error";
   /** Set when the flask holds a saved blend unchanged. */
   savedId: string | null;
@@ -14,34 +16,39 @@ export type BlendState = BlendSnapshot & {
   history: BlendSnapshot[];
   /** Evaluation request counter, for ignoring stale responses. */
   request: number;
-  /** The id most recently added, for the add sequence and announcements. */
+  /** The id most recently added, for the pour and announcements. */
   lastAdded: string | null;
+  /** A fourth bottle waiting for the member to choose which of the three it replaces. */
+  waiting: string | null;
 };
 
 export type BlendAction =
   | { type: "toggle"; id: string }
   | { type: "add"; id: string }
   | { type: "remove"; id: string }
+  | { type: "replace"; id: string }
+  | { type: "keep" }
   | { type: "mode"; mode: StackMode }
   | { type: "goal"; goal: LayeringGoal | null }
   | { type: "load"; ids: string[]; mode?: StackMode; goal?: LayeringGoal | null; savedId?: string | null; suggestion?: LayeringStackSuggestion | null }
   | { type: "evaluating"; request: number }
-  | { type: "evaluated"; request: number; suggestion: LayeringStackSuggestion }
+  | { type: "evaluated"; request: number; suggestion: LayeringStackSuggestion; readFor?: BlendSnapshot }
   | { type: "failed"; request: number }
   | { type: "saved"; savedId: string }
   | { type: "undo" };
 
 export function initialBlend(snapshot: Partial<BlendSnapshot> & { savedId?: string | null; suggestion?: LayeringStackSuggestion | null } = {}): BlendState {
+  const contents: BlendSnapshot = { ids: (snapshot.ids ?? []).slice(0, MAX_BOTTLES), mode: snapshot.mode ?? "balanced", goal: snapshot.goal ?? null };
   return {
-    ids: (snapshot.ids ?? []).slice(0, MAX_BOTTLES),
-    mode: snapshot.mode ?? "balanced",
-    goal: snapshot.goal ?? null,
+    ...contents,
     suggestion: snapshot.suggestion ?? null,
+    readFor: snapshot.suggestion ? contents : null,
     status: "idle",
     savedId: snapshot.savedId ?? null,
     history: [],
     request: 0,
     lastAdded: null,
+    waiting: null,
   };
 }
 
@@ -59,8 +66,11 @@ function change(state: BlendState, next: Partial<BlendSnapshot>, lastAdded: stri
     history: [snapshot(state)],
     savedId: null,
     lastAdded,
+    waiting: null,
     suggestion: ids.length < 2 ? null : state.suggestion,
-    status: ids.length < 2 ? "idle" : state.status,
+    // Any answer still on its way, good or bad, was for the old contents: stop listening for it.
+    status: "idle",
+    request: state.request + 1,
   };
 }
 
@@ -68,10 +78,17 @@ export function blendReducer(state: BlendState, action: BlendAction): BlendState
   switch (action.type) {
     case "add": {
       if (state.ids.includes(action.id)) return state;
-      // A fourth bottle replaces the oldest.
-      const ids = [...state.ids, action.id].slice(-MAX_BOTTLES);
-      return change(state, { ids }, action.id);
+      // A fourth bottle never pushes one out by itself: it waits for a choice.
+      if (state.ids.length >= MAX_BOTTLES) return { ...state, waiting: action.id };
+      return change(state, { ids: [...state.ids, action.id] }, action.id);
     }
+    case "replace": {
+      const { waiting } = state;
+      if (!waiting || !state.ids.includes(action.id)) return state;
+      return change(state, { ids: state.ids.map((id) => (id === action.id ? waiting : id)) }, waiting);
+    }
+    case "keep":
+      return state.waiting ? { ...state, waiting: null } : state;
     case "remove":
       if (!state.ids.includes(action.id)) return state;
       return change(state, { ids: state.ids.filter((id) => id !== action.id) });
@@ -86,14 +103,14 @@ export function blendReducer(state: BlendState, action: BlendAction): BlendState
       return {
         ...initialBlend({ ids: action.ids, mode: action.mode ?? state.mode, goal: action.goal === undefined ? state.goal : action.goal, savedId: action.savedId ?? null, suggestion: action.suggestion ?? null }),
         history: [snapshot(state)],
-        request: state.request,
+        request: state.request + 1,
         lastAdded: action.ids[action.ids.length - 1] ?? null,
       };
     case "evaluating":
       return { ...state, status: "evaluating", request: action.request };
     case "evaluated":
       if (action.request !== state.request) return state;
-      return { ...state, status: "idle", suggestion: action.suggestion };
+      return { ...state, status: "idle", suggestion: action.suggestion, readFor: action.readFor ?? snapshot(state) };
     case "failed":
       if (action.request !== state.request) return state;
       return { ...state, status: "error" };
@@ -102,7 +119,7 @@ export function blendReducer(state: BlendState, action: BlendAction): BlendState
     case "undo": {
       const previous = state.history[0];
       if (!previous) return state;
-      return { ...state, ...previous, history: [], savedId: null, lastAdded: null, suggestion: previous.ids.length < 2 ? null : state.suggestion };
+      return { ...change(state, previous), history: [] };
     }
     default:
       return state;
@@ -114,10 +131,10 @@ export function sameBlend(a: BlendSnapshot, b: BlendSnapshot): boolean {
   return a.mode === b.mode && (a.goal ?? null) === (b.goal ?? null) && a.ids.length === b.ids.length && [...a.ids].sort().join() === [...b.ids].sort().join();
 }
 
-/** Whether the current suggestion describes exactly the bottles in the flask. */
-export function suggestionMatches(state: Pick<BlendState, "ids" | "suggestion">): boolean {
-  const suggestion = state.suggestion;
-  if (!suggestion) return false;
+/** Whether the current suggestion describes exactly these bottles, read for this goal and mode. */
+export function suggestionMatches(state: Pick<BlendState, "ids" | "mode" | "goal" | "suggestion" | "readFor">): boolean {
+  const { suggestion, readFor } = state;
+  if (!suggestion || !readFor || readFor.mode !== state.mode || readFor.goal !== state.goal) return false;
   const ids = suggestion.items.map((item) => item.fragrance.id);
   return ids.length === state.ids.length && ids.every((id) => state.ids.includes(id));
 }

@@ -18,7 +18,11 @@ def surface_context(session: Session, user_id: UUID, profile: TasteProfile) -> d
     context = RecommendationContextBuilder(session).build(
         user_id, now, source="today", key="context"
     )
-    return {**context, "taste_features": profile.features, "variety_preference": profile.variety}
+    return {
+        **context,
+        "taste_features": profile.ranking_features,
+        "variety_preference": profile.variety,
+    }
 
 
 def rerank(

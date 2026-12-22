@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/server/api-client";
 const eventSchema = z.object({
   event_type: z.enum([
     "view",
+    "discover_open",
     "accept",
     "reject",
     "skip",

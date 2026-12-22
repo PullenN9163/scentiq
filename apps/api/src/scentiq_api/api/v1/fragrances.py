@@ -11,6 +11,7 @@ from scentiq_api.repositories import FragranceRepository
 from scentiq_api.repositories.fragrances import MAX_SEARCH_LIMIT
 from scentiq_api.schemas import FragranceCreateRequest, FragranceDetail, FragranceSummary
 from scentiq_api.services import FragranceService
+from scentiq_api.services.ttl_cache import TtlLruCache
 
 
 def create_fragrance_router(
@@ -18,6 +19,8 @@ def create_fragrance_router(
     current_user: CurrentUserDependency,
 ) -> APIRouter:
     router = APIRouter(prefix="/fragrances", tags=["fragrances"])
+
+    cache = TtlLruCache[list[FragranceSummary]](max_entries=128, ttl_seconds=60)
 
     @router.get("", response_model=list[FragranceSummary])
     def list_fragrances(
@@ -42,6 +45,8 @@ def create_fragrance_router(
             season=season,
             accord=accord,
             sort=sort,
+            cache=cache,
+            has_custom_entries=user.has_custom_entries,
         )
 
     @router.post("", response_model=FragranceSummary, status_code=status.HTTP_201_CREATED)

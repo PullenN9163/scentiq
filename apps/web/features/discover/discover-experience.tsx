@@ -67,6 +67,7 @@ function DiscoverContent({
   liveMode?: boolean;
   initialRefreshStatus?: string;
 }) {
+  const [edited, setEdited] = useState(false);
   const [activeQuery, setActiveQuery] = useState(query.slice(0, 120));
   const [activeFilters, setActiveFilters] = useState({mode, season:selectedSeason, family:selectedFamily, gender:selectedGender, minimum_value:selectedMinimumValue});
   const [activeWishlist, setActiveWishlist] = useState(wishlistIds);
@@ -137,12 +138,13 @@ function DiscoverContent({
     return () => { window.removeEventListener("popstate", onPopState); controller.abort(); };
   }, [liveMode]);
   useEffect(() => {
-    if (!liveMode) return;
+    if (!liveMode && !edited) return;
     searchAbort.current?.abort(); feedAbort.current?.abort();
     if (activeQuery.trim()) {
       const schedule = window.setTimeout(()=>void search(activeQuery),0);
       return ()=>{window.clearTimeout(schedule);searchAbort.current?.abort();};
     }
+    if (!liveMode) return;
     const controller = new AbortController(); feedAbort.current = controller;
     const params = new URLSearchParams({...filters, limit:"25", offset:"0"});
     void fetch(`/api/discover/feed?${params}`, {signal:controller.signal, cache:"no-store"}).then(async response => {
@@ -151,7 +153,7 @@ function DiscoverContent({
       if (!controller.signal.aborted) { setDisplayedResults(data.items); setRefreshStatus(data.refresh_status); setLiveRecommendationError(undefined); }
     }).catch(error=>{if (!controller.signal.aborted) {if(isUnauthorized(error))setSessionExpired(true);else setLiveRecommendationError("Your recommendations could not be loaded. You can still search the catalog or retry.");}});
     return () => controller.abort();
-  }, [activeQuery, filters, liveMode, search]);
+  }, [activeQuery, filters, liveMode, search, edited]);
   const selectDiscovery = useCallback((choice: DiscoveryResult | import("@/types/layering").LayeringStackSuggestion) => {
     if ("fragrance" in choice) setDisplayedResults(previous=>[choice,...previous.filter(item=>item.fragrance.id !== choice.fragrance.id)]);
   },[setDisplayedResults]);
@@ -176,6 +178,23 @@ function DiscoverContent({
   const [isLoadingMore, startLoadingMore] = useTransition();
   const paginationController = useRef<AbortController | null>(null);
   useEffect(()=>{paginationController.current?.abort();paginationSequence.current++;},[activeQuery,filters]);
+
+  function changeQuery(value: string, push = false) {
+    const next = value.slice(0, 120);
+    setEdited(true);
+    setActiveQuery(next);
+    writeUrl(next, filters, push);
+    searchAbort.current?.abort();
+    paginationController.current?.abort();
+    sequence.current++;
+    setBusy(Boolean(next.trim()));
+    setSearchError(null);
+    if (!next.trim()) {
+      setMatches([]);
+      setHasMore(false);
+    }
+  }
+
   return (
     <section className={`page experience-page discovery-experience ${compact ? "discovery-experience--compact" : ""}`} aria-busy={busy || isLoadingMore}>
       <ExperienceBackdrop tone="discover" />
@@ -185,14 +204,20 @@ function DiscoverContent({
         description="Source-backed recommendations scored against your owned collection."
       />
       <div className="discovery-toolbar">
-        <DiscoverSearch query={activeQuery} onChange={(value)=>{const next=value.slice(0,120); setActiveQuery(next); writeUrl(next); if(!next.trim()){searchAbort.current?.abort();paginationController.current?.abort();sequence.current++;setBusy(false);setSearchError(null);setMatches([]);setHasMore(false);}else setBusy(true);}} onSubmit={()=>void search(activeQuery,true)} onClear={()=>{searchAbort.current?.abort(); paginationController.current?.abort(); sequence.current++; setActiveQuery(""); setBusy(false); setSearchError(null); setMatches([]); setHasMore(false); writeUrl("",filters,true);}}/>
+        <DiscoverSearch
+          matches={!busy && !searchError && !sessionExpired ? matches : []}
+          query={activeQuery}
+          onChange={changeQuery}
+          onSubmit={() => void search(activeQuery, true)}
+          onClear={() => changeQuery("", true)}
+        />
         <div className="discovery-toolbar__actions">
           <Button type="button" variant="secondary" aria-expanded={filtersOpen} aria-controls="discovery-filter-panel" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} />More filters<ChevronDown size={14} className={filtersOpen ? "discovery-chevron--open" : ""} /></Button>
           <div className="discovery-view-switch" aria-label="Result layout"><Button type="button" variant="ghost" aria-label="Gallery view" aria-pressed={!compact} onClick={() => setCompact(false)}><LayoutGrid size={16}/></Button><Button type="button" variant="ghost" aria-label="Compact view" aria-pressed={compact} onClick={() => setCompact(true)}><List size={16}/></Button></div>
         </div>
       </div>
       {!isSearching && <nav className="discovery-directions" aria-label="Discovery directions">
-        {[{value:"balance",title:"Balance my collection",description:"Find the missing piece",icon:Layers},{value:"taste",title:"More of what I love",description:"Follow your signature",icon:Heart},{value:"explore",title:"Explore something new",description:"Step beyond the familiar",icon:Sparkles},{value:"seasonal",title:"Prepare for a season",description:"Meet your next season",icon:Sun}].map(({value,title,description,icon:Icon}) => <Link key={value} href={directionHref(value)} aria-label={title} aria-current={filters.mode === value ? "page" : undefined} className="discovery-direction"><Icon size={20} aria-hidden="true" /><strong>{title}</strong><span>{description}</span><ArrowUpRight className="discovery-direction__arrow" size={16} aria-hidden="true" /></Link>)}
+        {[{value:"balance",title:"For You",description:"Explore your taste",icon:Layers},{value:"taste",title:"More of what I love",description:"Follow your signature",icon:Heart},{value:"explore",title:"Explore something new",description:"Step beyond the familiar",icon:Sparkles},{value:"seasonal",title:"Prepare for a season",description:"Meet your next season",icon:Sun}].map(({value,title,description,icon:Icon}) => <Link key={value} href={directionHref(value)} aria-label={title} aria-current={filters.mode === value ? "page" : undefined} className="discovery-direction"><Icon size={20} aria-hidden="true" /><strong>{title}</strong><span>{description}</span><ArrowUpRight className="discovery-direction__arrow" size={16} aria-hidden="true" /></Link>)}
       </nav>}
       {sessionExpired && <p role="alert" className="field-error">Your session expired. <Link href="/sign-in">Sign in again</Link> to continue.</p>}
       <form id="discovery-filter-panel" className="discover-filters" method="get" onSubmit={event=>{event.preventDefault();writeUrl(activeQuery,filters,true);}} hidden={!filtersOpen}>
@@ -200,7 +225,7 @@ function DiscoverContent({
           <label>
             Discovery direction
             <select className="select" name="mode" value={filters.mode} onChange={event=>{const next={...filters,mode:event.target.value};setActiveFilters(next);writeUrl(activeQuery,next,true);}}>
-              <option value="balance">Balance my collection</option>
+              <option value="balance">For You</option>
               <option value="taste">More of what I love</option>
               <option value="explore">Explore something new</option>
               <option value="seasonal">Prepare for a season</option>
@@ -257,7 +282,7 @@ function DiscoverContent({
         matches.length ? (
           <>
             <p className="discover-result-count">
-              Catalog results for “{activeQuery}”
+              {busy || searchError ? "Previous catalog results" : `Catalog results for “${activeQuery}”`}
             </p>
             <div className="discover-grid">
               {matches.map((item) => (
@@ -275,7 +300,7 @@ function DiscoverContent({
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={isLoadingMore}
+                  disabled={isLoadingMore || busy || !!searchError}
                   onClick={() =>
                     startLoadingMore(async () => {
                       setPaginationError(null);
@@ -312,7 +337,7 @@ function DiscoverContent({
               </div>
             ) : null}
           </>
-        ) : busy ? <p role="status">Searching the catalog…</p> : (
+        ) : busy ? <p role="status">Searching the catalog…</p> : searchError || sessionExpired ? null : (
           <Card>
             <CardContent className="empty-panel">
               <Search />

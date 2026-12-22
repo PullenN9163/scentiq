@@ -155,20 +155,20 @@ function Register({ ids }: { ids: string[] }) {
 }
 
 describe("sheet stepping", () => {
-  it("steps through the list that opened it", async () => {
+  it.each(["", "?from=discover&q=rose+water"])("steps through the list that opened it %s", async (suffix) => {
     const user = userEvent.setup();
     render(
       <FragranceListProvider>
         <Register ids={["f0", "f1", "f2"]} />
-        <FragranceSheetFrame id="f1" title="Another 13" fullHref="/collection/f1"><p>Body</p></FragranceSheetFrame>
+        <FragranceSheetFrame id="f1" title="Another 13" fullHref={"/collection/f1" + suffix}><p>Body</p></FragranceSheetFrame>
       </FragranceListProvider>,
     );
     expect(await screen.findByText("2 of 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next fragrance" }));
-    expect(router.replace).toHaveBeenCalledWith("/collection/f2", { scroll: false });
+    expect(router.replace).toHaveBeenCalledWith("/collection/f2" + suffix, { scroll: false });
     await user.click(screen.getByRole("button", { name: "Previous fragrance" }));
-    expect(router.replace).toHaveBeenCalledWith("/collection/f0", { scroll: false });
-    expect(screen.getByRole("link", { name: /Open full page/ })).toHaveAttribute("href", "/collection/f1");
+    expect(router.replace).toHaveBeenCalledWith("/collection/f0" + suffix, { scroll: false });
+    expect(screen.getByRole("link", { name: /Open full page/ })).toHaveAttribute("href", "/collection/f1" + suffix);
   });
 
   it("hides the arrows when opened from a single item, and closes with back", async () => {

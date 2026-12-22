@@ -103,6 +103,11 @@ resource hybridBridgeDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-
   }
 }
 
+// Only dev trades slower log notifications for lower per-rule charges.
+// Look back across two job checks to cover late log ingestion.
+var logFrequency = environmentName == 'dev' ? 'PT15M' : 'PT5M'
+var jobWindow = environmentName == 'dev' ? 'PT30M' : 'PT5M'
+
 resource availabilityAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: 'scentiq-availability-${environmentName}'
   location: location
@@ -137,7 +142,7 @@ AppAvailabilityResults
     description: 'Two consecutive failed ScentIQ availability evaluations. Runbook: ${runbookPath}'
     displayName: 'ScentIQ availability failures (${environmentName})'
     enabled: true
-    evaluationFrequency: 'PT5M'
+    evaluationFrequency: logFrequency
     scopes: [workspaceScope]
     severity: 1
     skipQueryValidation: true
@@ -179,7 +184,7 @@ AppRequests
     description: 'Sustained HTTP failure rate above five percent after a 20-request guard. Runbook: ${runbookPath}'
     displayName: 'ScentIQ HTTP failure rate (${environmentName})'
     enabled: true
-    evaluationFrequency: 'PT5M'
+    evaluationFrequency: logFrequency
     scopes: [workspaceScope]
     severity: 2
     skipQueryValidation: true
@@ -221,7 +226,7 @@ AppRequests
     description: 'Sustained p95 HTTP duration above two seconds after a 20-request guard. Runbook: ${runbookPath}'
     displayName: 'ScentIQ HTTP p95 latency (${environmentName})'
     enabled: true
-    evaluationFrequency: 'PT5M'
+    evaluationFrequency: logFrequency
     scopes: [workspaceScope]
     severity: 2
     skipQueryValidation: true
@@ -262,11 +267,11 @@ union isfuzzy=true ContainerAppSystemLogs_CL, AzureDiagnostics
     description: 'ScentIQ migration job failed or timed out. Runbook: ${runbookPath}'
     displayName: 'ScentIQ migration job failure (${environmentName})'
     enabled: true
-    evaluationFrequency: 'PT5M'
+    evaluationFrequency: logFrequency
     scopes: [workspaceScope]
     severity: 1
     skipQueryValidation: true
-    windowSize: 'PT5M'
+    windowSize: jobWindow
   }
 }
 
@@ -303,11 +308,11 @@ union isfuzzy=true ContainerAppSystemLogs_CL, AzureDiagnostics
     description: 'ScentIQ hybrid bridge job failed or timed out. Runbook: docs/runbooks/hybrid-worker.md'
     displayName: 'ScentIQ hybrid bridge failure (${environmentName})'
     enabled: true
-    evaluationFrequency: 'PT5M'
+    evaluationFrequency: logFrequency
     scopes: [workspaceScope]
     severity: 2
     skipQueryValidation: true
-    windowSize: 'PT5M'
+    windowSize: jobWindow
   }
 }
 

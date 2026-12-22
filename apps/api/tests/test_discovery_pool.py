@@ -556,3 +556,34 @@ def test_pool_payload_is_additive_and_bounded(world: World) -> None:
         TasteProfileService(world.session).for_user(world.user.id).version
         == payload["profile_version"]
     )
+
+
+def test_for_you_snapshot_and_filtered_pool_match_live(world: World, no_live: None) -> None:
+    from scentiq_api.schemas.events import InteractionEventBatch, InteractionEventIn
+    from scentiq_api.services.events import EventService
+
+    opened = world.by_name["Bravo"]
+    batch = InteractionEventBatch(
+        events=[InteractionEventIn(event_type="discover_open", fragrance_ids=[opened.id])]
+    )
+    assert EventService(world.session).record(world.user.id, batch).recorded == 1
+    profile = TasteProfileService(world.session).for_user(world.user.id)
+    assert "browse:family:floral" in profile.features
+    assert not any(k.startswith(("browse:", "market:")) for k in profile.ranking_features)
+    world.snapshot(input_version=1)
+    for filters in ({}, {"gender": "female"}):
+        body = _get(world, mode="balance", limit=3, **filters)
+        assert body["refresh_status"] == "fresh"
+        assert body["items"] == world.live(limit=3, offset=0, mode="balance", **filters)
+        assert any("search result you opened" in item["reasons"][0] for item in body["items"])
+        assert EXCLUDED_NAME not in {item["fragrance"]["name"] for item in body["items"]}
+
+
+def test_old_pool_cannot_serve_generic_head(world: World) -> None:
+    payload = world.snapshot()
+    snapshot = world.session.query(RecommendationSnapshot).one()
+    updated = json.loads(json.dumps(payload))
+    updated["discovery_pool"]["version"] = 1
+    snapshot.payload = updated
+    world.session.flush()
+    assert _get(world, limit=3)["refresh_status"] == "fallback"

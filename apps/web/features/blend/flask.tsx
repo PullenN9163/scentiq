@@ -1,88 +1,71 @@
-"use client";
+import type { AccordKey } from "@/lib/accord";
 
-import { motion } from "motion/react";
-
-import { accordVars, type AccordKey } from "@/lib/accord";
-import { motionTokens } from "@/lib/motion";
-
+import { INK, PAPER, fitName } from "./cologne-label";
+import type { SprayStatus } from "./spray-control";
 import styles from "./blend.module.css";
 
 export type FlaskLayer = { id: string; accord: AccordKey; sprays: number };
 
-/** Body of the flask, inside which the liquid sits. */
-const BODY = "M70 64 V88 C40 100 26 128 26 162 V226 C26 246 40 260 60 260 H140 C160 260 174 246 174 226 V162 C174 128 160 100 130 88 V64 Z";
+/** Inside of the round bottle, in which the liquid sits. */
+const BODY = "M78 74 V88 C52 92 38 108 38 132 V236 C38 250 46 258 60 258 H140 C154 258 162 250 162 236 V132 C162 108 148 92 122 88 V74 Z";
 const FILL_TOP = 104;
-const FILL_BOTTOM = 260;
-/** One wave period is 100 units, so the drift loops seamlessly over 100 units. */
-const WAVE = `M-100 0 q25 -9 50 0${" t50 0".repeat(7)} V300 H-100 Z`;
-/** Loop length per layer, so the layers drift at different speeds (seconds). */
-const DRIFT_SECONDS = [6.5, 8, 7.2, 9];
-const BUBBLES = [
-  { cx: 84, cy: 236, delay: "0s" },
-  { cx: 112, cy: 226, delay: "-3s" },
-  { cx: 136, cy: 244, delay: "-5.5s" },
-];
+const FILL_BOTTOM = 246;
 
-/** Share of the fill height per layer, bottom (first applied) first. */
-export function layerHeights(layers: readonly FlaskLayer[]): number[] {
-  const total = layers.reduce((sum, layer) => sum + Math.max(layer.sprays, 0), 0);
-  if (total <= 0) return layers.map(() => 1 / Math.max(layers.length, 1));
-  return layers.map((layer) => Math.max(layer.sprays, 0) / total);
+/** Where the liquid's surface sits for a fill of 0 to 1. */
+export function surfaceTop(fill: number): number {
+  return FILL_BOTTOM - (FILL_BOTTOM - FILL_TOP) * Math.max(0, Math.min(1, fill));
+}
+
+/** The blend's colour in CSS: each scent weighted by its share of the sprays. */
+export function mixedColor(layers: readonly FlaskLayer[]): string {
+  let total = 0;
+  return layers.reduce((mix, layer) => {
+    const color = `var(--chart-${layer.accord === "neutral" ? "musk" : layer.accord})`;
+    const weight = Math.max(layer.sprays, 0) || 1;
+    total += weight;
+    return mix ? `color-mix(in oklab, ${mix}, ${color} ${Math.round((weight / total) * 100)}%)` : color;
+  }, "");
 }
 
 /**
- * Where each layer's surface sits (its top edge), bottom layer first. A layer
- * is painted from its top edge down to the foot of the flask, so the layers
- * above overlap the ones below only where they should.
+ * The bottle as a still drawing, for browsers without WebGL. It holds the same single blended
+ * liquid as the 3D bottle and answers the same spray button. Decorative; the recipe beside it
+ * says everything in text.
  */
-export function layerTops(layers: readonly FlaskLayer[], fill: number): number[] {
-  const available = (FILL_BOTTOM - FILL_TOP) * Math.max(0, Math.min(1, fill));
-  const shares = layerHeights(layers);
-  let below = 0;
-  return shares.map((share) => {
-    below += share;
-    return FILL_BOTTOM - below * available;
-  });
-}
-
-/**
- * The glass flask: layers stacked in application order from the bottom, each
- * as tall as its share of the sprays. Layer heights are Motion springs; the
- * waves and bubbles drift in CSS. Decorative; the same information is in text
- * beside it.
- */
-export function Flask({ layers, fill = 1 }: { layers: readonly FlaskLayer[]; fill?: number }) {
-  const tops = layerTops(layers, fill);
-  // The highest layer is painted first, so each lower layer covers its foot.
-  const paint = layers.map((layer, index) => ({ layer, index, top: tops[index] })).reverse();
+export function Flask({ layers, name = null, fill = 1, spraying = "idle" }: { layers: readonly FlaskLayer[]; name?: string | null; fill?: number; spraying?: SprayStatus }) {
+  const top = surfaceTop(fill);
+  // No canvas to measure with: serif letters average a little over half their size in width.
+  const label = name ? fitName((text, size) => text.length * size * 0.54, name, { width: 92, height: 42, max: 18, min: 9, lineHeight: 1.1 }) : null;
   return (
-    <svg className={styles.flask} viewBox="0 0 200 280" aria-hidden="true" focusable="false">
+    <svg className={styles.flask} viewBox="0 0 260 280" aria-hidden="true" focusable="false" data-spraying={spraying}>
       <defs>
         <clipPath id="flask-body"><path d={BODY} /></clipPath>
       </defs>
       <g clipPath="url(#flask-body)">
-        <rect x="0" y="0" width="200" height="280" style={{ fill: "var(--glass-fill)" }} />
-        {paint.map(({ layer, index, top }) => (
-          <motion.g
-            key={layer.id}
-            data-layer={layer.id}
-            style={accordVars(layer.accord)}
-            initial={{ y: FILL_BOTTOM }}
-            animate={{ y: top }}
-            transition={motionTokens.springLively}
-          >
-            <g className={styles.wave} style={{ animationDuration: `${DRIFT_SECONDS[index % DRIFT_SECONDS.length]}s` }}>
-              <path d={WAVE} style={{ fill: "var(--ac)" }} opacity="0.95" />
-            </g>
-          </motion.g>
-        ))}
-        {BUBBLES.map((bubble) => (
-          <circle key={bubble.cx} className={styles.bubble} cx={bubble.cx} cy={bubble.cy} r="2.6" style={{ animationDelay: bubble.delay, fill: "#ffffff" }} />
-        ))}
-        <rect x="44" y="110" width="9" height="130" rx="4.5" fill="#ffffff" opacity="0.14" />
+        <rect width="200" height="280" style={{ fill: "var(--glass-fill)" }} />
+        {layers.length > 0 && fill > 0 ? (
+          <g data-testid="flask-liquid">
+            <rect className={styles.flaskLiquid} y={top} width="200" height={FILL_BOTTOM - top} style={{ fill: mixedColor(layers) }} />
+            <rect y={top} width="200" height="2" fill="#fff" opacity="0.35" />
+          </g>
+        ) : null}
+        <rect x="50" y="116" width="6" height="122" rx="3" fill="#fff" opacity="0.16" />
       </g>
-      <path d={BODY} fill="none" style={{ stroke: "var(--glass-edge)" }} strokeWidth="2" />
-      <rect x="62" y="40" width="76" height="26" rx="8" style={{ fill: "var(--glass-cap)" }} />
+      {label ? (
+        <g data-testid="flask-label">
+          <rect x="48" y="139" width="104" height="54" rx="2" fill={PAPER} />
+          {label.lines.map((line, index) => (
+            <text key={index} className={styles.flaskLabel} x="100" y={166 + label.size * 0.32 + (index - (label.lines.length - 1) / 2) * label.size * 1.1} fontSize={label.size} fill={INK} textAnchor="middle">{line}</text>
+          ))}
+        </g>
+      ) : null}
+      <path d={BODY} fill="none" style={{ stroke: "var(--glass-edge)" }} strokeWidth="2.5" />
+      <rect x="68" y="56" width="64" height="20" rx="5" style={{ fill: "var(--glass-cap)" }} />
+      <g className={styles.flaskPump}>
+        <rect x="84" y="30" width="32" height="22" rx="5" style={{ fill: "var(--glass-cap)" }} />
+        <circle cx="113" cy="41" r="2" fill="#000" />
+      </g>
+      <path className={styles.flaskMist} d="M118 41 L236 12 Q250 40 236 72 Z" fill="#f4f1ec" />
     </svg>
   );
 }

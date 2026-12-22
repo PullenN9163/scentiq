@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 
 from scentiq_api.catalog_import.normalize import fold
+from scentiq_api.database import mark_response_cache_hit
 from scentiq_api.errors import conflict, not_found
 from scentiq_api.models import Fragrance
 from scentiq_api.repositories import FragranceRepository
@@ -23,6 +24,7 @@ from scentiq_api.schemas import (
     SeasonResponse,
     SourceResponse,
 )
+from scentiq_api.services.ttl_cache import TtlLruCache
 
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
 
@@ -74,8 +76,21 @@ class FragranceService:
         season: str | None = None,
         accord: str | None = None,
         sort: str = "relevance",
+        cache: TtlLruCache[list[FragranceSummary]] | None = None,
+        has_custom_entries: bool | None = None,
     ) -> list[FragranceSummary]:
-        return [
+        # Only the first page can prove that no private row displaced a
+        # public result earlier in the ordering. Check ownership on every
+        # hit so a newly added custom fragrance is immediately searchable.
+        key = (query, limit, gender, family, season, accord, sort)
+        if cache is not None and offset == 0:
+            hit = cache.get(key)
+            if hit is not None and has_custom_entries is None:
+                has_custom_entries = self._repository.has_custom_entries(user_id)
+            if hit is not None and has_custom_entries is False:
+                mark_response_cache_hit()
+                return hit
+        results = [
             to_fragrance_summary(item)
             for item in self._repository.search(
                 user_id,
@@ -89,6 +104,10 @@ class FragranceService:
                 sort=sort,
             )
         ]
+
+        if cache is not None and offset == 0 and results and all(not r.is_custom for r in results):
+            cache.put(key, results)
+        return results
 
     def get(self, user_id: UUID, fragrance_id: UUID) -> FragranceDetail:
         item = self._repository.get(user_id, fragrance_id)

@@ -74,33 +74,44 @@ def test_today_and_week_plans_stay_within_a_statement_budget(session: Session) -
     service = WearRecommendationService(session, clock=lambda: NOW)
 
     with count_statements(session) as today_counts:
-        service.today(user.id)  # type: ignore[attr-defined]
+        first_plan = service.today(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("today (first generation)", today_counts)
 
     with count_statements(session) as repeat_counts:
-        WearRecommendationService(session, clock=lambda: NOW).today(user.id)  # type: ignore[attr-defined]
+        repeat_plan = WearRecommendationService(session, clock=lambda: NOW).today(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("today (repeat, reused)", repeat_counts)
+    assert repeat_plan == first_plan
+    for counts in (today_counts, repeat_counts):
+        assert counts["SELECT recommendation_candidates"] == 0
 
     with count_statements(session) as week_counts:
-        WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
+        initial_week = WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("week (first generation)", week_counts)
 
     with count_statements(session) as week_repeat:
-        WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
+        reused_week = WearRecommendationService(session, clock=lambda: NOW).week(user.id)  # type: ignore[attr-defined]
         session.commit()
     _report("week (repeat, reused)", week_repeat)
+    assert reused_week == initial_week
 
-    # Budgets sit a little above the measured counts (43, 36, 114 and 90). Raising one should
+    # Budgets sit a little above the measured counts (24, 19, 37 and 25). Raising one should
     # be a deliberate decision: each statement is a round trip to a database a region away.
-    # Blends in the rotation load the owned scents once per plan (about 11 statements, not per
-    # day); before them the counts were 32, 25, 103 and 79.
-    assert sum(today_counts.values()) <= 47
-    assert sum(repeat_counts.values()) <= 40
-    assert sum(week_counts.values()) <= 118
-    assert sum(week_repeat.values()) <= 94
+    assert sum(today_counts.values()) <= 26
+    assert sum(repeat_counts.values()) <= 21
+    assert sum(week_counts.values()) <= 39
+    assert sum(week_repeat.values()) <= 27
+    for counts in (week_counts, week_repeat):
+        assert counts["SELECT recommendation_candidates"] == 0
+        assert counts["SELECT wear_logs"] == 1
+        assert counts["SELECT weather_snapshots"] <= 1
+        assert counts["SELECT recommendation_choices"] == 0
+    # Neither feedback nor decision lookups should scale with the number of days.
+    for table in ("recommendation_feedback", "recommendation_decisions"):
+        assert week_counts[f"SELECT {table}"] == today_counts[f"SELECT {table}"]
+        assert week_repeat[f"SELECT {table}"] == repeat_counts[f"SELECT {table}"]
 
 
 def test_warming_after_today_leaves_the_week_plan_ready(session: Session) -> None:
@@ -108,7 +119,6 @@ def test_warming_after_today_leaves_the_week_plan_ready(session: Session) -> Non
 
     from scentiq_api.api.v1 import wear_recommendations as router
     from scentiq_api.repositories import HybridJobRepository
-    from scentiq_api.services import HybridJobService
 
     user = _build_member(session)
 
@@ -117,6 +127,6 @@ def test_warming_after_today_leaves_the_week_plan_ready(session: Session) -> Non
 
     router._warm_week(sessions, user.id)  # type: ignore[attr-defined]
 
-    version = HybridJobService(HybridJobRepository(session)).current_input_version(user.id)  # type: ignore[attr-defined]
-    assert router._WEEK_CACHE.get(router._week_key(user.id, version)) is not None  # type: ignore[attr-defined]
+    version = HybridJobRepository(session).wear_cache_version(user.id)  # type: ignore[attr-defined]
+    assert router._WEEK_CACHE.get(router._plan_key(user.id, version)) is not None  # type: ignore[attr-defined]
     assert user.id not in router._WARMING  # type: ignore[attr-defined]

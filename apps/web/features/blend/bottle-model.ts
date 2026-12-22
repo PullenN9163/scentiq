@@ -7,11 +7,11 @@ export type BottleSegment = {
   id: string;
   color: string;
   sprays: number;
-  /** Share of the liquid column, 0-1. Shares always sum to 1. */
+  /** Share of the blend, 0-1. Shares always sum to 1. */
   share: number;
 };
 
-/** Liquid bands, bottom (first applied) to top, sized by each scent's share of the sprays. */
+/** Each scent's colour and its share of the sprays, in application order. */
 export function bottleSegments(
   layers: readonly BottleLayer[],
   colorOf: (accord: AccordKey) => string,
@@ -25,11 +25,20 @@ export function bottleSegments(
   }));
 }
 
-/** Start of each band as a fraction of the liquid column, measured from the bottom. */
-export function bandStarts(segments: Pick<BottleSegment, "share">[]): number[] {
-  return segments.map((_, index) =>
-    segments.slice(0, index).reduce((sum, item) => sum + item.share, 0),
-  );
+/** Shares as whole percentages that always add up to 100, however the thirds round. */
+export function wholePercents(shares: readonly number[]): number[] {
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  if (total <= 0) return shares.map(() => 0);
+  const exact = shares.map((share) => (share / total) * 100);
+  const whole = exact.map(Math.floor);
+  let left = 100 - whole.reduce((sum, value) => sum + value, 0);
+  const order = exact.map((value, index) => ({ index, rest: value - whole[index] })).sort((a, b) => b.rest - a.rest || a.index - b.index);
+  for (const { index } of order) {
+    if (left <= 0) break;
+    whole[index] += 1;
+    left -= 1;
+  }
+  return whole;
 }
 
 export function bottleDescription(
@@ -46,13 +55,21 @@ export function bottleDescription(
     : "Cologne bottle";
 }
 
-/** True when this browser can create a WebGL context (false in SSR and in jsdom). */
+let webgl: boolean | null = null;
+
+/**
+ * Whether this browser can draw the 3D bottle. Asked once and remembered: every test makes a
+ * graphics context, and browsers drop the oldest one (the bottle's own) when there are too many.
+ */
 export function webglAvailable(): boolean {
   if (typeof document === "undefined") return false;
+  if (webgl !== null) return webgl;
   try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+    const context = document.createElement("canvas").getContext("webgl2");
+    webgl = Boolean(context);
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    webgl = false;
   }
+  return webgl;
 }

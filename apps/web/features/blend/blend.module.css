@@ -1,114 +1,199 @@
-/* The studio is always dark (data-theme="dark" on the room). */
+/* The studio is always dark (data-theme="dark" on the room): a smoked-graphite set, warm ivory type
+   and one lit surface. The room is the only thing that scrolls. */
 .room {
-  --glass-fill: #ffffff08;
-  --glass-edge: #fbf3e659;
-  --glass-cap: #fbf3e633;
+  --ground: #131211;
+  --glass-fill: #ffffff0a;
+  --glass-edge: #fbf3e680;
+  --glass-cap: #c9cacdcc;
   position: relative;
-  display: grid;
+  display: flex;
   height: 100dvh;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
+  flex-direction: column;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* Focus never lands behind the shelf. */
+  scroll-padding-bottom: 190px;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans);
 }
-.bar { display: flex; flex-wrap: wrap; min-height: 64px; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); }
-.barActions { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 
-.stage { position: relative; display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); padding: 0 var(--space-4); }
-.flaskArea { position: relative; display: grid; height: 100%; min-height: 0; place-items: center; }
-.flask { position: relative; z-index: 1; width: auto; height: min(100%, 52vh); max-width: 100%; }
-/* The one gradient in the product: a soft glow in the blend's mixed color. */
-.glow {
+.bar { position: relative; z-index: 3; display: grid; flex: none; min-height: 60px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); }
+.done { justify-self: start; text-decoration: none; }
+.barTitle { overflow: hidden; margin: 0; font: 500 15px/1.2 var(--font-sans); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.barActions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.wide { display: none; white-space: pre; }
+
+/* Phones and upright tablets: one column. The bottle, then the recipe, over a shelf in reach. */
+.stage { position: relative; display: grid; flex: 1 0 auto; align-content: start; padding: 0 var(--space-4) var(--space-4); }
+.flaskArea { position: relative; height: clamp(216px, 37dvh, 460px); margin: 0 calc(-1 * var(--space-4)); }
+.cologne { position: absolute; inset: 0; }
+/* The empty set, already lit, while the bottle gets ready. */
+.cologne::before {
+  content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(80%, 420px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  opacity: 0.35;
-  filter: blur(60px);
-  transform: translate(-50%, -50%);
-  transition: background-color 600ms ease-in-out;
+  inset: 0;
+  background: radial-gradient(46% 9% at 46% 92%, #3d362f80, transparent), radial-gradient(38% 52% at 46% 48%, #3a332c99, transparent);
+  transition: opacity 320ms ease-out;
 }
-.prompt { position: absolute; bottom: 4%; z-index: 2; margin: 0; color: var(--ink-muted); font-size: 14px; text-align: center; }
+.cologne:has([data-bottle="ready"])::before { opacity: 0; }
+/* The lit set fades into the page on every side, so the canvas has no edge. */
+.cologne canvas {
+  touch-action: pan-y;
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 7%, #000 88%, transparent);
+  mask-composite: intersect;
+}
+.flask { position: absolute; inset: 6% 0 8%; width: 100%; height: 86%; }
+.flaskLiquid { opacity: 0.78; }
+.flaskLabel { font-family: var(--font-serif); }
+.flaskPump { transition: transform 90ms ease-out; }
+.flask[data-spraying="tap"] .flaskPump,
+.flask[data-spraying="hold"] .flaskPump { transform: translateY(4px); }
+.flaskMist { opacity: 0; transition: opacity 420ms ease-out; }
+.flask[data-spraying="tap"] .flaskMist,
+.flask[data-spraying="hold"] .flaskMist { opacity: 0.16; transition-duration: 60ms; }
+.dropReady::after { content: ""; position: absolute; inset: var(--space-2) var(--space-4); border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); pointer-events: none; }
 
-.reading { display: grid; align-content: center; justify-items: start; gap: var(--space-3); min-width: 0; }
-.numeral { margin: 0; font: 400 72px/1 var(--font-serif); font-variant-numeric: tabular-nums; }
-.verdict { margin: 0; font: 400 26px/1.15 var(--font-serif); }
-.waiting { color: var(--ink-muted); font-size: 18px; }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.strand { max-width: 100%; height: auto; min-height: 32px; padding-block: 6px; white-space: normal; text-align: left; box-shadow: inset 3px 0 0 var(--ac); }
-.error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--danger); font-weight: 500; }
-.tune { display: inline-flex; }
-.desktopControls { display: none; }
+.spray { position: absolute; right: var(--space-4); bottom: var(--space-2); z-index: 2; display: grid; justify-items: end; gap: 4px; }
+.sprayButton {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0 16px;
+  background: color-mix(in srgb, var(--surface-sunken) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+  font: 600 14px/1.2 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+.sprayButton svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.sprayButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sprayButton[data-status="tap"],
+.sprayButton[data-status="hold"] { background: var(--surface-raised, #35302b); box-shadow: inset 0 0 0 2px var(--ink); }
+.sprayButton:disabled { cursor: not-allowed; opacity: 0.5; }
+.sprayHint { max-width: 26ch; color: var(--ink-muted); font: 400 12px/1.35 var(--font-sans); text-align: right; }
 
+.side { position: relative; z-index: 1; display: grid; min-width: 0; gap: var(--space-7); }
+.reading { display: grid; min-width: 0; gap: var(--space-2); }
+.title { margin: 0; font: 400 28px/1.12 var(--font-serif); text-wrap: balance; }
+.match { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: 0; color: var(--ink-muted); font: 400 15px/1.45 var(--font-sans); }
+.matchValue { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.error { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin: 0; color: var(--danger); font-size: 15px; font-weight: 500; }
+.notes { margin: 0; color: var(--ink); font-size: 14px; }
+.notes span { color: var(--ink-muted); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.actions:empty { display: none; }
+
+.recipe { display: grid; gap: var(--space-2); }
+.ratio { display: flex; height: 4px; gap: 3px; }
+.ratio span { min-width: 4px; flex-basis: 0; border-radius: 2px; background: var(--ac); transition: flex-grow 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+.recipe[data-provisional="true"] .ratio { opacity: 0.4; }
+.steps { display: grid; margin: 0; padding: 0; list-style: none; }
+.step { display: grid; min-height: 52px; grid-template-columns: auto minmax(0, 1fr) auto 44px; align-items: center; column-gap: var(--space-3); }
+.step + .step { border-top: 1px solid var(--line); }
+.stepOrder { color: var(--ac); font: 600 13px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.stepName { display: grid; min-width: 0; gap: 1px; padding-block: 7px; }
+.stepName strong { font: 600 15px/1.25 var(--font-sans); overflow-wrap: anywhere; }
+.stepName span { color: var(--ink-muted); font-size: 13px; line-height: 1.3; }
+.stepAmount { display: grid; grid-template-columns: auto 4ch; gap: var(--space-3); font: 400 15px/1.2 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepAmount strong { font-weight: 600; }
+.stepAmount span { color: var(--ink-muted); text-align: right; }
+.stepRemove { grid-column: 4; display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 50%; padding: 0; background: none; color: var(--ink-muted); cursor: pointer; }
+.stepRemove svg { width: 16px; height: 16px; }
+.stepRemove:hover { color: var(--ink); }
+.stepRemove:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+
+.inlineControls { display: none; }
 .controls { display: grid; gap: var(--space-5); }
-.controlGroup { display: grid; gap: var(--space-2); }
+.controlGroup { display: grid; justify-items: start; gap: var(--space-2); }
 .controlLabel { color: var(--ink-muted); font: 500 13px/1.3 var(--font-sans); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-.shelf { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding: var(--space-3) 0 var(--space-3); }
-.shelfSearch { display: flex; min-height: 44px; align-items: center; gap: var(--space-2); margin: 0 var(--space-4); max-width: 320px; border-radius: var(--radius-pill); padding: 0 14px; background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-muted); }
-.shelfSearch:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shelfSearch svg { width: 18px; height: 18px; }
-.shelfSearch input { min-width: 0; flex: 1; border: 0; background: none; color: var(--ink); font: 400 15px/1.4 var(--font-sans); outline: none !important; }
-.rail { display: flex; gap: var(--space-3); overflow-x: auto; margin: 0; padding: 4px var(--space-4) 4px; list-style: none; scroll-snap-type: x proximity; scrollbar-width: none; }
+/* The shelf stays at the foot of the room while the recipe above it scrolls. */
+.shelf { position: sticky; bottom: calc(-1 * env(safe-area-inset-bottom)); z-index: 4; display: grid; min-width: 0; flex: none; gap: var(--space-2); padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom)); background: #1b1917; box-shadow: 0 -1px 0 var(--line); }
+.shelfBar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-4); }
+.shelfBar button { text-decoration: none; }
+.shelfBar button svg { width: 16px; height: 16px; }
+.shelfSearch { display: flex; min-width: 0; min-height: 44px; max-width: 320px; flex: 1; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
+.shelfSearch:focus-within { border-radius: var(--radius-xs); outline: 2px solid var(--accent); outline-offset: 2px; }
+.shelfSearch svg { width: 17px; height: 17px; flex: none; }
+/* 16px keeps iOS from zooming the page when the field is focused. */
+.shelfSearch input { width: 100%; min-width: 0; flex: 1; border: 0; background: none; color: var(--ink); font: 400 16px/1.4 var(--font-sans); outline: none !important; }
+.noMatch { margin: 0; padding: var(--space-4); color: var(--ink-muted); font-size: 14px; }
+.rail { display: flex; gap: var(--space-3); overflow: auto hidden; margin: 0; padding: 5px var(--space-4) 4px; list-style: none; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-4); scrollbar-width: none; overscroll-behavior-x: contain; }
 .rail > li { flex: none; scroll-snap-align: start; }
-.bottle { position: relative; display: grid; width: 84px; gap: 4px; border: 0; padding: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; touch-action: pan-x; }
-.bottle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
-.bottlePlate { width: 84px; height: 100px; }
-.inFlask .bottlePlate { outline: 2px solid var(--ink); outline-offset: 2px; }
-.badge { position: absolute; top: 6px; right: 6px; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--action); color: var(--on-action); font: 600 12px/1 var(--font-sans); }
-.bottleName { overflow: hidden; color: var(--ink-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.bottle { position: relative; display: grid; width: 68px; gap: 5px; border: 0; padding: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; touch-action: pan-x; -webkit-user-drag: none; user-select: none; }
+.bottle:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-xs); }
+.bottlePlate { width: 68px; height: 72px; border-radius: var(--radius-xs); opacity: 0.82; transition: opacity 160ms ease-out; }
+.bottle:hover .bottlePlate { opacity: 1; }
+.inFlask .bottlePlate { opacity: 1; outline: 2px solid var(--ink); outline-offset: 2px; }
+.lifted { opacity: 0.35; }
+.badge { position: absolute; top: 5px; right: 5px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--action); color: var(--on-action); font: 600 12px/1 var(--font-sans); }
+.bottleName { overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.inFlask .bottleName { color: var(--ink); }
+.carried { position: fixed; top: -36px; left: -34px; z-index: 20; pointer-events: none; }
+.carried .bottlePlate { opacity: 0.94; box-shadow: 0 14px 34px #0009; }
 
-.emptyRoom { display: grid; align-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-6); text-align: center; }
+/* A short phone cannot spare a fixed shelf: everything scrolls together. */
+@media (max-height: 640px) and (max-width: 899px) {
+  .room { scroll-padding-bottom: 0; }
+  .shelf { position: static; }
+  /* Here a finger moving up from the shelf scrolls the room; bottles are added with a tap. */
+  .bottle { touch-action: pan-x pan-y; }
+  .flaskArea { height: clamp(200px, 44dvh, 280px); }
+}
+
+@media (min-width: 700px) {
+  .bar { min-height: 64px; grid-template-columns: 1fr auto 1fr; padding: 0 var(--space-6); }
+  .wide { display: inline; }
+  .stage { padding: 0 var(--space-6) var(--space-6); }
+  .flaskArea { height: clamp(300px, 46dvh, 620px); margin: 0 calc(-1 * var(--space-6)); }
+  .spray { right: var(--space-6); bottom: var(--space-4); }
+  .reading { gap: var(--space-3); }
+  .title { font-size: 34px; }
+  .shelfBar { padding: 0 var(--space-6); }
+  .rail { padding-inline: var(--space-6); scroll-padding-inline: var(--space-6); }
+  .bottle, .bottlePlate { width: 80px; }
+  .bottlePlate { height: 88px; }
+  .carried { top: -44px; left: -40px; }
+}
+
+/* Wide enough for two columns: the bottle takes the larger half, the recipe sits beside it. */
+@media (min-width: 900px) {
+  .stage { grid-template: minmax(380px, 1fr) / minmax(0, 1.12fr) minmax(360px, 0.88fr); align-content: stretch; align-items: stretch; gap: var(--space-6); padding-bottom: 0; }
+  .flaskArea { height: auto; min-height: 380px; margin: 0 0 0 calc(-1 * var(--space-6)); }
+  .side { align-content: center; padding: var(--space-4) 0 var(--space-5); }
+  .spray { right: 0; bottom: var(--space-5); }
+}
+@media (min-width: 1180px) {
+  .bar { padding: 0 var(--space-8); }
+  .stage { grid-template-columns: minmax(0, 1.12fr) minmax(420px, 0.92fr); gap: var(--space-8); padding-inline: var(--space-8); }
+  .flaskArea { margin-left: calc(-1 * var(--space-8)); }
+  .title { font-size: 42px; }
+  .shelfBar { padding: 0 var(--space-8); }
+  .rail { padding-inline: var(--space-8); scroll-padding-inline: var(--space-8); }
+}
+@media (min-width: 1180px) and (min-height: 800px) {
+  .inlineControls { display: block; }
+  .tune { display: none; }
+}
+
+.emptyRoom { display: grid; flex: 1; align-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-6); text-align: center; }
 .why { display: grid; gap: var(--space-5); }
 .why ul { margin: var(--space-2) 0 0; padding-left: 1.2em; }
 .why h3 { margin: 0; }
-
-@media (min-width: 700px) {
-  .bar { padding: 0 var(--space-6); }
-  .stage { padding: 0 var(--space-6); }
-  .rail { padding-inline: var(--space-6); }
-  .bottle { width: 96px; }
-  .bottlePlate { width: 96px; height: 116px; }
-  .flask { height: min(100%, 56vh); }
-}
-@media (min-width: 1100px) {
-  .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-8); padding: 0 var(--space-8); }
-  .flaskArea { grid-column: 2; grid-row: 1; }
-  .reading { grid-column: 1; grid-row: 1; }
-  .desktopControls { display: block; grid-column: 3; grid-row: 1; }
-  .tune { display: none; }
-  .numeral { font-size: 96px; }
-  .rail { padding-inline: var(--space-8); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .glow { transition: none; }
-}
-.skeletonPlate { width: 84px; height: 100px; border-radius: var(--radius-sm); }
-
-/* Signature motion (11b). Waves and bubbles drift; reduced effects stop them. */
-.atomizer { position: absolute; top: 3%; left: 50%; z-index: 2; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ink-muted); opacity: 0.6; }
-.ghost { position: absolute; top: 2%; left: 50%; z-index: 3; width: 64px; margin-left: -32px; pointer-events: none; animation: ghostFade 1.2s ease-in forwards; }
-.ghostPlate { width: 64px; height: 76px; }
-@keyframes ghostFade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
-.wave { animation: waveDrift 7s linear infinite; }
-@keyframes waveDrift { from { transform: translateX(0); } to { transform: translateX(-100px); } }
-.bubble { opacity: 0; animation: bubbleRise 8s ease-in infinite; }
-@keyframes bubbleRise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.7; } 100% { transform: translateY(-150px); opacity: 0; } }
-.room[data-paused="true"] .wave,
-.room[data-paused="true"] .bubble { animation-play-state: paused; }
-:global(html[data-effects="reduced"]) .wave,
-:global(html[data-effects="reduced"]) .bubble,
-:global(html[data-effects="reduced"]) .ghost { animation: none; }
-:global(html[data-effects="reduced"]) .ghost { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .wave,
-  .bubble { animation: none; }
-  .ghost { display: none; }
-}
+.skeletonPlate { width: 80px; height: 88px; border-radius: var(--radius-xs); }
 
 /* Save, wear and the cabinet (11c). */
 .sheetBody { display: grid; gap: var(--space-5); }
@@ -124,9 +209,15 @@
 .landed { animation: none; }
 @media (prefers-reduced-motion: no-preference) { :global(html:not([data-effects="reduced"])) .landed { animation: landed 600ms ease-out; } }
 
-/* The 3D cologne bottle fills the same area the SVG flask used. */
-.cologne { position: relative; z-index: 1; width: 100%; height: min(100%, 56vh); min-height: 300px; }
-.cologne canvas { touch-action: pan-y; }
-.zones { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.zones li { display: grid; gap: 2px; }
-.zoneList { margin: 0; padding-left: 1.1em; }
+/* Choosing what a fourth scent replaces. */
+.swaps { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.swap { display: flex; width: 100%; min-height: 64px; align-items: center; gap: var(--space-4); border: 0; border-radius: var(--radius-sm); padding: 6px; background: var(--surface-sunken); color: var(--ink-muted); font: 400 15px/1.35 var(--font-sans); text-align: left; cursor: pointer; }
+.swap strong { color: var(--ink); font-weight: 600; }
+.swap:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.swap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swapPlate { width: 48px; height: 56px; flex: none; border-radius: var(--radius-xs); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ratio span, .sprayButton, .bottlePlate, .flaskPump, .flaskMist, .cologne::before { transition: none; }
+}
+:global(html[data-effects="reduced"]) :is(.ratio span, .sprayButton, .bottlePlate, .flaskPump, .flaskMist) { transition: none; }

@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from domain_fixtures import make_brand, make_collection_item, make_fragrance, make_user
-from sqlalchemy import inspect
+from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 from scentiq_api.models import Accord, Fragrance, FragranceAccord
@@ -84,6 +84,32 @@ def test_custom_fragrance_populates_folded_search_text(session: Session) -> None
     stored = session.get(Fragrance, created.id)
     assert stored is not None
     assert stored.search_text == "maison elan creme and cedar eau de parfum"
+
+
+def test_search_reuses_sort_join_for_brand(session: Session) -> None:
+    user = make_user(session, email="brand-join@example.test")
+    brand = make_brand(session, name="Test House")
+    make_fragrance(session, brand=brand, name="Example", accords=("amber", "rose", "musk"))
+    make_fragrance(session, brand=brand, name="Second")
+    session.flush()
+    user_id = user.id
+    session.expunge_all()
+    sql: list[str] = []
+
+    def capture(statement: str, **_: object) -> None:
+        sql.append(statement.lower())
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", capture, named=True)
+    try:
+        result = FragranceRepository(session).search(user_id, limit=2, sort="name")
+        assert [item.name for item in result] == ["Example", "Second"]
+        assert len(result[0].accord_links) == 3
+        assert result[0].brand.name == "Test House"
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert sql[0].count("join brands") == 1
+    assert len(sql) == 1  # Bounded summaries include brand and accords.
 
 
 def test_catalog_search_uses_the_indexed_folded_document_only(session: Session) -> None:
@@ -269,3 +295,72 @@ def test_layering_can_score_an_explicit_owned_pair_outside_top_results(session: 
         fragrances[1].id,
         fragrances[2].id,
     }
+
+
+def test_shared_search_cache_rechecks_private_ownership(session: Session) -> None:
+    from scentiq_api.schemas import FragranceSummary
+    from scentiq_api.services.ttl_cache import TtlLruCache
+
+    cache = TtlLruCache[list[FragranceSummary]](max_entries=10, ttl_seconds=60)
+    service = FragranceService(FragranceRepository(session))
+    first = make_user(session, email="first@example.test", subject="first")
+    second = make_user(session, email="second@example.test", subject="second")
+    brand = make_brand(session, name="House")
+    shared = make_fragrance(session, brand=brand, name="Rose")
+    page = service.search(first.id, query="rose", cache=cache)
+    assert service.search(second.id, query="rose", cache=cache) is page
+    private = make_fragrance(session, brand=brand, name="Rose Oil", owner_user_id=first.id)
+    assert {r.id for r in service.search(first.id, query="rose", cache=cache)} == {
+        shared.id,
+        private.id,
+    }
+    assert [r.id for r in service.search(second.id, query="rose", cache=cache)] == [shared.id]
+    assert not service.search(second.id, query="rose", offset=1, cache=cache)
+    assert not service.search(second.id, query="rose", family="different", cache=cache)
+    assert not service.search(second.id, query="oil", cache=cache)
+    assert len(cache) == 1
+
+
+def test_catalog_member_lookup_checks_custom_rows_in_one_statement(session: Session) -> None:
+    from scentiq_api.auth.provisioning import resolve_authenticated_user
+    from scentiq_api.auth.tokens import VerifiedIdentity
+
+    member = make_user(session, email="catalog@example.test", subject="catalog")
+    identity = VerifiedIdentity(subject="catalog", email=member.email, display_name=None)
+    assert resolve_authenticated_user(session, identity).has_custom_entries is None
+    assert (
+        resolve_authenticated_user(session, identity, include_catalog=True).has_custom_entries
+        is False
+    )
+    brand = make_brand(session, name="Brand")
+    make_fragrance(session, brand=brand, name="Private", owner_user_id=member.id)
+    calls: list[str] = []
+
+    def record(statement: str, **_: object) -> None:
+        calls.append(statement)
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", record, named=True)
+    try:
+        resolved = resolve_authenticated_user(session, identity, include_catalog=True)
+        assert resolved.has_custom_entries is True
+        assert len(calls) == 1
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+
+def test_search_matches_fragments_in_any_order_and_prioritizes_names(session: Session) -> None:
+    user = make_user(session, email="search@example.test")
+    other = make_user(session, email="other-search@example.test")
+    brand = make_brand(session, name="Maison Élan")
+    exact = make_fragrance(session, brand=brand, name="Bleu de Nuit", concentration="Eau de Parfum")
+    variant = make_fragrance(session, brand=brand, name="Bleu de Nuit Intense")
+    variant.popularity_score = 100
+    make_fragrance(session, brand=brand, name="Bleu de Jour")
+    make_fragrance(session, brand=brand, name="Bleu Nuit Secret", owner_user_id=other.id)
+    repo = FragranceRepository(session)
+    assert repo.search(user.id, query="NUIt elan bl", limit=1) == [variant]
+    assert repo.search(user.id, query="bleu de nuit", limit=1) == [exact]
+    assert repo.search(user.id, query="nui-bl edp", offset=1) == [exact]
+    assert repo.search(user.id, query="bleu missing") == []
+    assert repo.search(user.id, query="%_") == []

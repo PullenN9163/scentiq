@@ -52,6 +52,10 @@ If migration fails, the workflow stops before application rollout. Correct the m
 
 ## Monitoring alerts
 
+Development evaluates all nine scheduled log rules every 15 minutes. Migration and bridge alerts inspect the preceding 30 minutes to accommodate late logs. Check the deployment job directly during rollout, since a failure can take another 15 minutes to reach the next scheduled check. PostgreSQL metrics still run every five minutes. The status test requires the JSON fragment `"api":"available"` as well as HTTP 200 because the web route can return 200 when the API is down.
+
+At December 2026 East US rates, allow $4.50 per month for nine single-series log alerts and $1.44 for 2,880 standard test executions over 30 days. Review ingestion, extra series, retries and notifications separately in Cost Management. Check the 0.1 GB daily workspace quota during load tests. Reaching it can interrupt log-based alerts. Keep the action group and health alerts enabled.
+
 ScentIQ alert rules route availability, HTTP failure rate, p95 latency, migration failures, PostgreSQL saturation and storage, Resource Health, Service Health, and deployment failures to the managed operations action group. Treat a severity-1 alert as an immediate rollout or availability incident; severity 2 requires same-day investigation, and severity 3 capacity warnings require a planned response before the next deployment.
 
 The `/api/status` synthetic probe runs every 900 seconds from one region; it checks the web app and the API together. The availability query bins failures over 15 minutes and requires two failing evaluations, so outage confirmation may take roughly 30 minutes, plus telemetry ingestion and notification delay. Validate end-to-end alert behavior with a controlled nonproduction failure before relying on the configured timing; record the observed failure, alert firing, and action-group notification times. Keep the live root/status checks and severity-1 availability alert enabled during rollout.

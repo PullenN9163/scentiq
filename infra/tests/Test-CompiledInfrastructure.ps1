@@ -80,6 +80,36 @@ function Test-RoleDefinition([object] $Assignment, [string] $RoleDefinitionId) {
 }
 
 $resources = @(Get-ArmResources $template.resources)
+foreach ($tier in @('api', 'web')) {
+    Assert-True ($template.parameters."${tier}MinReplicas".defaultValue -eq 1) "$tier must stay warm by default"
+    Assert-True ($template.parameters."${tier}MaxReplicas".defaultValue -eq 2) "$tier must respect the two-replica budget"
+    $app = @($resources | Where-Object {
+        $_.type -eq 'Microsoft.Resources/deployments' -and
+        $_.properties.parameters.name.value -eq "[parameters('${tier}AppName')]" -and
+        $_.properties.parameters.targetPort
+    })
+    Assert-True ($app.Count -eq 1) "$tier must have one Container App deployment"
+    $params = $app[0].properties.parameters
+    $paths = $app[0].properties.template.variables
+    Assert-True ($paths.livePath -match '/health/live' -and $paths.livePath -match '/health.html') 'liveness must stay independent of PostgreSQL'
+    Assert-True ($paths.readyPath -match '/health/ready' -and $paths.readyPath -match '/health.html') 'readiness must cover API dependencies'
+    $target = $tier -eq 'api' ? 6 : 10
+    Assert-True ($params.httpConcurrency.value -eq $target) "$tier must scale at $target concurrent requests"
+    Assert-True ($params.minReplicas.value -eq "[parameters('${tier}MinReplicas')]" -and
+        $params.maxReplicas.value -eq "[parameters('${tier}MaxReplicas')]") "$tier replica bounds must propagate"
+}
+$apps = @($resources | Where-Object { $_.type -eq 'Microsoft.App/containerApps' -and -not $_.existing })
+Assert-True ($apps.Count -eq 2) 'both container templates must be checked'
+foreach ($app in $apps) {
+    $spec = $app.properties.template
+    Assert-True ($spec.scale.rules[0].http.metadata.concurrentRequests -eq "[string(parameters('httpConcurrency'))]") 'HTTP scale rule must use the designated threshold'
+    $checks = $spec.containers[0].probes
+    foreach ($probe in @('Startup', 'Readiness', 'Liveness')) {
+        $path = $probe -eq 'Readiness' ? 'readyPath' : 'livePath'
+        $check = @($checks | Where-Object { $_.type -eq $probe })
+        Assert-True ($check.Count -eq 1 -and $check[0].httpGet.path -eq "[variables('$path')]") "invalid $probe check"
+    }
+}
 Assert-True ($resources.Count -gt 0) 'compiled template contains no resources'
 Assert-True (-not ($template | ConvertTo-Json -Depth 100 | Select-String -Quiet 'latest')) 'mutable latest image tag is forbidden'
 Assert-True (-not ($template | ConvertTo-Json -Depth 100 | Select-String -Quiet '0\.0\.0\.0/0')) 'unrestricted CIDR is forbidden'
@@ -306,6 +336,8 @@ if ($Mode -eq 'dev') {
         Assert-True ($null -ne $webTest -and $webTest.kind -eq 'standard' -and $webTest.properties.Kind -eq 'standard' -and $webTest.properties.Enabled -eq $true -and $webTest.properties.Frequency -eq "[parameters('frequencySeconds')]" -and $webTest.properties.Timeout -eq 30 -and $webTest.properties.RetryEnabled -eq $true) "$webTestName must be an enabled parameterized 15-minute standard availability test"
         Assert-True ($null -ne $webTest -and $webTest.properties.Request.HttpVerb -eq 'GET' -and $webTest.properties.Request.RequestUrl -eq $expectedWebTests[$webTestName] -and $webTest.properties.Request.ParseDependentRequests -eq $false -and $webTest.properties.ValidationRules.ExpectedHttpStatusCode -eq 200 -and $webTest.properties.ValidationRules.SSLCheck -eq $true -and $webTest.properties.ValidationRules.SSLCertRemainingLifetimeCheck -eq 7) "$webTestName must use the exact HTTPS endpoint, HTTP 200 expectation, and TLS validation"
         Assert-True ($null -ne $webTest -and $webTest.properties.Locations -eq "[variables('testLocations')]") "$webTestName must run from the validated supported Azure location"
+        $content = $webTest.properties.ValidationRules.ContentValidation
+        Assert-True ($content.PassIfTextFound -eq $true -and $content.ContentMatch -ceq '"api":"available"') "$webTestName must reject an HTTP 200 with an unavailable API"
         Assert-True ($null -ne $webTest -and $webTest.tags -match "hidden-link:.+applicationInsightsResourceId") "$webTestName must link to the managed Application Insights component"
     }
 
@@ -336,11 +368,16 @@ if ($Mode -eq 'dev') {
     Assert-True ($null -ne $alertingDeployment -and $alertingDeployment.properties.parameters.workspaceResourceId.value -eq "[reference('monitoring').outputs.workspaceResourceId.value]" -and $alertingDeployment.properties.parameters.applicationInsightsResourceId.value -eq "[reference('monitoring').outputs.applicationInsightsResourceId.value]" -and $alertingDeployment.properties.parameters.actionGroupId.value -eq "[parameters('actionGroupId')]") 'alerting must receive the exact adopted workspace and Application Insights IDs plus the managed action group'
     Assert-True ($alertingDeployment.properties.parameters.enableHybridBridge.value -eq "[parameters('deployApplications')]") 'hybrid bridge diagnostics and alerts must be gated with the bridge deployment'
     Assert-True ($null -ne $alertingDeployment -and $alertingDeployment.properties.template.variables.runbookPath -eq 'docs/runbooks/azure-deployment.md#monitoring-alerts') 'every observability alert must use the matching checked-in runbook path'
+    $schedule = $alertingDeployment.properties.template.variables
+    Assert-True ($schedule.logFrequency -eq "[if(equals(parameters('environmentName'), 'dev'), 'PT15M', 'PT5M')]") 'only dev log alerts should use the lower-cost 15-minute cadence'
+    Assert-True ($schedule.jobWindow -eq "[if(equals(parameters('environmentName'), 'dev'), 'PT30M', 'PT5M')]") 'dev job alerts must cover two evaluations'
+    $bridgeAlert = $scheduledAlerts | Where-Object { $_.name -match 'scentiq-hybrid-bridge-failure-' }
+    Assert-True ($bridgeAlert.properties.enabled -and $bridgeAlert.properties.windowSize -eq "[variables('jobWindow')]" -and $bridgeAlert.properties.evaluationFrequency -eq "[variables('logFrequency')]") 'bridge failures must retain coverage under the dev schedule'
     $expectedScheduledAlerts = @{
-        'scentiq-availability' = @{ severity = 1; window = 'PT15M'; frequency = 'PT5M'; threshold = 0; minimumPeriods = 2; evaluationPeriods = 2; scope = "[parameters('workspaceResourceId')]" }
-        'scentiq-http-failure-rate' = @{ severity = 2; window = 'PT15M'; frequency = 'PT5M'; threshold = 5; minimumPeriods = 3; evaluationPeriods = 3; scope = "[parameters('workspaceResourceId')]" }
-        'scentiq-http-p95-latency' = @{ severity = 2; window = 'PT15M'; frequency = 'PT5M'; threshold = 2000; minimumPeriods = 3; evaluationPeriods = 3; scope = "[parameters('workspaceResourceId')]" }
-        'scentiq-migration-failure' = @{ severity = 1; window = 'PT5M'; frequency = 'PT5M'; threshold = 0; minimumPeriods = 1; evaluationPeriods = 1; scope = "[parameters('workspaceResourceId')]" }
+        'scentiq-availability' = @{ severity = 1; window = 'PT15M'; frequency = "[variables('logFrequency')]"; threshold = 0; minimumPeriods = 2; evaluationPeriods = 2; scope = "[parameters('workspaceResourceId')]" }
+        'scentiq-http-failure-rate' = @{ severity = 2; window = 'PT15M'; frequency = "[variables('logFrequency')]"; threshold = 5; minimumPeriods = 3; evaluationPeriods = 3; scope = "[parameters('workspaceResourceId')]" }
+        'scentiq-http-p95-latency' = @{ severity = 2; window = 'PT15M'; frequency = "[variables('logFrequency')]"; threshold = 2000; minimumPeriods = 3; evaluationPeriods = 3; scope = "[parameters('workspaceResourceId')]" }
+        'scentiq-migration-failure' = @{ severity = 1; window = "[variables('jobWindow')]"; frequency = "[variables('logFrequency')]"; threshold = 0; minimumPeriods = 1; evaluationPeriods = 1; scope = "[parameters('workspaceResourceId')]" }
     }
     foreach ($alertName in $expectedScheduledAlerts.Keys) {
         $alert = @($scheduledAlerts | Where-Object { $_.name -eq "[format('$alertName-{0}', parameters('environmentName'))]" }) | Select-Object -First 1

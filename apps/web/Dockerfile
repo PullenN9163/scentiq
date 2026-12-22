@@ -20,6 +20,7 @@ ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
 
 COPY apps/web/app ./apps/web/app
+COPY apps/web/public/health.html ./apps/web/public/health.html
 COPY apps/web/components ./apps/web/components
 COPY apps/web/features ./apps/web/features
 COPY apps/web/lib ./apps/web/lib

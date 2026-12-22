@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -38,7 +39,9 @@ def test_recommendation_decision_wear_feedback_and_foreign_member_contract() -> 
             },
         )
         assert created.status_code == 201, created.text
-        response = client.get("/api/v1/recommendations/today", headers=headers)
+        with patch("scentiq_api.api.v1.wear_recommendations._warm_week") as warm:
+            response = client.get("/api/v1/recommendations/today?warm_week=false", headers=headers)
+            warm.assert_not_called()
         assert response.status_code == 200, response.text
         recommendation = response.json()["recommendations"][0]
         repeated = client.get("/api/v1/recommendations/today", headers=headers).json()

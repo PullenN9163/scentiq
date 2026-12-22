@@ -6,25 +6,86 @@ so a user with many wear logs does not multiply catalog rows.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, func, select, true
 from sqlalchemy.orm import Load, Session, selectinload
+from sqlalchemy.sql.selectable import Subquery
 
 from scentiq_api.models import (
     Accord,
     Brand,
+    CalendarConnection,
     Fragrance,
     FragranceAccord,
     FragranceOccasion,
     FragranceSeason,
+    User,
     UserCollectionItem,
+    UserPreference,
     WearLog,
 )
 from scentiq_api.repositories.fragrances import _catalog_options
+
+
+@dataclass(frozen=True)
+class Headline:
+    total_items: int
+    owned_items: int
+    wishlist_items: int
+    retired_items: int
+    price_total: Decimal | None
+    priced_items: int
+    average_rating: float | None
+    rated_items: int
+    custom_items: int
+    total_wears: int
+    recent_wears: int
+    distinct_worn: int
+
+
+def _headline(user_id: UUID, since: datetime) -> Subquery:
+    # Each aggregate returns exactly one row, even for an empty account.
+    # Joining after aggregation prevents multiple wears from multiplying prices.
+    items = (
+        select(
+            func.count(UserCollectionItem.id).label("total_items"),
+            func.count(UserCollectionItem.id)
+            .filter(UserCollectionItem.status == "owned")
+            .label("owned_items"),
+            func.count(UserCollectionItem.id)
+            .filter(UserCollectionItem.status == "wishlist")
+            .label("wishlist_items"),
+            func.count(UserCollectionItem.id)
+            .filter(UserCollectionItem.status.in_(("finished", "sold")))
+            .label("retired_items"),
+            func.sum(UserCollectionItem.purchase_price).label("price_total"),
+            func.count(UserCollectionItem.purchase_price).label("priced_items"),
+            func.avg(UserCollectionItem.user_rating).label("average_rating"),
+            func.count(UserCollectionItem.user_rating).label("rated_items"),
+            func.count(Fragrance.owner_user_id).label("custom_items"),
+        )
+        .select_from(UserCollectionItem)
+        .join(Fragrance, Fragrance.id == UserCollectionItem.fragrance_id)
+        .where(UserCollectionItem.user_id == user_id)
+        .subquery()
+    )
+    wears = (
+        select(
+            func.count(WearLog.id).label("total_wears"),
+            func.count(WearLog.id).filter(WearLog.worn_at >= since).label("recent_wears"),
+            func.count(func.distinct(UserCollectionItem.fragrance_id)).label("distinct_worn"),
+        )
+        .select_from(WearLog)
+        .join(UserCollectionItem, UserCollectionItem.id == WearLog.collection_item_id)
+        .where(WearLog.user_id == user_id)
+        .subquery()
+    )
+    return select(items, wears).select_from(items.join(wears, true())).subquery()
 
 
 class InsightsRepository:
@@ -62,38 +123,35 @@ class InsightsRepository:
         ).all()
         return [(label, count) for label, count in rows if label is not None]
 
-    def collection_totals(
-        self, user_id: UUID
-    ) -> Row[tuple[int, int, int, int, Decimal | None, int]]:
-        statement = select(
-            func.count(UserCollectionItem.id),
-            func.count(UserCollectionItem.id).filter(UserCollectionItem.status == "owned"),
-            func.count(UserCollectionItem.id).filter(UserCollectionItem.status == "wishlist"),
-            func.count(UserCollectionItem.id).filter(
-                UserCollectionItem.status.in_(("finished", "sold"))
-            ),
-            func.sum(UserCollectionItem.purchase_price),
-            func.count(UserCollectionItem.purchase_price),
-        ).where(UserCollectionItem.user_id == user_id)
-        return self._session.execute(statement).one()
+    def headline(self, user_id: UUID, since: datetime) -> Headline:
+        row = self._session.execute(select(_headline(user_id, since))).mappings().one()
+        return Headline(**dict(row))
 
-    def rating_summary(self, user_id: UUID) -> Row[tuple[float | None, int]]:
-        statement = select(
-            func.avg(UserCollectionItem.user_rating),
-            func.count(UserCollectionItem.user_rating),
-        ).where(UserCollectionItem.user_id == user_id)
-        return self._session.execute(statement).one()
-
-    def custom_item_count(self, user_id: UUID) -> int:
+    def dashboard_header(
+        self, user_id: UUID, since: datetime
+    ) -> tuple[User, UserPreference | None, Headline, bool] | None:
+        totals = _headline(user_id, since)
         statement = (
-            select(func.count(UserCollectionItem.id))
-            .join(Fragrance, Fragrance.id == UserCollectionItem.fragrance_id)
-            .where(
-                UserCollectionItem.user_id == user_id,
-                Fragrance.owner_user_id.is_not(None),
+            select(
+                User,
+                UserPreference,
+                select(CalendarConnection.id).where(CalendarConnection.user_id == user_id).exists(),
+                totals,
             )
+            .select_from(User)
+            .outerjoin(UserPreference, UserPreference.user_id == User.id)
+            .join(totals, true())
+            .where(User.id == user_id)
         )
-        return self._session.scalar(statement) or 0
+        row = self._session.execute(statement).one_or_none()
+        if row is None:
+            return None
+        return (
+            row[0],
+            row[1],
+            Headline(**{column.key: row._mapping[column.key] for column in totals.c}),
+            row[2],
+        )
 
     def ownership_type_counts(self, user_id: UUID) -> list[Row[tuple[str, int]]]:
         statement = (
@@ -163,19 +221,6 @@ class InsightsRepository:
             .order_by(func.count(UserCollectionItem.id).desc(), FragranceOccasion.occasion)
         )
         return list(self._session.execute(statement).all())
-
-    def wear_totals(self, user_id: UUID, since: datetime) -> Row[tuple[int, int, int]]:
-        statement = (
-            select(
-                func.count(WearLog.id),
-                func.count(WearLog.id).filter(WearLog.worn_at >= since),
-                func.count(func.distinct(UserCollectionItem.fragrance_id)),
-            )
-            .select_from(WearLog)
-            .join(UserCollectionItem, UserCollectionItem.id == WearLog.collection_item_id)
-            .where(WearLog.user_id == user_id)
-        )
-        return self._session.execute(statement).one()
 
     def most_worn(
         self, user_id: UUID, limit: int = 5

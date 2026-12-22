@@ -18,6 +18,12 @@ export function FragranceSheetFrame({ id, title, fullHref, children }: { id: str
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const { previous, next, position, total } = useFragranceNeighbours(id);
+  function step(target: string) {
+    const query = new URLSearchParams(fullHref.split("?")[1]);
+    const search = query.get("from") === "discover" ? query.get("q") : null;
+    const suffix = search ? "?" + new URLSearchParams({ from: "discover", q: search }) : "";
+    router.replace(`/collection/${target}${suffix}`, { scroll: false });
+  }
   function close(value: boolean) {
     if (value) return;
     setOpen(false);
@@ -27,10 +33,10 @@ export function FragranceSheetFrame({ id, title, fullHref, children }: { id: str
     <div className={styles.toolbar}>
       {total > 0 ? (
         <>
-          <button type="button" className={styles.icon} aria-label="Previous fragrance" disabled={!previous} onClick={() => previous && router.replace(`/collection/${previous}`, { scroll: false })}>
+          <button type="button" className={styles.icon} aria-label="Previous fragrance" disabled={!previous} onClick={() => previous && step(previous)}>
             <ChevronLeft aria-hidden="true" />
           </button>
-          <button type="button" className={styles.icon} aria-label="Next fragrance" disabled={!next} onClick={() => next && router.replace(`/collection/${next}`, { scroll: false })}>
+          <button type="button" className={styles.icon} aria-label="Next fragrance" disabled={!next} onClick={() => next && step(next)}>
             <ChevronRight aria-hidden="true" />
           </button>
           <span className="at-caption">{position} of {total}</span>

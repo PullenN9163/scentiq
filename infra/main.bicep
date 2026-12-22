@@ -519,6 +519,8 @@ module api 'modules/container-app.bicep' = if (deployApplications) {
     image: apiImage
     targetPort: 8000
     externalIngress: false
+    // Leave room for bursts below the per-process database pool limit.
+    httpConcurrency: 6
     minReplicas: apiMinReplicas
     maxReplicas: apiMaxReplicas
     cpu: '0.5'
@@ -612,6 +614,7 @@ module web 'modules/container-app.bicep' = if (deployApplications) {
     image: webImage
     targetPort: 3000
     externalIngress: true
+    httpConcurrency: 10
     minReplicas: webMinReplicas
     maxReplicas: webMaxReplicas
     cpu: '0.5'

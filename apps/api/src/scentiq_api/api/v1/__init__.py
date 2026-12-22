@@ -79,7 +79,10 @@ def create_v1_router(
             weather_provider=resolved_weather_provider,
         )
     )
-    router.include_router(create_fragrance_router(get_session, current_user))
+    catalog_user = create_current_user_dependency(
+        settings, get_session, signing_key_resolver, include_catalog=True
+    )
+    router.include_router(create_fragrance_router(get_session, catalog_user))
     router.include_router(create_fragrance_image_router(get_session, current_user, settings))
     router.include_router(create_discover_router(get_session, current_user))
     router.include_router(

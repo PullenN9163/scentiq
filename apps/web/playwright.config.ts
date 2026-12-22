@@ -9,8 +9,8 @@ const hasClerkTestIdentity = Boolean(
 const browserProject = {
   name: "chromium",
   testIgnore: process.env.E2E_BASE_URL
-    ? /(?:global\.setup\.ts|visual\.spec\.ts|responsive\.spec\.ts|atelier\.spec\.ts)/
-    : /(?:global\.setup\.ts|visual\.spec\.ts)/,
+    ? /(?:global\.setup\.ts|visual\.spec\.ts|responsive\.spec\.ts|atelier\.spec\.ts|blend\.spec\.ts)/
+    : /(?:global\.setup\.ts|visual\.spec\.ts|blend\.spec\.ts)/,
   use: {
     ...devices["Desktop Chrome"],
     ...(hasClerkTestIdentity

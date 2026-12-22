@@ -48,6 +48,7 @@ describe("discover copy", () => {
 describe("DiscoverAtelier", () => {
   it("shows the hero and the grid without scores", () => {
     render(<DiscoverAtelier results={results} wishlistIds={[]} />);
+    expect(screen.getByRole("button", { name: /^For You/ })).toHaveAttribute("aria-pressed", "true");
     const hero = screen.getByTestId("discover-hero");
     expect(within(hero).getByRole("heading", { name: "Hero Scent" })).toBeInTheDocument();
     expect(within(hero).getByText("Adds a fresh dimension to your woody shelf.")).toBeInTheDocument();
@@ -88,10 +89,31 @@ describe("DiscoverAtelier", () => {
   it("hides modes and the hero while searching", async () => {
     const user = userEvent.setup();
     render(<DiscoverAtelier results={results} liveMode />);
-    await user.type(screen.getByRole("searchbox"), "found");
+    await user.type(screen.getByRole("combobox"), "found");
     expect(screen.queryByRole("group", { name: "Discovery direction" })).not.toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Found" })).toBeInTheDocument();
     expect(screen.queryByTestId("discover-hero")).not.toBeInTheDocument();
+  });
+
+  it("supports keyboard suggestions and hides stale choices immediately", async () => {
+    const user = userEvent.setup();
+    render(<DiscoverAtelier results={results} liveMode />);
+    const input = screen.getByRole("combobox", { name: "Search the catalog" });
+    await user.type(input, "fou");
+    const option = await screen.findByRole("option", { name: /Found/ });
+    expect(option).toHaveAttribute("href", "/collection/00000000-0000-4000-8000-0000000000aa?from=discover&q=fou");
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{ArrowUp}n");
+    expect(input).toHaveValue("foun");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const next = await screen.findByRole("option");
+    const click = vi.spyOn(next, "click").mockImplementation(() => {});
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(click).toHaveBeenCalledOnce();
+    expect(input).toHaveAttribute("aria-expanded", "false");
   });
 
   it("adds to the wishlist and fills the heart", async () => {
@@ -114,7 +136,7 @@ describe("DiscoverAtelier", () => {
     fetchMock.mockImplementation(async (url: string) => url.startsWith("/api/discover/feed") ? new Response("{}", { status: 503 }) : new Response(JSON.stringify([]), { status: 200 }));
     render(<DiscoverAtelier results={[]} liveMode />);
     expect(await screen.findByText("Your recommendations could not be loaded. You can still search the catalog or retry.")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox")).toBeEnabled();
+    expect(screen.getByRole("combobox")).toBeEnabled();
   });
 
   it("navigates in server mode", async () => {
