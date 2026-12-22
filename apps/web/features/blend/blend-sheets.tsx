@@ -5,7 +5,11 @@ import { useId, useState } from "react";
 import { AtelierEmpty } from "@/components/atelier/states";
 import { Button } from "@/components/atelier/button";
 import { Field, TextArea, TextInput } from "@/components/atelier/field";
+import { Plate } from "@/components/atelier/plate";
+import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { Sheet } from "@/components/atelier/sheet";
+import { accordFor } from "@/lib/accord";
+import type { FragranceSummary } from "@/types/api";
 import type { SavedLayeringStack } from "@/types/layering";
 
 import { BlendVial } from "./blend-vial";
@@ -86,6 +90,27 @@ function SaveForm({
         <Button type="submit" disabled={pending || !name.trim()}>{pending ? "Saving…" : submitLabel}</Button>
       </div>
     </form>
+  );
+}
+
+/** A blend holds three. A fourth scent asks which one it replaces; closing keeps the blend as it is. */
+export function ReplaceSheet({ incoming, current, onReplace, onKeep }: { incoming: FragranceSummary | null; current: readonly FragranceSummary[]; onReplace: (id: string) => void; onKeep: () => void }) {
+  return (
+    <Sheet open={incoming !== null} onOpenChange={(open) => { if (!open) onKeep(); }} title="Which one should it replace?" description={incoming ? `A blend holds three. ${incoming.name} takes the place of the one you choose.` : undefined} theme="dark">
+      <div className={styles.sheetBody}>
+        <ul className={styles.swaps}>
+          {current.map((fragrance) => (
+            <li key={fragrance.id}>
+              <button type="button" className={styles.swap} onClick={() => onReplace(fragrance.id)}>
+                <Plate fragrance={plateFragrance(fragrance)} accord={accordFor(fragrance)} className={styles.swapPlate} decorative compact sizes="56px" />
+                <span>Replace <strong>{fragrance.name}</strong></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.sheetActions}><Button variant="text" onClick={onKeep}>Keep these three</Button></div>
+      </div>
+    </Sheet>
   );
 }
 

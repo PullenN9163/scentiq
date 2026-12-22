@@ -182,6 +182,13 @@ export class WaterSurface {
     for (let f = 0; f < this.v.length; f += 1) if (this.vOpen[f]) this.v[f] += vz;
   }
 
+  /** Come to rest at once: a flat surface with nothing moving under it. */
+  still(): void {
+    this.eta.fill(0);
+    this.u.fill(0);
+    this.v.fill(0);
+  }
+
   /** Mean height of the wet surface: stays 0, as no water is created or lost. */
   mean(): number {
     let sum = 0;

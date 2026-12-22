@@ -47,6 +47,8 @@ test.describe("Atelier baseline screenshots", () => {
         await page.clock.install({ time: new Date("2026-10-13T16:00:00Z") });
         await page.goto(`/?view=${view}&theme=dark`);
         await expect(page.locator("html")).toHaveAttribute("data-atelier", "true");
+        // The 3D bottle takes a moment to appear; a picture without it would prove nothing.
+        if (view === "blend") await expect(page.locator("[data-bottle='ready']")).toBeVisible({ timeout: 30000 });
         await expect(page).toHaveScreenshot(`atelier-${view}-dark-${width}.png`, { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.005 });
       });
     }

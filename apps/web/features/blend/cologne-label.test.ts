@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ETCH, INK, drawLabel, ellipsize, fitFontSize, labelLines } from "./cologne-label";
+import { ETCH, INK, drawLabel, ellipsize, fitFontSize, wrapName } from "./cologne-label";
 
 /** A canvas stand-in whose text is 0.5em wide per character, recording what is printed in which ink. */
 function fakeContext() {
@@ -16,6 +16,7 @@ function fakeContext() {
     },
     fillText: vi.fn((text: string) => printed.push({ text, fill: String(ctx.fillStyle), font: ctx.font })),
     clearRect: vi.fn(),
+    fillRect: vi.fn(),
   };
   return { ctx, printed };
 }
@@ -23,10 +24,15 @@ function fakeContext() {
 const fonts = { serif: "Georgia, serif", sans: "system-ui, sans-serif" };
 
 describe("printed glass lettering", () => {
-  it("shows up to three names in capitals and summarizes the rest", () => {
-    expect(labelLines([])).toEqual(["YOUR BLEND"]);
-    expect(labelLines(["Oud Wood", "Neroli"])).toEqual(["OUD WOOD", "NEROLI"]);
-    expect(labelLines(["A", "B", "C", "D", "E"])).toEqual(["A", "B", "+ 3 MORE"]);
+  it("wraps a long name over two lines and trims only what is left", () => {
+    const { ctx } = fakeContext();
+    ctx.font = "100px serif";
+    expect(wrapName(ctx, "Oud Wood", 1000)).toEqual(["Oud Wood"]);
+    expect(wrapName(ctx, "Eau de Parfum Intense", 700)).toEqual(["Eau de Parfum", "Intense"]);
+    const long = wrapName(ctx, "L’Eau d’Issey Pour Homme Eau de Toilette Intense Édition", 900);
+    expect(long).toHaveLength(2);
+    expect(long[1].endsWith("…")).toBe(true);
+    for (const line of long) expect(ctx.measureText(line).width).toBeLessThanOrEqual(900);
   });
 
   it("uses the largest type that fits, down to a readable minimum", () => {
@@ -46,20 +52,20 @@ describe("printed glass lettering", () => {
     expect(ctx.measureText(cut).width).toBeLessThanOrEqual(1000);
   });
 
-  it("prints names in black ink at one size, etches the wordmark and prints the score", () => {
+  it("prints names at one size over the etched wordmark, and never a score", () => {
     const { ctx, printed } = fakeContext();
-    drawLabel(ctx as never, { names: ["Oud Wood", "Bergamot Twenty Two"], percent: 86.4 }, fonts);
+    drawLabel(ctx as never, ["Oud Wood", "Thé Noir 29"], fonts);
     const byText = Object.fromEntries(printed.map((entry) => [entry.text, entry]));
     expect(byText["OUD WOOD"].fill).toBe(INK);
-    expect(byText["OUD WOOD"].font).toBe(byText["BERGAMOT TWENTY TWO"].font);
+    expect(byText["OUD WOOD"].font).toBe(byText["THÉ NOIR 29"].font);
     expect(byText.SCENTIQ.fill).toBe(ETCH);
-    expect(byText["86% MATCH"].fill).toBe(INK);
+    expect(printed.some((entry) => /%|MATCH|READING/.test(entry.text))).toBe(false);
     expect(ctx.clearRect).toHaveBeenCalled();
   });
 
-  it("says the blend is being read when there is no score yet", () => {
+  it("carries only the wordmark when the bottle is empty", () => {
     const { ctx, printed } = fakeContext();
-    drawLabel(ctx as never, { names: ["Oud Wood"], percent: null }, fonts);
-    expect(printed.map((entry) => entry.text)).toContain("READING BLEND");
+    drawLabel(ctx as never, [], fonts);
+    expect(printed.map((entry) => entry.text)).toEqual(["SCENTIQ"]);
   });
 });

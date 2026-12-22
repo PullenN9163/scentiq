@@ -16,11 +16,32 @@ function start(ids: string[] = []): BlendState {
 }
 
 describe("blendReducer", () => {
-  it("adds bottles up to three and replaces the oldest for a fourth", () => {
+  it("adds bottles up to three, then asks what a fourth should replace", () => {
     let state = start();
     for (const id of ["a", "b", "c", "d"]) state = blendReducer(state, { type: "add", id });
-    expect(state.ids).toEqual(["b", "c", "d"]);
-    expect(state.lastAdded).toBe("d");
+    expect(state.ids).toEqual(["a", "b", "c"]);
+    expect(state.waiting).toBe("d");
+
+    const swapped = blendReducer(state, { type: "replace", id: "b" });
+    expect(swapped.ids).toEqual(["a", "d", "c"]);
+    expect(swapped).toMatchObject({ waiting: null, lastAdded: "d" });
+    expect(blendReducer(swapped, { type: "undo" }).ids).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps the blend, and its undo, when the fourth is turned down", () => {
+    const full = start(["a", "b", "c"]);
+    const kept = blendReducer(blendReducer(full, { type: "toggle", id: "d" }), { type: "keep" });
+    expect(kept).toEqual(full);
+    expect(blendReducer(full, { type: "replace", id: "a" })).toBe(full);
+  });
+
+  it("stops listening for an answer as soon as the blend changes", () => {
+    const asked = blendReducer(start(["a", "b"]), { type: "evaluating", request: 1 });
+    const warmer = blendReducer(asked, { type: "goal", goal: "warmer" });
+    expect(warmer.status).toBe("idle");
+    // The old question's answer, or its failure, arrives before the new question is even asked.
+    expect(blendReducer(warmer, { type: "evaluated", request: 1, suggestion: reading(["a", "b"]) }).suggestion).toBeNull();
+    expect(blendReducer(warmer, { type: "failed", request: 1 }).status).toBe("idle");
   });
 
   it("ignores a duplicate add and removes on toggle", () => {
@@ -77,9 +98,12 @@ describe("blendReducer", () => {
 
 describe("suggestionMatches and sameBlend", () => {
   it("matches a reading to the bottles in the flask regardless of order", () => {
-    const state = { ...start(["b", "a"]), suggestion: reading(["a", "b"]) };
+    const state = initialBlend({ ids: ["b", "a"], suggestion: reading(["a", "b"]) });
     expect(suggestionMatches(state)).toBe(true);
     expect(suggestionMatches({ ...state, ids: ["a", "c"] })).toBe(false);
+    // The same bottles read for another goal or mode are a different answer.
+    expect(suggestionMatches({ ...state, goal: "warmer" })).toBe(false);
+    expect(suggestionMatches({ ...state, mode: "safe" })).toBe(false);
   });
 
   it("compares saved blends without order, mode or goal sensitivity to nulls", () => {

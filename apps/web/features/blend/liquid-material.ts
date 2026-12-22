@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { BOTTLE } from "./bottle-geometry";
 
 /**
- * The liquid's material: three's physical material, with its colour and clipping rewritten so
- * the liquid has a moving free surface, horizontal layers, and light absorbed through its depth.
+ * The liquid's material: three's physical material, with its colour and clipping rewritten so the
+ * liquid is one blended, see-through body with a moving free surface, a meniscus where it meets
+ * the glass, and light absorbed through its depth.
  */
 
-export const MAX_BANDS = 6;
-export const BUBBLES = 24;
+/** Soft puffs that make up the plume of a scent mixing in. */
+export const PLUMES = 3;
+export const BUBBLES = 12;
 export const DIP_TUBE_RADIUS = 0.018;
 
 export type LiquidUniforms = {
@@ -22,20 +24,20 @@ export type LiquidUniforms = {
   uWaterInner: { value: number };
   /** Whirlpool depth from the water's own spin: omega^2 / 2g. */
   uVortex: { value: number };
-  /** Wavenumber of the first sloshing mode: surface motion fades with depth as cosh(k z). */
-  uWaveK: { value: number };
-  /** How stirred the layers are by sloshing, 0-1: their boundaries blur, then settle. */
-  uStir: { value: number };
+  /** Radius of the cavity at the surface, where the meniscus climbs the glass. */
+  uCavity: { value: number };
   /** Centre of the inner floor, world space. */
   uBottom: { value: THREE.Vector3 };
   /** Bottle's up axis, world space. */
   uAxis: { value: THREE.Vector3 };
-  /** Liquid height above the floor. */
+  /** Where the level surface crosses the bottle's axis, above the floor. */
   uLevel: { value: number };
-  /** Top of each band above the floor. */
-  uBands: { value: number[] };
-  uColors: { value: THREE.Color[] };
-  uCount: { value: number };
+  /** What the blend absorbs of red, green and blue, per scene unit of depth. */
+  uTint: { value: THREE.Vector3 };
+  /** The plume of an added scent: puff centres (world) and radii; radius 0 is none. */
+  uPlumes: { value: THREE.Vector4[] };
+  uPlumeStrength: { value: number[] };
+  uPlumeTint: { value: THREE.Vector3 };
   /** Bubble centres (world) and radii; radius 0 is an empty slot. */
   uBubbles: { value: THREE.Vector4[] };
   /** The studio sweep behind the bottle, as the glass sees it: what shows through the liquid. */
@@ -52,28 +54,31 @@ export function createLiquidUniforms(): LiquidUniforms {
     uWaterRadius: { value: 0.6 },
     uWaterInner: { value: 0.57 },
     uVortex: { value: 0 },
-    uWaveK: { value: 3 },
-    uStir: { value: 0 },
+    uCavity: { value: BOTTLE.radius - BOTTLE.wall },
     uBottom: { value: new THREE.Vector3() },
     uAxis: { value: new THREE.Vector3(0, 1, 0) },
     uLevel: { value: 0.1 },
-    uBands: { value: new Array(MAX_BANDS).fill(10) },
-    uColors: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Color("#ffffff")) },
-    uCount: { value: 1 },
+    uTint: { value: new THREE.Vector3() },
+    uPlumes: { value: Array.from({ length: PLUMES }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    uPlumeStrength: { value: new Array(PLUMES).fill(0) },
+    uPlumeTint: { value: new THREE.Vector3() },
     uBubbles: { value: Array.from({ length: BUBBLES }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBackdrop: { value: null },
     uHasBackdrop: { value: 0 },
   };
 }
 
-/** Distance over which the liquid absorbs a band's colour fully once (scene units): longer is clearer. */
-const ABSORPTION_DISTANCE = 1.9;
+/** Distance over which the liquid absorbs its colour fully once (scene units): longer is clearer. */
+const ABSORPTION_DISTANCE = 1.5;
 /** How brightly the backdrop behind the bottle shows through the liquid (it is lit from behind). */
-const BACKLIGHT = 4.0;
+const BACKLIGHT = 3.3;
 /** How strongly the studio's lights show through the liquid, as refracted highlights. */
-const SEE_THROUGH = 0.08;
+const SEE_THROUGH = 0.05;
 /** Light scattered inside the liquid, independent of what is behind it. */
-const INSCATTER = 0.16;
+const INSCATTER = 0.06;
+/** How high the liquid creeps up the glass, and how far in from it the curve reaches. */
+const MENISCUS = 0.026;
+const MENISCUS_REACH = 0.034;
 /** Radius of the liquid's round body. */
 const LIQUID_RADIUS = BOTTLE.radius - BOTTLE.wall;
 
@@ -85,19 +90,18 @@ uniform vec3 uFluidZ;
 uniform float uWaterRadius;
 uniform float uWaterInner;
 uniform float uVortex;
-uniform float uWaveK;
-uniform float uStir;
+uniform float uCavity;
 uniform vec3 uBottom;
 uniform vec3 uAxis;
 uniform float uLevel;
-uniform float uBands[${MAX_BANDS}];
-uniform vec3 uColors[${MAX_BANDS}];
-uniform int uCount;
+uniform vec3 uTint;
+uniform vec4 uPlumes[${PLUMES}];
+uniform float uPlumeStrength[${PLUMES}];
+uniform vec3 uPlumeTint;
 uniform vec4 uBubbles[${BUBBLES}];
 uniform mat4 projectionMatrix;
 uniform sampler2D uBackdrop;
 uniform float uHasBackdrop;
-vec3 liqAttenuation = vec3(1.0);
 vec3 liqSurfaceNormal = vec3(0.0, 1.0, 0.0);
 `;
 
@@ -113,27 +117,16 @@ const LIQUID_CLIP = /* glsl */ `
   vec2 pin = p * min(1.0, uWaterInner / max(length(p), 1e-5));
   vec4 water = texture2D(uWater, pin / (2.0 * uWaterRadius) + 0.5);
   water.r += dot(water.gb, p - pin);
-  float vortex = uVortex * (dot(p, p) - 0.5 * uWaterRadius * uWaterRadius);
-  float surface = uLevel * along + water.r + vortex;
+  float reach = max(length(p), 1e-5);
+  float vortex = uVortex * (reach * reach - 0.5 * uWaterRadius * uWaterRadius);
+  // The meniscus: liquid wets the glass and creeps up it, in a curve that dies out quickly. What
+  // it lifts at the wall comes off everywhere else, so the volume is unchanged.
+  float creep = ${MENISCUS.toFixed(4)} * exp(-max(uCavity - reach, 0.0) / ${MENISCUS_REACH.toFixed(4)});
+  float lifted = ${(2 * MENISCUS * MENISCUS_REACH).toFixed(6)} / uCavity;
+  float surface = uLevel * along + water.r + vortex + (creep - lifted) * min(1.0, max(uLevel, 0.0) * 12.0);
   if (rel.y > surface) discard;
-  vec2 slope = water.gb + 2.0 * uVortex * p;
+  vec2 slope = water.gb + 2.0 * uVortex * p + (p / reach) * (creep / ${MENISCUS_REACH.toFixed(4)});
   liqSurfaceNormal = normalize(vec3(0.0, 1.0, 0.0) - uFluidX * slope.x - uFluidZ * slope.y);
-
-  // Water sloshes at the top and is still below: a surface wave of height w moves the water at
-  // height z by w * cosh(k z) / cosh(k L), as in a real tank. So the layers ride the waves near
-  // the surface while the bottom barely stirs (moving them all as one is what looks like jelly).
-  float h = rel.y / along;
-  float fade = cosh(uWaveK * clamp(h, 0.0, uLevel)) / cosh(uWaveK * max(uLevel, 0.05));
-  float hh = h - water.r * min(fade, 1.0) - vortex;
-  // Sloshing blurs the boundaries into each other; they sharpen again as the water calms.
-  float blend = 0.04 + 0.2 * uStir;
-  vec3 tint = uColors[0];
-  for (int i = 1; i < ${MAX_BANDS}; i++) {
-    if (i >= uCount) break;
-    float edge = uBands[i - 1];
-    tint = mix(tint, uColors[i], smoothstep(edge - blend, edge + blend, hh));
-  }
-  liqAttenuation = tint;
 }
 `;
 
@@ -146,11 +139,16 @@ export function createLiquidMaterial(uniforms: LiquidUniforms, cap: boolean) {
     roughness: 0.04,
     metalness: 0,
     ior: 1.36,
-    clearcoat: 1,
+    // Only the open surface shines. Against the glass the two bend light almost equally, so that
+    // side barely reflects: reflecting there doubled every highlight of the glass outside it.
+    clearcoat: cap ? 1 : 0,
     clearcoatRoughness: 0.02,
-    specularIntensity: 1,
+    specularIntensity: cap ? 1 : 0.12,
     envMapIntensity: 1.1,
     side: cap ? THREE.BackSide : THREE.FrontSide,
+    // Only for the last hair's breadth at its foot, where a hard edge would show steps.
+    transparent: !cap,
+    depthWrite: true,
   });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -185,8 +183,18 @@ export function createLiquidMaterial(uniforms: LiquidUniforms, cap: boolean) {
  * Beer-Lambert absorption over that path tints it: pale at the thin edges, richer in the middle.
  */
 const LIQUID_LIGHT = /* glsl */ `
-  vec3 liqSigma = -log(clamp(liqAttenuation, vec3(0.02), vec3(0.999))) / ${ABSORPTION_DISTANCE.toFixed(2)};
-  vec3 liqT = exp(-liqSigma * liqPath);
+  vec3 liqDepth = uTint * (liqPath / ${ABSORPTION_DISTANCE.toFixed(2)});
+  // A scent mixing in: how much of each soft puff the ray passes through, summed exactly.
+  for (int i = 0; i < ${PLUMES}; i++) {
+    vec4 puff = uPlumes[i];
+    if (puff.w <= 0.0) continue;
+    vec3 toPuff = puff.xyz - liqOrigin;
+    float at = dot(toPuff, liqDir);
+    float off = dot(toPuff, toPuff) - at * at;
+    float inside = smoothstep(liqNear - puff.w, liqNear + puff.w, at) * (1.0 - smoothstep(liqFar - puff.w, liqFar + puff.w, at));
+    liqDepth += uPlumeTint * uPlumeStrength[i] * exp(-off / (puff.w * puff.w)) * puff.w * 1.77 * inside;
+  }
+  vec3 liqT = exp(-liqDepth);
   // The backdrop where the bent ray lands: it is a flat image behind everything, so a direction
   // maps to the screen point it projects to.
   vec4 liqClip = projectionMatrix * viewMatrix * vec4(cameraPosition + liqExit * 40.0, 1.0);
@@ -195,7 +203,7 @@ const LIQUID_LIGHT = /* glsl */ `
     liqBehind = texture2D(uBackdrop, clamp(liqClip.xy / liqClip.w * 0.5 + 0.5, 0.0, 1.0)).rgb * ${BACKLIGHT.toFixed(2)};
   }
   #ifdef ENVMAP_TYPE_PMREM
-    liqBehind += textureLod(envMap, envMapRotation * liqExit, roughnessToMip(0.06)).rgb * envMapIntensity * ${SEE_THROUGH.toFixed(2)};
+    liqBehind += textureLod(envMap, envMapRotation * liqExit, roughnessToMip(0.5)).rgb * envMapIntensity * ${SEE_THROUGH.toFixed(2)};
   #endif
   // What is seen through the liquid, plus a little light scattered inside it.
   vec3 liqLight = (liqBehind + vec3(1.0, 0.97, 0.92) * ${INSCATTER.toFixed(2)} * (0.55 + 0.45 * liqGlow)) * liqT;
@@ -213,7 +221,7 @@ const LIQUID_LIGHT = /* glsl */ `
     if (sc > liqNear && sc < liqFar && tc > 0.0 && dist < ${DIP_TUBE_RADIUS}) {
       float x = dist / ${DIP_TUBE_RADIUS};
       liqLight *= 0.72;
-      liqLight += vec3(0.5) * smoothstep(0.55, 0.95, x) * liqT;
+      liqLight += vec3(0.3) * smoothstep(0.3, 1.0, x) * liqT;
     }
   }
 
@@ -232,9 +240,10 @@ const LIQUID_LIGHT = /* glsl */ `
     liqLight = mix(liqLight, liqLight * 0.55, 1.0 - x) + vec3(0.9) * (smoothstep(0.7, 1.0, x) * 0.55 + glint * 1.4);
   }
 
-  totalEmissiveRadiance += liqLight;
+  totalEmissiveRadiance += liqLight * liqEdge;
+  diffuseColor.a = liqEdge;
   // Clear perfume barely scatters: almost all its colour is light passing through.
-  diffuseColor.rgb = liqAttenuation * 0.03;
+  diffuseColor.rgb = liqT * 0.03;
 `;
 
 /** Leaving the liquid through its side: refract out, or reflect where the angle is too steep. */
@@ -264,15 +273,19 @@ const LIQUID_LIGHT_BODY = /* glsl */ `
   float height = dot(o, uAxis);
   if (rise > 1e-4 && (uLevel - height) / rise < liqPath) {
     // Up through the surface: seen from below it is mostly a mirror.
-    liqPath = max((uLevel - height) / rise, 0.0);
-    liqExit = liqLeave(liqDir, -uAxis);
+    float top = max((uLevel - height) / rise, 0.0);
+    liqExit = mix(liqExit, liqLeave(liqDir, -uAxis), smoothstep(0.0, 0.3, liqPath - top));
+    liqPath = top;
   } else if (rise < -1e-4 && -height / rise < liqPath) {
-    // Down into the heavy glass base.
-    liqPath = max(-height / rise, 0.0);
-    liqExit = liqDir;
+    // Down into the heavy glass base. The view swings over gradually, as it does round the
+    // curved foot of the cavity, so no hard line crosses the liquid.
+    float floorAt = max(-height / rise, 0.0);
+    liqExit = normalize(mix(liqExit, liqDir, smoothstep(0.0, 0.5, liqPath - floorAt)));
+    liqPath = floorAt;
   }
   float liqNear = 0.0;
   float liqFar = liqPath;
+  float liqEdge = mix(smoothstep(0.02, 0.22, -dot(liqNormalW, normalize(vLiqWorld - cameraPosition))), 1.0, smoothstep(0.02, 0.09, height));
   // More light gathers low down, refracted up through the heavy glass base.
   float liqGlow = smoothstep(0.9, 0.0, height);
   ${LIQUID_LIGHT}
@@ -291,6 +304,7 @@ const LIQUID_LIGHT_CAP = /* glsl */ `
   float liqNear = 0.0;
   float liqFar = length(vLiqWorld - cameraPosition);
   float liqGlow = 0.6;
+  float liqEdge = 1.0;
   ${LIQUID_LIGHT}
 }
 `;

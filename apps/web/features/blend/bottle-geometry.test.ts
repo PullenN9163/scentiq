@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BOTTLE,
+  TiltedCavity,
   GRAVITY,
   MAX_LIQUID_Y,
   cavityRadiusAt,
   glassProfile,
   heightForVolume,
   innerProfile,
-  liquidLevels,
+  liquidLevel,
   liquidProfile,
   outerProfile,
   sloshFrequency,
@@ -17,7 +18,9 @@ import {
 describe("round bottle geometry", () => {
   it("spins a closed glass solid: up the outside, down the inside, both ending on the axis", () => {
     const glass = glassProfile();
-    expect(glass[0]).toEqual([0, BOTTLE.base]);
+    // The underside is hollowed: it stands on a ring, clear of the surface in the middle.
+    expect(glass[0]).toEqual([0, BOTTLE.base + BOTTLE.punt]);
+    expect(Math.min(...glass.map(([, y]) => y))).toBeCloseTo(BOTTLE.base, 9);
     expect(glass[glass.length - 1]).toEqual([0, BOTTLE.floor]);
     expect(glass.every(([r]) => r >= 0 && r <= BOTTLE.radius + 1e-9)).toBe(true);
   });
@@ -66,14 +69,21 @@ describe("liquid volume", () => {
     expect(half).toBeLessThan(MAX_LIQUID_Y - BOTTLE.floor);
   });
 
-  it("stacks bands by volume share, ending at the liquid level", () => {
-    const { level, bands } = liquidLevels(table, 0.8, [0.5, 0.25, 0.25]);
-    expect(bands).toHaveLength(3);
-    expect(bands[2]).toBeCloseTo(level, 9);
-    expect(bands[0]).toBeLessThan(bands[1]);
-    expect(bands[1]).toBeLessThan(bands[2]);
-    // Fuller pours rise higher.
-    expect(liquidLevels(table, 1, [1]).level).toBeGreaterThan(liquidLevels(table, 0.4, [1]).level);
+  it("is empty with nothing chosen, and rises with the fill", () => {
+    expect(liquidLevel(table, 0)).toBe(0);
+    expect(liquidLevel(table, 0.85)).toBeGreaterThan(liquidLevel(table, 0.4));
+    expect(liquidLevel(table, 0.4)).toBeGreaterThan(0);
+  });
+
+  it("keeps the same amount of liquid however the bottle leans", () => {
+    const cavity = new TiltedCavity();
+    for (const fill of [0.4, 0.85]) {
+      const upright = liquidLevel(table, fill);
+      const volume = cavity.volumeBelow(upright, 0);
+      for (const tilt of [0.05, 0.12, 0.25]) {
+        expect(Math.abs(cavity.volumeBelow(cavity.heightFor(upright, tilt), tilt) / volume - 1)).toBeLessThan(0.005);
+      }
+    }
   });
 });
 

@@ -1,12 +1,14 @@
 import * as THREE from "three";
-import { BOTTLE, GRAVITY, sloshFrequency } from "./bottle-geometry";
-import { BUBBLES, MAX_BANDS, createLiquidUniforms, type LiquidUniforms } from "./liquid-material";
+import { colorDensity, type Density } from "./blend-tint";
+import { BOTTLE, GRAVITY, TiltedCavity, cavityRadiusAt, innerProfile, sloshFrequency } from "./bottle-geometry";
+import { BUBBLES, PLUMES, createLiquidUniforms, type LiquidUniforms } from "./liquid-material";
 import { WaterSurface, springTo } from "./liquid-physics";
+import type { SprayController } from "./spray-control";
 import { MistSystem } from "./spray-mist";
 
 /**
- * The bottle's moving parts as plain objects. The scene's components hold one of each and call
- * `step` from the render loop, so 60 fps of motion never re-renders React.
+ * The bottle's moving parts as plain objects. One conductor steps them in order from the render
+ * loop (bottle, pump, liquid, mist), so 60 fps of motion never re-renders React.
  */
 
 /** Where the nozzle points, as a turn about the bottle's axis from straight at the viewer. */
@@ -14,9 +16,12 @@ export const NOZZLE_TURN = 0.95;
 /** How far a press pushes the actuator down. */
 export const ACTUATOR_TRAVEL = 0.06;
 /** How quickly the water's motion dies away (1/s): it rocks a few times, then settles. */
-const WATER_DAMPING = 0.45;
+const WATER_DAMPING = 0.6;
 /** Scales the bottle's measured acceleration so a flick reads clearly on a phone-sized bottle. */
-const SLOSH_GAIN = 1.2;
+const SLOSH_GAIN = 0.8;
+/** Small ripples lose their energy to the glass faster than a big slosh does, and die away. */
+const FINE_DAMPING = 1.6;
+const FINE_ENERGY = 60;
 /**
  * Surface tension: damps short ripples fast while barely touching the slosh itself (about 3%/s
  * on the first mode). Without it the non-dispersive solver piles ripples into spiky crests.
@@ -32,6 +37,14 @@ const WHIRLPOOL_GAIN = 16;
 const WHIRLPOOL_MAX_DEPTH = 0.22;
 /** How far a drag can carry the bottle sideways before it resists. */
 const MAX_SHIFT = 0.42;
+/** Seconds for an added scent's colour to diffuse from its plume into the whole blend. */
+const DIFFUSE = 2.8;
+/** The longest step the bottle and liquid take; a slower device simply sees fewer frames. */
+const MAX_STEP = 1 / 15;
+/** A gap this long was a hidden tab or a stall. It is skipped, never replayed. */
+const SUSPENDED = 0.25;
+/** The cavity's outline from the floor up. */
+const PROFILE = innerProfile().reverse();
 const TURN = Math.PI * 2;
 
 type Spring = { value: number; velocity: number };
@@ -40,7 +53,7 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 
 /* ------------------------------------------------------------------------------------------ */
 
-/** Pointer input, the pump and the bottle's spin, nudge and tilt. */
+/** Dragging: the bottle's spin, carry and tilt. The pump has its own controller. */
 export class BottleRig {
   readonly yaw: Spring = { value: 0, velocity: 0 };
   readonly pitch: Spring = { value: 0, velocity: 0 };
@@ -48,28 +61,19 @@ export class BottleRig {
   /** Sideways carry of the whole bottle, following the finger. */
   readonly shift: Spring = { value: 0, velocity: 0 };
   dragging = false;
-  /** True while a finger or button holds the pump down. */
-  pressing = false;
-  /** Increments for each spritz, so the liquid and mist can react. */
-  sprays = 0;
-  /** Increments for each press; each one arms exactly one spritz. */
-  presses = 0;
-  /** A press always completes its stroke, however quick the tap or slow the device. */
-  private latched = false;
-  /** Set by the pump's own handler so the same pointer does not also start a drag. */
-  private capturedByPump = false;
+  private pointer: number | null = null;
   private dragX = 0;
   private dragY = 0;
   private dragStartX = 0;
   private shiftTarget = 0;
   private moveStamp = 0;
-  /** Clock time (s) of the last drag, for the glide back to face the viewer. */
-  private lastInput = -10;
+  /** Seconds since the last drag, for the glide back to face the viewer. */
+  private sinceInput = 10;
   private busy = true;
   private invalidate: (() => void) | null = null;
 
   /** Give the rig the canvas's invalidate, so input can wake an idle, on-demand canvas. */
-  attach(invalidate: () => void) {
+  attach(invalidate: (() => void) | null) {
     this.invalidate = invalidate;
   }
 
@@ -90,38 +94,10 @@ export class BottleRig {
     return busy;
   }
 
-  pressPump() {
-    this.capturedByPump = true;
-    this.pressing = true;
-    this.latched = true;
-    this.presses += 1;
-    this.wake();
-  }
-
-  /** Fire one full stroke, as when a scent is added. */
-  autoSpray() {
-    this.latched = true;
-    this.presses += 1;
-    this.wake();
-  }
-
-  /** Where the pump is heading: 1 pressed, 0 at rest. */
-  get pumpTarget(): number {
-    return this.pressing || this.latched ? 1 : 0;
-  }
-
-  /** Called at the bottom of the stroke. */
-  fired() {
-    this.latched = false;
-    this.sprays += 1;
-  }
-
-  /** Begin a pointer gesture. Returns false when the pump already claimed it. */
-  pointerDown(x: number, y: number, stamp: number): boolean {
-    if (this.capturedByPump) {
-      this.capturedByPump = false;
-      return false;
-    }
+  /** Begin a drag. A second finger never joins or steals one. */
+  pointerDown(id: number, x: number, y: number, stamp: number): boolean {
+    if (this.pointer !== null) return false;
+    this.pointer = id;
     this.dragging = true;
     this.dragX = x;
     this.dragY = y;
@@ -132,8 +108,8 @@ export class BottleRig {
     return true;
   }
 
-  pointerMove(x: number, y: number, stamp: number, canTilt: boolean) {
-    if (!this.dragging) return;
+  pointerMove(id: number, x: number, y: number, stamp: number, canTilt: boolean) {
+    if (this.pointer !== id) return;
     const dx = x - this.dragX;
     const dy = y - this.dragY;
     const dt = Math.max(1 / 240, (stamp - this.moveStamp) / 1000 || 1 / 60);
@@ -150,25 +126,40 @@ export class BottleRig {
     this.wake();
   }
 
-  pointerUp() {
-    this.pressing = false;
-    if (this.dragging) {
-      this.dragging = false;
-      this.yaw.velocity = clamp(this.yaw.velocity, -14, 14);
-      this.shiftTarget = 0;
-    }
+  pointerUp(id: number) {
+    if (this.pointer !== id) return;
+    this.release();
+  }
+
+  /** Let go of the bottle, whoever holds it. */
+  release() {
+    if (this.pointer === null) return;
+    this.pointer = null;
+    this.dragging = false;
+    this.yaw.velocity = clamp(this.yaw.velocity, -14, 14);
+    this.shiftTarget = 0;
     this.wake();
   }
 
+  /** Stand still, facing the viewer. */
+  rest() {
+    this.release();
+    for (const spring of [this.yaw, this.pitch, this.roll, this.shift]) {
+      spring.value = 0;
+      spring.velocity = 0;
+    }
+  }
+
   /** Advance spin, tilt and nudge, and pose the two groups that carry the bottle. */
-  step(dt: number, now: number, tilt: THREE.Object3D | null, spin: THREE.Object3D | null) {
+  step(dt: number, tilt: THREE.Object3D | null, spin: THREE.Object3D | null) {
     if (this.dragging) {
-      this.lastInput = now;
+      this.sinceInput = 0;
     } else {
+      this.sinceInput += dt;
       // Inertia with a little friction; after a pause it glides back to face the viewer.
       this.yaw.velocity *= Math.exp(-dt * 2.2);
       this.yaw.value += this.yaw.velocity * dt;
-      if (now - this.lastInput > 2.2 && Math.abs(this.yaw.velocity) < 0.6) {
+      if (this.sinceInput > 2.2 && Math.abs(this.yaw.velocity) < 0.6) {
         springTo(this.yaw, Math.round(this.yaw.value / TURN) * TURN, 7, 5.2, dt);
       }
       springTo(this.pitch, 0, 38, 7, dt);
@@ -198,38 +189,12 @@ export class BottleRig {
 
 /* ------------------------------------------------------------------------------------------ */
 
-/** The actuator's travel: stiff on the way down, springy on the way back. */
-export class PumpSim {
-  private readonly travel = { value: 0, velocity: 0 };
-  private fired = false;
-  private seenPresses = 0;
-
-  step(dt: number, rig: BottleRig, actuator: THREE.Object3D | null) {
-    // Every press arms its own spritz, even one that lands while the button is still springing
-    // back up. A latched stroke then always has a spritz to fire, so the pump can't stick down.
-    if (rig.presses !== this.seenPresses) {
-      this.seenPresses = rig.presses;
-      this.fired = false;
-    }
-    const target = rig.pumpTarget;
-    springTo(this.travel, target, target ? 900 : 520, target ? 48 : 22, dt);
-    if (this.travel.value > 0.78 && !this.fired) {
-      this.fired = true;
-      rig.fired();
-    }
-    if (this.travel.value < 0.3) this.fired = false;
-    if (actuator) actuator.position.y = -ACTUATOR_TRAVEL * clamp(this.travel.value, 0, 1.05);
-    if (Math.abs(this.travel.value - target) > 1e-3 || Math.abs(this.travel.velocity) > 1e-3) rig.keepAwake();
-  }
-}
-
-/* ------------------------------------------------------------------------------------------ */
-
 type Bubble = { active: boolean; r: number; angle: number; y: number; speed: number; size: number; phase: number };
 
-export type LiquidTargets = { level: number; bands: number[] };
+/** What the bottle should hold: its level, the mixed colour, and the scent just added, if any. */
+export type LiquidTarget = { level: number; density: Density; added: string | null };
 
-/** The liquid: pour, water waves, spin and rising bubbles, written to its uniforms. */
+/** The liquid: pour, water waves, spin, colour and rising bubbles, written to its uniforms. */
 export class LiquidSim {
   readonly uniforms: LiquidUniforms = createLiquidUniforms();
   /** Water across the cavity, in the water's own (slowly spinning) frame. */
@@ -237,21 +202,25 @@ export class LiquidSim {
   private readonly texels = new Float32Array(this.water.size * this.water.size * 4);
   private readonly halfTexels = new Uint16Array(this.water.size * this.water.size * 4);
   readonly texture: THREE.DataTexture;
+  private readonly cavity = new TiltedCavity();
   private readonly level: Spring = { value: 0, velocity: 0 };
-  private bands: Spring[] = [];
-  private readonly colors: THREE.Color[] = [];
-  private targets: LiquidTargets = { level: 0, bands: [] };
-  private targetColors: string[] = [];
+  private target: LiquidTarget = { level: 0, density: [0, 0, 0], added: null };
+  private readonly density = new THREE.Vector3();
+  private readonly fromDensity = new THREE.Vector3();
+  private readonly toDensity = new THREE.Vector3();
+  /** Seconds since the last scent went in; past DIFFUSE it is fully mixed. */
+  private mixing = DIFFUSE;
+  private plumeAngle = 0;
   /** The water's own spin (rad/s) and heading: it lags the bottle's, as real water does. */
   private spin = 0;
   private heading = 0;
-  /** How stirred the layers are, 0-1. */
-  private stir = 0;
   private lastCentre: THREE.Vector3 | null = null;
   private readonly lastVelocity = new THREE.Vector3();
   private readonly accel = new THREE.Vector3();
-  private seenSprays = 0;
-  private count = 0;
+  private seenStrokes = 0;
+  /** How much the water was moving at the last step. */
+  private energy = 0;
+  private reduced = false;
   private readonly bubbles: Bubble[] = Array.from({ length: BUBBLES }, () => ({
     active: false,
     r: 0,
@@ -261,9 +230,10 @@ export class LiquidSim {
     size: 0,
     phase: 0,
   }));
-  private readonly scratch = { centre: new THREE.Vector3(), velocity: new THREE.Vector3(), accel: new THREE.Vector3(), bubble: new THREE.Vector3() };
+  private readonly scratch = { centre: new THREE.Vector3(), velocity: new THREE.Vector3(), accel: new THREE.Vector3(), at: new THREE.Vector3() };
 
-  constructor() {
+  /** `simple` devices get one even tint, without the plume of a scent mixing in. */
+  constructor(private readonly simple = false, private readonly random: () => number = Math.random) {
     const n = this.water.size;
     this.texture = new THREE.DataTexture(this.halfTexels, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
     this.texture.magFilter = THREE.LinearFilter;
@@ -274,8 +244,6 @@ export class LiquidSim {
     this.uniforms.uWater.value = this.texture;
     this.uniforms.uWaterRadius.value = this.water.radius;
     this.uniforms.uWaterInner.value = this.water.radius - 1.25 * this.water.dx;
-    // Wavenumber of the first sloshing mode: sets how quickly motion fades with depth.
-    this.uniforms.uWaveK.value = 1.8412 / this.water.radius;
   }
 
   dispose() {
@@ -288,48 +256,54 @@ export class LiquidSim {
     this.uniforms.uHasBackdrop.value = texture ? 1 : 0;
   }
 
-  /** New pour targets. A new scent splashes in and releases bubbles as the level rises. */
-  setTargets(targets: LiquidTargets, colors: readonly string[], reducedMotion: boolean) {
-    this.targets = targets;
-    this.targetColors = colors.slice(0, MAX_BANDS);
-    if (colors.length > this.count && this.count > 0 && !reducedMotion) {
-      const angle = Math.random() * Math.PI * 2;
-      this.water.impulse(Math.cos(angle) * 0.15, Math.sin(angle) * 0.15, -0.07, 0.14);
-      this.spawnBubbles(18, targets.level);
-    }
-    if (reducedMotion || this.count === 0) {
-      this.level.value = targets.level;
-      this.bands = targets.bands.map((value) => ({ value, velocity: 0 }));
-    }
-    this.count = colors.length;
+  /** Current height of the liquid standing upright, above the floor. */
+  get height(): number {
+    return this.level.value;
   }
 
-  step(dt: number, frame: THREE.Object3D, rig: BottleRig) {
-    const { targets, uniforms, scratch, water } = this;
-
-    // Pour: level and band boundaries ease to where the volume says they should be.
-    springTo(this.level, targets.level, 60, 14, dt);
-    while (this.bands.length < targets.bands.length) {
-      const top = this.bands.length ? this.bands[this.bands.length - 1].value : 0;
-      this.bands.push({ value: Math.max(top, this.level.value), velocity: 0 });
+  /** New contents. A scent joining others pours in as a plume that diffuses into the blend. */
+  setTarget(target: LiquidTarget, reducedMotion: boolean) {
+    const joining = target.added !== null && this.target.level > 0 && target.level > 0;
+    const fresh = this.target.level <= 0;
+    this.reduced = reducedMotion;
+    this.target = target;
+    this.toDensity.fromArray(target.density);
+    if (fresh || reducedMotion) this.density.copy(this.toDensity);
+    this.fromDensity.copy(this.density);
+    if (reducedMotion) {
+      this.level.value = target.level;
+      this.level.velocity = 0;
+      this.mixing = DIFFUSE;
+      this.calm();
+      return;
     }
-    this.bands.length = targets.bands.length;
-    this.bands.forEach((band, index) => springTo(band, targets.bands[index], 40, 12, dt));
+    this.mixing = joining || fresh ? 0 : DIFFUSE * 0.55;
+    if (joining && target.added) {
+      this.uniforms.uPlumeTint.value.fromArray(colorDensity(target.added));
+      this.plumeAngle = this.random() * TURN;
+      // It slips in quietly: one low ring on the surface and a few bubbles, no splash.
+      this.water.impulse(Math.cos(this.plumeAngle) * 0.12, Math.sin(this.plumeAngle) * 0.12, -0.035, 0.13);
+      this.spawnBubbles(5, this.level.value);
+    } else this.uniforms.uPlumeTint.value.set(0, 0, 0);
+  }
 
-    // Colours drift toward their targets rather than snapping.
-    this.targetColors.forEach((color, index) => {
-      const current = uniforms.uColors.value[index];
-      if (!this.colors[index]) {
-        this.colors[index] = new THREE.Color(color);
-        current.copy(this.colors[index]);
-      } else this.colors[index].set(color);
-      current.lerp(this.colors[index], 1 - Math.exp(-dt * 6));
-    });
+  private calm() {
+    this.water.still();
+    this.spin = 0;
+    for (const bubble of this.bubbles) bubble.active = false;
+  }
+
+  step(dt: number, frame: THREE.Object3D, rig: BottleRig, strokes: number) {
+    const { target, uniforms, scratch, water } = this;
+    springTo(this.level, target.level, 26, 10.2, dt);
+    const settledLevel = Math.abs(this.level.value - target.level) < 1e-4 && Math.abs(this.level.velocity) < 1e-3;
+    if (settledLevel) this.level.value = target.level;
 
     // Where the liquid's centre of mass is, and how hard the bottle is accelerating it.
     frame.updateWorldMatrix(true, false);
     const world = frame.matrixWorld;
     const centre = scratch.centre.set(0, BOTTLE.floor + this.level.value / 2, 0).applyMatrix4(world);
+    // Pouring raises the centre too, but only the bottle's own motion moves the water.
     if (this.lastCentre) {
       const velocity = scratch.velocity.copy(centre).sub(this.lastCentre).divideScalar(dt);
       const accel = scratch.accel.copy(velocity).sub(this.lastVelocity).divideScalar(dt);
@@ -346,30 +320,30 @@ export class LiquidSim {
     const fx = uniforms.uFluidX.value.set(Math.cos(this.heading), 0, -Math.sin(this.heading));
     const fz = uniforms.uFluidZ.value.set(Math.sin(this.heading), 0, Math.cos(this.heading));
 
-    if (rig.sprays !== this.seenSprays) {
-      this.seenSprays = rig.sprays;
-      // The spritz recoils the bottle away from the nozzle, so the water surges toward it,
-      // and the press thumps a ring into the surface.
-      const aim = NOZZLE_TURN + rig.yaw.value;
-      const ax = Math.sin(aim);
-      const az = Math.cos(aim);
-      water.push((ax * fx.x + az * fx.z) * 0.5, (ax * fz.x + az * fz.z) * 0.5);
-      water.impulse(0, 0, -0.035, 0.1);
-      this.spawnBubbles(6, this.level.value);
+    // Each stroke of the pump nudges the liquid once. Holding it adds nothing more.
+    if (strokes !== this.seenStrokes) {
+      this.seenStrokes = strokes;
+      if (!this.reduced && this.level.value > 0.05) {
+        water.impulse(0, 0, -0.014, 0.1);
+        this.spawnBubbles(2, this.level.value);
+      }
     }
 
-    // Wave speed chosen so the first sloshing mode rings as deep water in this bottle would.
-    const radius = water.radius;
-    // (Slower than a 14 cm bottle: the bottle reads larger on screen, and a slow, heavy slosh is calmer.)
-    const waveSpeed = (0.6 * sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
-    const ax = this.accel.x * fx.x + this.accel.z * fx.z;
-    const az = this.accel.x * fz.x + this.accel.z * fz.z;
-    water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING, WATER_MAX_HEIGHT, WATER_SMOOTHING);
-    // Sloshing stirs the layers together; they settle back slowly once the water calms.
-    const energy = water.energy(GRAVITY);
-    const stirTarget = clamp((Math.sqrt(energy) - 2) / 25, 0, 1);
-    this.stir += (stirTarget - this.stir) * (1 - Math.exp(-dt / (stirTarget > this.stir ? 0.15 : 2.5)));
-    uniforms.uStir.value = this.stir;
+    if (!this.reduced) {
+      // Wave speed chosen so the first sloshing mode rings as deep water in this bottle would.
+      const radius = water.radius;
+      // (Slower than a 14 cm bottle: the bottle reads larger on screen, and a slow, heavy slosh is calmer.)
+      const waveSpeed = (0.6 * sloshFrequency(radius, Math.max(this.level.value, 0.05)) * radius) / 1.8412;
+      const ax = this.accel.x * fx.x + this.accel.z * fx.z;
+      const az = this.accel.x * fz.x + this.accel.z * fz.z;
+      // Shallow liquid cannot rise further than it is deep.
+      const tallest = Math.min(WATER_MAX_HEIGHT, Math.max(0.02, this.level.value * 0.8));
+      water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING + (rig.dragging ? 0 : FINE_DAMPING * (1 - clamp(this.energy / FINE_ENERGY, 0, 1))), tallest, WATER_SMOOTHING);
+    }
+    const energy = (this.energy = water.energy(GRAVITY));
+    const rippling = energy > 0.05;
+    // The last ripples are far too small to see: stop dead rather than draw them for minutes.
+    if (!rippling && !rig.dragging && energy > 0) water.still();
     water.writeTexture(this.texels);
     for (let index = 0; index < this.texels.length; index += 1) this.halfTexels[index] = THREE.DataUtils.toHalfFloat(this.texels[index]);
     this.texture.needsUpdate = true;
@@ -378,24 +352,47 @@ export class LiquidSim {
     // exaggerated to be seen, and capped so repeated spins never empty the middle.
     uniforms.uVortex.value = Math.min(
       (WHIRLPOOL_GAIN * this.spin * this.spin) / (2 * GRAVITY),
-      WHIRLPOOL_MAX_DEPTH / (water.radius * water.radius),
+      Math.min(WHIRLPOOL_MAX_DEPTH, this.level.value * 0.5) / (water.radius * water.radius),
     );
     uniforms.uBottom.value.set(0, BOTTLE.floor, 0).applyMatrix4(world);
-    uniforms.uAxis.value.set(0, 1, 0).transformDirection(world);
-    uniforms.uLevel.value = this.level.value;
-    this.bands.forEach((band, index) => {
-      uniforms.uBands.value[index] = band.value;
-    });
-    uniforms.uCount.value = clamp(targets.bands.length, 1, MAX_BANDS);
+    const axis = uniforms.uAxis.value.set(0, 1, 0).transformDirection(world);
+    // Leaning changes where a level surface crosses the axis; the amount of liquid never changes.
+    uniforms.uLevel.value = this.cavity.heightFor(this.level.value, Math.acos(clamp(axis.y, -1, 1)));
+    uniforms.uCavity.value = Math.max(0.1, cavityRadiusAt(BOTTLE.floor + clamp(this.level.value, 0.14, 1.9), PROFILE) - 0.006);
 
+    this.stepColor(dt, world);
     const bubbling = this.stepBubbles(dt, world);
-    const moving =
-      energy > 2e-3 ||
-      this.stir > 0.01 ||
-      Math.abs(this.spin) > 0.02 ||
-      Math.abs(this.level.value - targets.level) > 1e-4 ||
-      bubbling;
-    if (moving) rig.keepAwake();
+    if (rippling || Math.abs(this.spin) > 0.02 || !settledLevel || bubbling || this.mixing < DIFFUSE) rig.keepAwake();
+  }
+
+  /** The new scent sinks and spreads as a soft plume while the whole liquid takes on the mix. */
+  private stepColor(dt: number, world: THREE.Matrix4) {
+    const { uniforms } = this;
+    this.mixing = Math.min(DIFFUSE, this.mixing + dt);
+    const t = this.mixing / DIFFUSE;
+    const mixed = t * t * (3 - 2 * t);
+    this.density.lerpVectors(this.fromDensity, this.toDensity, mixed);
+    uniforms.uTint.value.copy(this.density);
+    const depth = this.level.value;
+    for (let index = 0; index < PLUMES; index += 1) {
+      const plume = uniforms.uPlumes.value[index];
+      if (this.simple || t >= 1) {
+        plume.w = 0;
+        continue;
+      }
+      // Later puffs trail the first one down and curl to the sides.
+      const own = clamp((t - index * 0.05) / 0.95, 0, 1);
+      const sink = 1 - (1 - own) ** 2.4;
+      const angle = this.plumeAngle + index * 2.2 + own * 1.6;
+      const out = 0.06 + 0.24 * own * (index === 0 ? 0.35 : 1);
+      const radius = 0.075 + 0.42 * own;
+      this.scratch.at
+        .set(Math.cos(angle) * out, BOTTLE.floor + depth * (0.96 - (0.72 - index * 0.17) * sink), Math.sin(angle) * out)
+        .applyMatrix4(world);
+      plume.set(this.scratch.at.x, this.scratch.at.y, this.scratch.at.z, radius);
+      // Spreading thins it: the same drop of colour over a larger ball.
+      uniforms.uPlumeStrength.value[index] = 7 * (0.075 / radius) ** 1.25 * Math.min(1, own * 12) * (1 - mixed);
+    }
   }
 
   /** Bubbles rise, accelerating to their terminal speed, wobble, and pop at the surface. */
@@ -414,8 +411,8 @@ export class LiquidSim {
         slot.w = 0;
         return;
       }
-      const wobble = Math.sin(bubble.phase) * 0.015;
-      const at = this.scratch.bubble
+      const wobble = Math.sin(bubble.phase) * 0.012;
+      const at = this.scratch.at
         .set(Math.cos(bubble.angle) * bubble.r + wobble, BOTTLE.floor + bubble.y, Math.sin(bubble.angle) * bubble.r)
         .applyMatrix4(world);
       slot.set(at.x, at.y, at.z, bubble.size);
@@ -429,13 +426,13 @@ export class LiquidSim {
       if (spawned >= count) break;
       if (bubble.active) continue;
       bubble.active = true;
-      // Most rise in the dip tube's wake; a few from anywhere on the floor.
-      bubble.r = Math.random() < 0.6 ? 0.04 + Math.random() * 0.08 : Math.random() * 0.55;
-      bubble.angle = Math.random() * Math.PI * 2;
-      bubble.y = Math.random() * Math.min(0.25, level * 0.5);
+      // They leave the foot of the dip tube.
+      bubble.r = 0.03 + this.random() * 0.09;
+      bubble.angle = this.random() * TURN;
+      bubble.y = 0.04 + this.random() * Math.min(0.22, level * 0.4);
       bubble.speed = 0.05;
-      bubble.size = 0.012 + Math.random() ** 2 * 0.026;
-      bubble.phase = Math.random() * 6;
+      bubble.size = 0.007 + this.random() ** 2 * 0.013;
+      bubble.phase = this.random() * 6;
       spawned += 1;
     }
   }
@@ -451,8 +448,10 @@ varying float vAlpha;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = aSize * uScale / max(-mv.z, 0.1);
-  vAlpha = aAlpha;
+  float size = aSize * uScale / max(-mv.z, 0.1);
+  // Below a pixel or so a droplet fades instead of flickering.
+  gl_PointSize = max(size, 1.5);
+  vAlpha = aAlpha * min(1.0, (size * size) / 2.25);
 }
 `;
 
@@ -462,17 +461,16 @@ varying float vAlpha;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float d = dot(p, p);
-  if (d > 1.0 || vAlpha <= 0.001) discard;
-  // A soft droplet: a bright core inside a gaussian halo.
-  float a = (exp(-d * 4.0) * 0.85 + exp(-d * 18.0) * 0.35) * vAlpha;
+  if (d > 1.0 || vAlpha <= 0.0005) discard;
+  // Soft all the way to nothing at the rim: droplets have no outlines.
+  float a = (exp(-d * 3.4) - 0.0334) * vAlpha;
   gl_FragColor = vec4(uColor * a, a);
 }
 `;
 
 /** The spray's droplets on the GPU: a point cloud fed from the mist simulation each frame. */
 export class MistDriver {
-  // Room for several quick spritzes to hang in the air together before the oldest are reused.
-  readonly system = new MistSystem(9000);
+  readonly system: MistSystem;
   readonly geometry = new THREE.BufferGeometry();
   readonly material = new THREE.ShaderMaterial({
     vertexShader: MIST_VERTEX,
@@ -483,20 +481,26 @@ export class MistDriver {
     premultipliedAlpha: true,
     blending: THREE.NormalBlending,
   });
-  private seenSprays = 0;
-  private readonly origin = new THREE.Vector3();
+  private readonly from = new THREE.Vector3();
+  private readonly to = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
+  private placed = false;
+  private sprayed = false;
 
-  constructor() {
-    const { system } = this;
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(system.positions, 3).setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setAttribute("aSize", new THREE.BufferAttribute(system.sizes, 1).setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setAttribute("aAlpha", new THREE.BufferAttribute(system.alphas, 1).setUsage(THREE.DynamicDrawUsage));
+  constructor(system = new MistSystem()) {
+    this.system = system;
+    const dynamic = (array: Float32Array, size: number) => new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute("position", dynamic(system.positions, 3));
+    this.geometry.setAttribute("aSize", dynamic(system.sizes, 1));
+    this.geometry.setAttribute("aAlpha", dynamic(system.alphas, 1));
+    // One droplet, still invisible: drawing it with the first frame readies the mist's shader, so
+    // the first spray never stutters.
+    this.geometry.setDrawRange(0, 1);
   }
 
-  /** Fine mist is mostly white light scattering; the blend only tints it. */
+  /** Fine mist is mostly white light scattering; the blend barely tints it. */
   setTint(color: string) {
-    this.material.uniforms.uColor.value.set("#ffffff").lerp(new THREE.Color(color), 0.08);
+    this.material.uniforms.uColor.value.set("#f4f1ec").lerp(new THREE.Color(color), 0.06);
   }
 
   /** Pixels per scene unit at distance 1, so droplets keep their size in perspective. */
@@ -504,26 +508,112 @@ export class MistDriver {
     this.material.uniforms.uScale.value = (heightPx * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(fovDegrees) / 2));
   }
 
-  step(dt: number, rig: BottleRig, nozzle: THREE.Object3D | null, scale: number) {
-    if (rig.sprays !== this.seenSprays && nozzle) {
-      this.seenSprays = rig.sprays;
-      nozzle.getWorldPosition(this.origin);
-      this.direction.set(0, 0, 1).transformDirection(nozzle.matrixWorld);
-      // A hint of lift, as the jet leaves slightly upward.
-      this.direction.y += 0.06;
-      this.direction.normalize();
-      this.system.spray(this.origin, this.direction, scale);
+  /** `count` droplets left the nozzle during `dt`. Its pose is read after the pump has moved. */
+  step(dt: number, count: number, nozzle: THREE.Object3D | null) {
+    if (nozzle) {
+      nozzle.updateWorldMatrix(true, false);
+      this.to.setFromMatrixPosition(nozzle.matrixWorld);
+      if (!this.placed) this.from.copy(this.to);
+      this.placed = true;
+      this.system.step(dt);
+      if (count > 0) {
+        this.direction.set(0, 0, 1).transformDirection(nozzle.matrixWorld);
+        // A hint of lift, as the jet leaves slightly upward.
+        this.direction.y += 0.05;
+        this.direction.normalize();
+        this.system.emit(count, this.from, this.to, this.direction, dt);
+      }
+      this.from.copy(this.to);
     }
-    if (!this.system.active) return;
-    this.system.step(dt);
-    this.geometry.attributes.position.needsUpdate = true;
-    this.geometry.attributes.aSize.needsUpdate = true;
-    this.geometry.attributes.aAlpha.needsUpdate = true;
-    rig.keepAwake();
+    const live = this.system.live;
+    if (live > 0) this.sprayed = true;
+    if (this.sprayed) this.geometry.setDrawRange(0, live);
+    if (live === 0) return;
+    for (const [name, size] of [["position", 3], ["aSize", 1], ["aAlpha", 1]] as const) {
+      const attribute = this.geometry.attributes[name] as THREE.BufferAttribute;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, live * size);
+      attribute.needsUpdate = true;
+    }
   }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
+  }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+
+/** The scene objects the conductor moves. */
+export type StageParts = {
+  tilt: THREE.Object3D | null;
+  spin: THREE.Object3D | null;
+  actuator: THREE.Object3D | null;
+  nozzle: THREE.Object3D | null;
+  liquid: THREE.Object3D | null;
+  /** The bottle's shadow and light on the surface, which slide along with it. */
+  ground: THREE.Object3D | null;
+};
+
+/** Steps everything once per frame, in the order the motion passes from one part to the next. */
+export class Conductor {
+  readonly parts: StageParts = { tilt: null, spin: null, actuator: null, nozzle: null, liquid: null, ground: null };
+  private asleep = true;
+  private mistShare = 1;
+  private mistCarry = 0;
+
+  constructor(
+    readonly rig: BottleRig,
+    readonly spray: SprayController,
+    readonly liquid: LiquidSim,
+    readonly mist: MistDriver,
+  ) {}
+
+  attach(part: keyof StageParts, object: THREE.Object3D | null) {
+    this.parts[part] = object;
+    this.rig.wake();
+  }
+
+  /** Lighter devices draw a share of the droplets. The timing of the spray never changes. */
+  setMistShare(share: number) {
+    this.mistShare = share;
+  }
+
+  dispose() {
+    this.liquid.dispose();
+    this.mist.dispose();
+  }
+
+  /**
+   * Advance everything. `reducedMotion` keeps the pump still and lets nothing fly. Returns
+   * whether this frame continued the one before, so its length says how fast the device draws.
+   */
+  step(delta: number, reducedMotion: boolean): boolean {
+    const { rig, spray, liquid, mist, parts } = this;
+    // The first frame after idling carries the whole idle time, and a hidden tab carries even
+    // more. Neither happened as far as the liquid is concerned.
+    const continuous = !this.asleep && delta > 0 && delta <= SUSPENDED;
+    const elapsed = continuous ? delta : 1 / 60;
+    const dt = Math.min(elapsed, MAX_STEP);
+    if (reducedMotion) rig.rest();
+    rig.step(dt, parts.tilt, parts.spin);
+    if (parts.ground) parts.ground.position.x = rig.shift.value;
+    this.mistCarry += spray.step(elapsed) * this.mistShare;
+    const droplets = Math.floor(this.mistCarry);
+    this.mistCarry -= droplets;
+    if (parts.actuator) parts.actuator.position.y = reducedMotion ? 0 : -ACTUATOR_TRAVEL * spray.travel;
+    if (parts.liquid) liquid.step(dt, parts.liquid, rig, spray.strokes);
+    if (reducedMotion) mist.system.clear();
+    mist.step(elapsed, reducedMotion ? 0 : droplets, parts.nozzle);
+    if (spray.active || mist.system.active) rig.keepAwake();
+    return continuous;
+  }
+
+  /** After drawing: whether another frame is needed. */
+  finish(): boolean {
+    const busy = this.rig.takeBusy();
+    this.asleep = !busy;
+    return busy;
   }
 }

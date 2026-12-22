@@ -12,6 +12,10 @@ export const BOTTLE = {
   radius: 0.66,
   /** Outer bottom of the glass. */
   base: -1.3,
+  /** How far the underside is hollowed, so the glass stands on a ring. */
+  punt: 0.05,
+  /** Radius of the ring it stands on. */
+  foot: 0.47,
   /** Rounded heel where the base meets the wall. */
   heel: 0.13,
   /** Height at which the wall starts to curve into the shoulder. */
@@ -30,7 +34,7 @@ export const BOTTLE = {
   /** Side wall thickness. */
   wall: 0.07,
   /** Inner floor: the glass under it is the heavy base. */
-  floor: -0.92,
+  floor: -0.97,
   /** Thick glass at the neck: the bore is much narrower than the outside. */
   innerNeckRadius: 0.255,
   /** How soft the shoulder is: 2 is an ellipse, higher is a fuller curve. */
@@ -63,6 +67,15 @@ function shoulder(inner: number, outer: number, bottom: number, top: number, pow
   });
 }
 
+/** The hollowed underside, from its centre out to the ring the bottle stands on. */
+function underside(steps = 14): ProfilePoint[] {
+  const { base, punt, foot } = BOTTLE;
+  return Array.from({ length: steps }, (_, index) => {
+    const t = index / steps;
+    return [foot * t, base + punt * (1 - t * t) ** 2] as const;
+  });
+}
+
 /** Outer surface of the glass, from the centre of the base up over the rolled lip. */
 export function outerProfile(): ProfilePoint[] {
   const { radius, base, heel, shoulder: s, neckBase, neckRadius, lipStart, lipRadius, lipTop, lip, innerNeckRadius, shoulderPower } = BOTTLE;
@@ -70,7 +83,7 @@ export function outerProfile(): ProfilePoint[] {
   const bead = (lipTop - lipStart) / 2;
   const rim = 0.02;
   return [
-    [0, base],
+    ...underside(),
     ...arc(radius - heel, base + heel, heel, -Math.PI / 2, 0, 14),
     ...shoulder(neckRadius + fillet, radius, s, neckBase, shoulderPower, 40),
     ...arc(neckRadius + fillet, neckBase + fillet, fillet, -Math.PI / 2, -Math.PI, 8).slice(1),
@@ -169,19 +182,59 @@ export function heightForVolume(table: VolumeTable, volume: number): number {
   return heights[low] + (heights[high] - heights[low]) * t;
 }
 
+/** Liquid level above the floor for a symbolic fill: nothing at all when the blend is empty. */
+export function liquidLevel(table: VolumeTable, fill: number): number {
+  return heightForVolume(table, table.volumes[table.volumes.length - 1] * Math.max(0, Math.min(1, fill)));
+}
+
 /**
- * Liquid level and the band boundaries, as heights above the floor. Each scent fills its share
- * of the poured volume, so a band in the narrow shoulder is taller than one in the body.
+ * Keeps the amount of liquid constant while the bottle leans. The surface stays level in the
+ * world, so in the leaning cavity it cuts each round slice along a chord; this finds where it
+ * must cross the bottle's axis for the liquid under it to have the volume that was poured.
  */
-export function liquidLevels(table: VolumeTable, fill: number, shares: readonly number[]): { level: number; bands: number[] } {
-  const full = table.volumes[table.volumes.length - 1];
-  const poured = full * Math.max(0.04, Math.min(1, fill));
-  let running = 0;
-  const bands = shares.map((share) => {
-    running += share;
-    return heightForVolume(table, poured * Math.min(1, running));
-  });
-  return { level: heightForVolume(table, poured), bands };
+export class TiltedCavity {
+  private readonly radii: Float64Array;
+  private readonly slice: number;
+  private readonly top: number;
+
+  constructor(private readonly slices = 160) {
+    const profile = innerProfile().slice().reverse();
+    this.top = BOTTLE.lip - BOTTLE.floor;
+    this.slice = this.top / slices;
+    this.radii = Float64Array.from({ length: slices }, (_, index) => cavityRadiusAt(BOTTLE.floor + (index + 0.5) * this.slice, profile));
+  }
+
+  /** Volume below a level surface crossing the axis at `height` in a bottle leaning by `tilt` radians. */
+  volumeBelow(height: number, tilt: number): number {
+    const lean = Math.tan(Math.min(1.2, Math.abs(tilt)));
+    let volume = 0;
+    for (let index = 0; index < this.slices; index += 1) {
+      const r = this.radii[index];
+      const above = (index + 0.5) * this.slice - height;
+      // Blend across the slice the surface passes through, so the volume varies smoothly.
+      if (lean * r < this.slice) {
+        volume += Math.PI * r * r * this.slice * Math.max(0, Math.min(1, 0.5 - above / this.slice));
+        continue;
+      }
+      const d = Math.max(-r, Math.min(r, above / lean));
+      volume += (r * r * Math.acos(d / r) - d * Math.sqrt(Math.max(0, r * r - d * d))) * this.slice;
+    }
+    return volume;
+  }
+
+  /** Where the surface crosses the axis, given the level the same liquid has standing upright. */
+  heightFor(upright: number, tilt: number): number {
+    if (upright <= 0 || Math.abs(tilt) < 1e-4) return upright;
+    const volume = this.volumeBelow(upright, 0);
+    let low = -BOTTLE.radius;
+    let high = this.top;
+    for (let step = 0; step < 22; step += 1) {
+      const middle = (low + high) / 2;
+      if (this.volumeBelow(middle, tilt) < volume) low = middle;
+      else high = middle;
+    }
+    return (low + high) / 2;
+  }
 }
 
 /**
