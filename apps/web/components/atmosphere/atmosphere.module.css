@@ -1,0 +1,37 @@
+.mist {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  transition: opacity 1600ms ease-out;
+}
+.mist[data-live="true"] { opacity: 1; }
+
+/*
+ * Cut-glass edge. A hairline that catches the light nearest the pointer.
+ * GlintField sets --gx and --gy on every element with data-glint.
+ */
+:global([data-glint]) { position: relative; }
+:global([data-glint])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, -200px), var(--glint, #fff3df), color-mix(in srgb, var(--glint-tint, #e2a45e) 70%, transparent) 38%, transparent 72%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms ease-out;
+}
+:global([data-glint][data-lit="true"])::after { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mist { transition: none; }
+  :global([data-glint])::after { content: none; }
+}
+:global(html[data-effects="reduced"]) :global([data-glint])::after { content: none; }

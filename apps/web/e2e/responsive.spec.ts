@@ -243,7 +243,7 @@ test.describe("secondary screens", () => {
         : null;
       const visibleBottom = mobileNavigationBox?.y ?? 500;
       expect(composerBox && composerBox.y >= 0 && composerBox.y + composerBox.height <= visibleBottom + 1).toBe(true);
-      const textareaBox = await composer.getByRole("textbox", { name: "Ask your fragrance advisor" }).boundingBox();
+      const textareaBox = await composer.getByRole("textbox", { name: "Ask Scentinel" }).boundingBox();
       expect(textareaBox?.height).toBeGreaterThanOrEqual(44);
     });
   }

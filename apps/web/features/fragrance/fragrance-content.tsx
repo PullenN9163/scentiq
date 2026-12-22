@@ -154,7 +154,7 @@ export function FragranceSkeleton() {
 
 function AskAboutThis({ id, name, brand }: { id: string; name: string; brand: string }) {
   const ask = useAsk();
-  return <Button size="sm" variant="text" className={styles.askAbout} onClick={() => ask({ fragranceId: id, name, brand })}>Ask about this</Button>;
+  return <Button size="sm" variant="text" className={styles.askAbout} onClick={() => ask({ fragranceId: id, name, brand })}>Ask Scentinel about this</Button>;
 }
 
 /** Discovery scores as words, when the sheet was opened from Discover. */

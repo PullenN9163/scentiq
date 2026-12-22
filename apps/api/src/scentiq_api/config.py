@@ -159,8 +159,8 @@ class Settings(BaseSettings):
     agent_timeout_seconds: float = Field(
         default=25, gt=0, le=25, validation_alias="AGENT_TIMEOUT_SECONDS"
     )
-    agent_prompt_version: Literal["scentiq-agent-v1"] = Field(
-        default="scentiq-agent-v1", validation_alias="AGENT_PROMPT_VERSION"
+    agent_prompt_version: Literal["scentiq-agent-v1", "scentiq-agent-v2"] = Field(
+        default="scentiq-agent-v2", validation_alias="AGENT_PROMPT_VERSION"
     )
     custom_image_container: str = Field(
         default="uploads", validation_alias="CUSTOM_IMAGE_CONTAINER"

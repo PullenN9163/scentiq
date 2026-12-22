@@ -60,7 +60,7 @@ export function Conversation({
 
   return (
     <div className={cn(styles.conversation, layout === "page" && styles.pageLayout)}>
-      <div className={styles.thread} role="region" aria-label="Conversation with Ask" aria-busy={streaming}>
+      <div className={styles.thread} role="region" aria-label="Conversation with Scentinel" aria-busy={streaming}>
         {empty ? (
           <div className={styles.empty}>
             <h2 className="at-title">What should we decide?</h2>
@@ -73,7 +73,7 @@ export function Conversation({
           </div>
         ) : null}
         {turns.map((turn) => (
-          <article key={turn.id} className={turn.role === "user" ? styles.user : styles.assistant} aria-label={turn.role === "user" ? "Your question" : "Ask's answer"}>
+          <article key={turn.id} className={turn.role === "user" ? styles.user : styles.assistant} aria-label={turn.role === "user" ? "Your question" : "Scentinel's answer"}>
             {turn.text ? <p className={turn.role === "user" ? styles.userText : cn("at-body", styles.answer)}>{turn.text}</p> : null}
             {turn.cards.map((card, index) => (
               <motion.div key={index} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={motionTokens.quick}>
@@ -107,7 +107,7 @@ export function Conversation({
             maxLength={2000}
             value={draft}
             disabled={!authenticated}
-            placeholder={authenticated ? "Ask about your collection" : "Sign in to ask ScentIQ"}
+            placeholder={authenticated ? "Ask about your collection" : "Sign in to ask Scentinel"}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(draft); }

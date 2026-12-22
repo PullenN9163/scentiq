@@ -1,5 +1,6 @@
 import { SignedIn, SignedOut } from "@clerk/nextjs";
 import { ArrowRight, BarChart3, Beaker, CalendarDays, CloudSun, Compass, Sparkles } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppearanceControl } from "@/components/ui/theme-provider";
 import { AtelierLanding } from "@/features/landing/atelier-landing";
@@ -7,6 +8,20 @@ import { isAtelierEnabled } from "@/lib/atelier-flag";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+
+/** The share image needs an absolute address, which is only known at run time. */
+export function generateMetadata(): Metadata {
+  const title = "ScentIQ: know what to wear from the bottles you own";
+  const description = "Catalog, plan and monitor your fragrance collection. ScentIQ picks a scent for your weather, your calendar and your taste.";
+  const origin = process.env["PUBLIC_APP_URL"];
+  return {
+    ...(origin && URL.canParse(origin) ? { metadataBase: new URL(origin) } : {}),
+    title,
+    description,
+    openGraph: { title, description, type: "website", siteName: "ScentIQ", images: [{ url: "/landing/share.png", width: 1200, height: 630, alt: "Five perfume bottles on a dark shelf, one of them lit." }] },
+    twitter: { card: "summary_large_image", title, description, images: ["/landing/share.png"] },
+  };
+}
 
 const features = [
   [Sparkles, "Collection", "One considered view of every bottle, decant, and sample."],

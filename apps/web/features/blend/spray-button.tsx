@@ -40,7 +40,7 @@ export function SprayButton({ spray, status, disabled, still }: { spray: SprayCo
     <div className={styles.spray}>
       <button type="button" className={styles.sprayButton} data-status={status} disabled={disabled} aria-describedby={hint} {...press}>
         <SprayCan aria-hidden="true" />
-        Spray preview
+        <span className={styles.sprayLabel}>Spray preview</span>
       </button>
       <span id={hint} className={styles.sprayHint}>{still && note ? note : rest}</span>
       <span className="sr-only" role="status">{note}</span>

@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { searchOwnCollection } from "@/lib/server/collection-search";
 
-const destinations = [["Today", "/dashboard"], ["My Week", "/week"], ["Collection", "/collection"], ["Layering Lab", "/layering"], ["Discover", "/discover"], ["Insights", "/insights"], ["Ask ScentIQ", "/agent"], ["Settings", "/settings"]];
+const destinations = [["Today", "/dashboard"], ["My Week", "/week"], ["Collection", "/collection"], ["Layering Lab", "/layering"], ["Discover", "/discover"], ["Insights", "/insights"], ["Ask Scentinel", "/agent"], ["Settings", "/settings"]];
 export function CommandMenu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);

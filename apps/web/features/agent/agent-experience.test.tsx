@@ -23,7 +23,7 @@ describe("AgentExperience", () => {
     vi.stubGlobal("fetch", fetcher);
     const user = userEvent.setup();
     render(<AgentExperience authenticated />);
-    await user.type(screen.getByRole("textbox", { name: "Ask your fragrance advisor" }), "What is my most worn fragrance?");
+    await user.type(screen.getByRole("textbox", { name: "Ask Scentinel" }), "What is my most worn fragrance?");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByText("You have recorded three wears.")).toBeVisible());
     expect(fetcher.mock.calls[0][0]).toBe("/api/agent/chat");
@@ -36,7 +36,7 @@ describe("AgentExperience", () => {
   it("keeps Shift+Enter as a newline and disables an unauthenticated composer", async () => {
     const user = userEvent.setup();
     const view = render(<AgentExperience authenticated />);
-    const input = screen.getByRole("textbox", { name: "Ask your fragrance advisor" });
+    const input = screen.getByRole("textbox", { name: "Ask Scentinel" });
     await user.type(input, "Dinner");
     await user.keyboard("{Shift>}{Enter}{/Shift}");
     expect(input).toHaveValue("Dinner\n");

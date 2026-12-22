@@ -24,7 +24,7 @@ it("renders the Atelier landing when the Atelier flag is on, and the current pag
   vi.stubEnv("SCENTIQ_ATELIER_UI_ENABLED", "true");
   try {
     const { unmount } = render(<Home />);
-    expect(screen.getByRole("heading", { level: 1, name: "Wear the scent your day calls for." })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Every bottle has its day." })).toBeVisible();
     expect(screen.queryByText(/your life already has a rhythm/i)).not.toBeInTheDocument();
     unmount();
   } finally {

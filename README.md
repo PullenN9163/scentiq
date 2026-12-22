@@ -2,7 +2,7 @@
 
 ScentIQ is a fragrance intelligence application with a Next.js frontend, a FastAPI API, a source-backed PostgreSQL fragrance catalog and collection model, and an Azure Container Apps deployment foundation.
 
-Members sign in with Clerk and own persistent profiles, preferences, collections, wear history and private custom fragrances. The shared catalog combines audited Fragrantica, Parfumo and Luckyscent-derived listings while preserving source identity. Today shows a live Open-Meteo forecast for the member's saved location and today's events from connected Google and Outlook calendars, and My Week plans each day's fragrance around that forecast and those events. Today and My Week share persisted backend scoring, decisions and wear feedback. Ask ScentIQ streams grounded tool-backed advice through a configurable Azure OpenAI Responses provider, with deterministic fallback when the provider is unavailable.
+Members sign in with Clerk and own persistent profiles, preferences, collections, wear history and private custom fragrances. The shared catalog combines audited Fragrantica, Parfumo and Luckyscent-derived listings while preserving source identity. Today shows a live Open-Meteo forecast for the member's saved location and today's events from connected Google and Outlook calendars, and My Week plans each day's fragrance around that forecast and those events. Today and My Week share persisted backend scoring, decisions and wear feedback. Scentinel streams grounded tool-backed advice through a configurable Azure OpenAI Responses provider, with deterministic fallback when the provider is unavailable.
 
 Members can upload private images for custom fragrances. Layering Lab builds goal-aware pairs and three-fragrance stacks, and saves wear/rating history. Notification delivery remains future work. See the [wear intelligence architecture](docs/architecture/wear-intelligence.md) for scoring and persistence. The [calendar and weather runbook](docs/runbooks/calendar-and-weather.md) covers provider setup. See the [authenticated application architecture](docs/architecture/authenticated-personal-application.md) for the current boundaries and runtime contracts, the [catalog import runbook](docs/runbooks/catalog-import.md) for source and operator controls, and the [Milestones 2 and 3 architecture](docs/architecture/milestones-2-3-persistence-and-azure.md) for the persistence and Azure foundation beneath them.
 
@@ -115,7 +115,7 @@ uv run --directory apps/api pytest -m integration
 
 ## Authentication
 
-ScentIQ is an invite-only authenticated application. Clerk is the identity provider; the browser talks only to Next.js, which calls the internally hosted FastAPI service.
+ScentIQ is an authenticated application with open sign-up. Clerk is the identity provider; the browser talks only to Next.js, which calls the internally hosted FastAPI service.
 
 Running the app signed in requires a Clerk application and the variables listed in `.env.example`. Two are easy to miss:
 

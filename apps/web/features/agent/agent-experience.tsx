@@ -66,7 +66,7 @@ export function AgentExperience({ authenticated }: { authenticated: boolean }) {
 
   return (
     <section className="page agent-page">
-      <PageHeader eyebrow="Your fragrance advisor" title="Ask ScentIQ" description="Choose what to wear, explore your collection, or build a thoughtful layering stack." />
+      <PageHeader eyebrow="ScentIQ's fragrance intelligence" title="Ask Scentinel" description="Choose what to wear, explore your collection, or build a thoughtful layering stack." />
       <p className="muted">Recommendations come from your collection and ScentIQ’s scoring. Your conversation stays in this session.</p>
       <div className="agent-shell">
         <div className="conversation" role="region" aria-label="Fragrance conversation" aria-busy={streaming}>
@@ -82,7 +82,7 @@ export function AgentExperience({ authenticated }: { authenticated: boolean }) {
         </div>
         <div className="quick-prompts" aria-label="Suggested questions">{prompts.map(([label, text]) => <button key={label} disabled={!authenticated || streaming} onClick={() => void ask(text)}>{label}</button>)}</div>
         <form className="agent-composer" onSubmit={(event) => { event.preventDefault(); void ask(draft); }}>
-          <label htmlFor="advisor-question" className="sr-only">Ask your fragrance advisor</label>
+          <label htmlFor="advisor-question" className="sr-only">Ask Scentinel</label>
           <textarea ref={composer} id="advisor-question" rows={2} maxLength={2000} value={draft} disabled={!authenticated || streaming} placeholder={authenticated ? "What should I wear to dinner tonight?" : "Sign in to ask ScentIQ"} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(draft); } }} />
           {streaming ? <Button type="button" variant="secondary" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" /> Stop</Button> : <Button type="submit" disabled={!authenticated || !draft.trim()}><Send size={16} aria-hidden="true" /> Send</Button>}
           <small className="muted">Enter to send · Shift+Enter for a new line</small>

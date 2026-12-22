@@ -10,7 +10,7 @@ Operational procedures for ScentIQ authentication, member provisioning and accou
 
 ## One-time Clerk setup
 
-1. **Restrict enrolment.** The private beta is invite-only. In Clerk, disable public sign-up and add members by invitation or allowlist.
+1. **Open enrolment.** Anyone can create an account, and the landing page sends new visitors to `/sign-up`. In Clerk, allow public sign-up. To close enrolment again, turn public sign-up off in Clerk; the landing page button then leads to a form that refuses new members, so change it to `/sign-in` as well.
 2. **Enable sign-in methods.** Google and passwordless email codes.
 3. **Add the JWT template claim.** This step is mandatory.
 
