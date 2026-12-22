@@ -75,9 +75,10 @@
   box-shadow: none;
 }
 
-.clerkHidden {
-  display: none;
-}
+/* The page has its own heading for the first step. Clerk's heading stays everywhere else, because it
+   carries the message: closed sign-up, the emailed code, a new password. */
+:global(:is(.cl-signIn-start, .cl-signUp-start)) .clerkHeader { display: none; }
+.clerk .clerkTitle { color: var(--ink); font: 400 24px/1.15 var(--font-serif); letter-spacing: -0.015em; }
 
 .clerkPrimary,
 .clerkSocial {

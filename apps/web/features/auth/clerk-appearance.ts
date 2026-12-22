@@ -6,8 +6,8 @@ const formPage = {
     rootBox: styles.clerkRoot,
     cardBox: styles.clerkRoot,
     card: styles.clerkCard,
-    headerTitle: styles.clerkHidden,
-    headerSubtitle: styles.clerkHidden,
+    header: styles.clerkHeader,
+    headerTitle: styles.clerkTitle,
     footer: styles.clerkFooter,
   },
 };
