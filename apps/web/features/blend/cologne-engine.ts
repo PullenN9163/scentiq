@@ -232,6 +232,8 @@ export class LiquidSim {
   }));
   private readonly scratch = { centre: new THREE.Vector3(), velocity: new THREE.Vector3(), accel: new THREE.Vector3(), at: new THREE.Vector3() };
 
+  private labelTurn = 0;
+
   /** `simple` devices get one even tint, without the plume of a scent mixing in. */
   constructor(private readonly simple = false, private readonly random: () => number = Math.random) {
     const n = this.water.size;
@@ -259,6 +261,11 @@ export class LiquidSim {
   /** Current height of the liquid standing upright, above the floor. */
   get height(): number {
     return this.level.value;
+  }
+
+  /** How far round the glass the label is turned to face the viewer. */
+  setLabelTurn(turn: number) {
+    this.labelTurn = turn;
   }
 
   /** New contents. A scent joining others pours in as a plume that diffuses into the blend. */
@@ -298,6 +305,8 @@ export class LiquidSim {
     springTo(this.level, target.level, 26, 10.2, dt);
     const settledLevel = Math.abs(this.level.value - target.level) < 1e-4 && Math.abs(this.level.velocity) < 1e-3;
     if (settledLevel) this.level.value = target.level;
+    // An empty bottle has no surface to slosh.
+    frame.visible = this.level.value > 0.002;
 
     // Where the liquid's centre of mass is, and how hard the bottle is accelerating it.
     frame.updateWorldMatrix(true, false);
@@ -337,7 +346,7 @@ export class LiquidSim {
       const ax = this.accel.x * fx.x + this.accel.z * fx.z;
       const az = this.accel.x * fz.x + this.accel.z * fz.z;
       // Shallow liquid cannot rise further than it is deep.
-      const tallest = Math.min(WATER_MAX_HEIGHT, Math.max(0.02, this.level.value * 0.8));
+      const tallest = Math.min(WATER_MAX_HEIGHT, Math.max(0.002, this.level.value * 0.8));
       water.step(dt, ax * SLOSH_GAIN, az * SLOSH_GAIN, GRAVITY, waveSpeed, WATER_DAMPING + (rig.dragging ? 0 : FINE_DAMPING * (1 - clamp(this.energy / FINE_ENERGY, 0, 1))), tallest, WATER_SMOOTHING);
     }
     const energy = (this.energy = water.energy(GRAVITY));
@@ -356,6 +365,7 @@ export class LiquidSim {
     );
     uniforms.uBottom.value.set(0, BOTTLE.floor, 0).applyMatrix4(world);
     const axis = uniforms.uAxis.value.set(0, 1, 0).transformDirection(world);
+    uniforms.uLabel.value.set(Math.sin(this.labelTurn), 0, Math.cos(this.labelTurn)).transformDirection(world);
     // Leaning changes where a level surface crosses the axis; the amount of liquid never changes.
     uniforms.uLevel.value = this.cavity.heightFor(this.level.value, Math.acos(clamp(axis.y, -1, 1)));
     uniforms.uCavity.value = Math.max(0.1, cavityRadiusAt(BOTTLE.floor + clamp(this.level.value, 0.14, 1.9), PROFILE) - 0.006);

@@ -1,56 +1,55 @@
 /**
- * The bottle's lettering, screen-printed straight onto the glass: the scents in small warm-white
- * capitals over an etched wordmark. It is quiet branding, not a readout; the match, the split and
- * the full names are in the page beside it. Drawn on a transparent canvas at print resolution.
+ * The bottle's label: a plain piece of ivory paper carrying the blend's name in dark ink over a
+ * small wordmark. Paper is opaque, so the name reads the same over any liquid. The scents, the
+ * match and the split are in the page beside it. Drawn on a canvas at print resolution.
  */
+
+import { BOTTLE } from "./bottle-geometry";
 
 export type LabelFonts = { serif: string; sans: string };
 
 export const LABEL_WIDTH = 2048;
-export const LABEL_HEIGHT = 1024;
+export const LABEL_HEIGHT = 1120;
 
-/** Screen-printing ink: warm white, which reads on every tint and on empty glass. */
-export const INK = "rgba(250, 243, 230, 0.94)";
-/** Etched glass: white light scattered by the frosted surface, partly see-through. */
-export const ETCH = "rgba(255, 250, 240, 0.74)";
+/** Where the paper sits on the glass: how far it wraps (radians), its middle and its height. */
+export const LABEL_RADIUS = BOTTLE.radius + 0.003;
+export const LABEL_ARC = 1.62;
+/** Halfway up the glass, from its foot to the base of the neck. */
+export const LABEL_Y = (BOTTLE.base + BOTTLE.neckBase) / 2;
+export const LABEL_TALL = (LABEL_ARC * LABEL_RADIUS * LABEL_HEIGHT) / LABEL_WIDTH;
 
-/** Text stays in the middle of the wrap, where the curve still faces the viewer. */
-const TEXT_WIDTH = LABEL_WIDTH * 0.64;
-const NAME_MAX = 112;
-const NAME_MIN = 72;
+/** Warm ivory stock. */
+export const PAPER = "#f2eadb";
+/** Near-black brown ink: over 12:1 on the paper. */
+export const INK = "#2a221a";
+/** The same ink, lighter, for what is secondary. */
+export const FAINT_INK = "rgba(42, 34, 26, 0.72)";
 
+const CORNER = 36;
+const NAME = { width: LABEL_WIDTH * 0.84, height: 690, max: 310, min: 124, lineHeight: 1.06 } as const;
+const WORDMARK = 74;
+/**
+ * Names are set at the size the page's heading uses and scaled up: at their full size on the
+ * canvas the serif would switch to its display cut, whose hairlines vanish on a small bottle.
+ */
+const SCALE = 11;
+
+type Measure = { measureText(text: string): { width: number } };
 type Ctx = Pick<
   CanvasRenderingContext2D,
-  "font" | "fillStyle" | "textAlign" | "textBaseline" | "measureText" | "fillText" | "clearRect" | "fillRect"
-> & { letterSpacing?: string; shadowColor?: string; shadowBlur?: number };
-
-/** Largest font size, between min and max, at which the text fits the width. */
-export function fitFontSize(
-  ctx: Pick<CanvasRenderingContext2D, "font" | "measureText">,
-  text: string,
-  maxWidth: number,
-  font: (size: number) => string,
-  max: number,
-  min: number,
-): number {
-  for (let size = max; size > min; size -= 4) {
-    ctx.font = font(size);
-    if (ctx.measureText(text).width <= maxWidth) return size;
-  }
-  ctx.font = font(min);
-  return min;
-}
+  "font" | "fillStyle" | "textAlign" | "textBaseline" | "measureText" | "fillText" | "clearRect" | "fillRect" | "beginPath" | "roundRect" | "fill" | "save" | "restore" | "scale"
+> & { letterSpacing?: string };
 
 /** Trim text with an ellipsis until it fits. */
-export function ellipsize(ctx: Pick<CanvasRenderingContext2D, "measureText">, text: string, maxWidth: number): string {
+export function ellipsize(ctx: Measure, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let cut = text;
   while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
   return `${cut.trimEnd()}…`;
 }
 
-/** Break a name over at most `lines` lines at its spaces; only the last can need an ellipsis. */
-export function wrapName(ctx: Pick<CanvasRenderingContext2D, "measureText">, name: string, maxWidth: number, lines = 2): string[] {
+/** Break a name over at most `lines` lines at its spaces, with an ellipsis where it still does not fit. */
+export function wrapName(ctx: Measure, name: string, maxWidth: number, lines = 2): string[] {
   const words = name.split(/\s+/).filter(Boolean);
   const out: string[] = [];
   let line = "";
@@ -67,44 +66,61 @@ export function wrapName(ctx: Pick<CanvasRenderingContext2D, "measureText">, nam
   return line ? [...out, ellipsize(ctx, line, maxWidth)] : out;
 }
 
-export function drawLabel(ctx: Ctx, names: readonly string[], fonts: LabelFonts): void {
+export type NameBox = { width: number; height: number; max: number; min: number; lineHeight: number };
+
+/** The largest type at which the whole name fits its box, over as many lines as that takes. */
+export function fitName(measure: (text: string, size: number) => number, name: string, box: NameBox): { size: number; lines: string[] } {
+  const at = (size: number) =>
+    wrapName({ measureText: (text) => ({ width: measure(text, size) }) }, name, box.width, Math.max(1, Math.floor(box.height / (size * box.lineHeight))));
+  const step = Math.max(0.5, box.max / 80);
+  for (let size = box.max; size > box.min; size -= step) {
+    const lines = at(size);
+    const whole = lines.join(" ") === name.split(/\s+/).filter(Boolean).join(" ");
+    if (whole) return { size, lines };
+  }
+  return { size: box.min, lines: at(box.min) };
+}
+
+/** Paint the label. Without a name (an empty bottle) it carries only the wordmark. */
+export function drawLabel(ctx: Ctx, name: string | null, fonts: LabelFonts): void {
   const middle = LABEL_WIDTH / 2;
   ctx.clearRect(0, 0, LABEL_WIDTH, LABEL_HEIGHT);
+  ctx.fillStyle = PAPER;
+  ctx.beginPath();
+  ctx.roundRect(2, 2, LABEL_WIDTH - 4, LABEL_HEIGHT - 4, CORNER);
+  ctx.fill();
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // All names share one size, so the block reads as one print. A name too long for a line wraps.
-  const upper = names.slice(0, 3).map((name) => name.trim().toLocaleUpperCase()).filter(Boolean);
-  const font = (size: number) => `600 ${size}px ${fonts.sans}`;
-  let size = NAME_MAX;
-  for (const name of upper) {
-    ctx.letterSpacing = `${Math.round(size * 0.1)}px`;
-    size = Math.min(size, fitFontSize(ctx, name, TEXT_WIDTH, font, size, NAME_MIN));
+  const text = name?.trim() ?? "";
+  let wordmarkY = LABEL_HEIGHT / 2 + WORDMARK * 0.36;
+  if (text) {
+    const font = (size: number) => `400 ${(size / SCALE).toFixed(2)}px ${fonts.serif}`;
+    const { size, lines } = fitName((part, at) => {
+      ctx.font = font(at);
+      return ctx.measureText(part).width * SCALE;
+    }, text, NAME);
+    ctx.font = font(size);
+    ctx.fillStyle = INK;
+    const lineHeight = size * NAME.lineHeight;
+    // Centred on the letters themselves in the space above the rule.
+    let y = 452 - ((lines.length - 1) * lineHeight) / 2 + size * 0.3;
+    ctx.save();
+    ctx.scale(SCALE, SCALE);
+    for (const line of lines) {
+      ctx.fillText(line, middle / SCALE, y / SCALE);
+      y += lineHeight;
+    }
+    ctx.restore();
+    ctx.fillStyle = FAINT_INK;
+    ctx.fillRect(middle - 70, 856, 140, 5);
+    wordmarkY = 984;
   }
-  ctx.font = font(size);
-  ctx.letterSpacing = `${Math.round(size * 0.1)}px`;
-  const lines = upper.flatMap((name) => wrapName(ctx, name, TEXT_WIDTH));
-  const lineHeight = size * 1.42;
-  const wordmark = 66;
-  const gap = lines.length ? 108 : 0;
-  let y = (LABEL_HEIGHT - (lines.length * lineHeight + gap + wordmark)) / 2 + size * 0.8;
 
-  // The print's own faint shadow on the liquid behind it, which keeps it readable on a pale blend.
-  ctx.shadowColor = "rgba(38, 26, 12, 0.55)";
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = INK;
-  for (const line of lines) {
-    ctx.fillText(line, middle, y);
-    y += lineHeight;
-  }
-
-  ctx.fillStyle = ETCH;
-  if (lines.length) ctx.fillRect(middle - 44, y - size * 0.42, 88, 3);
-  y += gap - size * 0.3;
-  ctx.font = `500 ${wordmark}px ${fonts.sans}`;
-  ctx.letterSpacing = `${Math.round(wordmark * 0.42)}px`;
+  ctx.fillStyle = FAINT_INK;
+  ctx.font = `600 ${WORDMARK}px ${fonts.sans}`;
+  ctx.letterSpacing = `${Math.round(WORDMARK * 0.36)}px`;
   // Letter spacing trails the last letter; half of it back keeps the word centred.
-  ctx.fillText("SCENTIQ", middle + wordmark * 0.21, y);
+  ctx.fillText("SCENTIQ", middle + WORDMARK * 0.18, wordmarkY);
   ctx.letterSpacing = "0px";
-  ctx.shadowBlur = 0;
 }

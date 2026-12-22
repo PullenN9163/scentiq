@@ -81,6 +81,19 @@ describe("BlendStudio saving and wearing", () => {
   const ids = [owned[0].fragrance.id, owned[1].fragrance.id];
   const saved = (id: string, members: string[]) => ({ id, name: "Amber Dusk", notes: null, wear_count: 0, average_rating: null, last_worn_at: null, created_at: "2026-11-01T00:00:00Z", suggestion: { items: members.map((fragrance, index) => ({ fragrance: owned.find((item) => item.fragrance.id === fragrance)!.fragrance, role: "anchor", application_order: index + 1, suggested_sprays: 1 })), mode: "balanced", goal: null } }) as unknown as import("@/types/layering").SavedLayeringStack;
 
+  it("labels the bottle with a lone scent's name, then the blend's", async () => {
+    const user = userEvent.setup();
+    render(<BlendStudio owned={owned} saved={[saved("existing-blend", ids)]} start={initialBlend()} />);
+    const label = () => [...(screen.queryByTestId("flask-label")?.querySelectorAll("text") ?? [])].map((line) => line.textContent).join(" ");
+    const shelf = screen.getByRole("list", { name: "Your shelf" });
+    expect(label()).toBe("");
+    await user.click(within(shelf).getByRole("button", { name: "Add Cedar Drift" }));
+    expect(label()).toBe("Cedar Drift");
+    await user.click(within(shelf).getByRole("button", { name: "Add Amber Hour" }));
+    expect(label()).toBe("Amber Dusk");
+    expect(screen.getByRole("heading", { name: "Amber Dusk" })).toBeInTheDocument();
+  });
+
   it("saves the flask under a generated name and reports the save", async () => {
     const user = userEvent.setup();
     layering.saveLayerStack.mockResolvedValue({ id: "new-blend" });

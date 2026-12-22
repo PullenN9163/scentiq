@@ -133,6 +133,17 @@ describe("conductor", () => {
 });
 
 describe("liquid", () => {
+  it("draws nothing in an empty bottle, and shows again once a scent is poured", () => {
+    const env = bottle(60, 0);
+    env.advance(0.2);
+    const body = env.conductor.parts.liquid!;
+    expect(body.visible).toBe(false);
+    env.liquid.setTarget({ level: liquidLevel(table, 0.4), density: amber, added: null }, false);
+    env.rig.wake();
+    env.advance(0.5);
+    expect(body.visible).toBe(true);
+  });
+
   it.each([30, 60, 120])("leans calmly in a firm drag and comes level again at %i fps", (fps) => {
     const env = bottle(fps);
     env.settle();

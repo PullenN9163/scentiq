@@ -117,6 +117,7 @@ test.describe("Blend Studio spray", () => {
     await expect(page.locator("canvas")).toHaveCount(0);
     const drawing = page.locator("svg[data-spraying]");
     await expect(drawing).toBeVisible();
+    await expect(page.getByTestId("flask-label")).toHaveText(/Amber\s*Dusk/);
     await expect(page.getByRole("list", { name: "Recipe, in application order" })).toContainText("2 sprays");
     await status(page).hover();
     await page.mouse.down();

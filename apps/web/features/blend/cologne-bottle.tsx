@@ -23,7 +23,7 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
-/** The page's own type families (set on <html>), so the bottle's print matches the studio. */
+/** The page's own type families (set on <html>), so the bottle's label matches the studio. */
 function labelFonts(element: Element) {
   const style = getComputedStyle(element);
   return {
@@ -41,7 +41,7 @@ function labelFonts(element: Element) {
 export function CologneBottle({
   layers,
   fill,
-  names,
+  name,
   added,
   spray,
   spraying,
@@ -50,8 +50,8 @@ export function CologneBottle({
   /** What is in the bottle, in application order. */
   layers: readonly FlaskLayer[];
   fill: number;
-  /** Scent names for the print on the glass. */
-  names: readonly string[];
+  /** What the label says: the blend's name, or nothing on an empty bottle. */
+  name: string | null;
   /** The scent that has just joined, which pours in as a plume of its colour. */
   added: string | null;
   spray: SprayController;
@@ -63,7 +63,7 @@ export function CologneBottle({
   const onLost = useCallback(() => setLost(true), []);
   // Client-only capability check; the server and first paint use the drawing.
   const canRender = useSyncExternalStore(() => () => {}, webglAvailable, () => false);
-  const flask = <Flask layers={layers} fill={fill} spraying={spraying} />;
+  const flask = <Flask layers={layers} name={name} fill={fill} spraying={spraying} />;
   if (!canRender || lost) return flask;
   const colorOf = (accord: AccordKey) =>
     resolveColor(wrapper.current ?? document.documentElement, `--chart-${accord === "neutral" ? "musk" : accord}`);
@@ -74,7 +74,7 @@ export function CologneBottle({
           layers={layers as readonly BottleLayer[]}
           colorOf={colorOf}
           fill={fill}
-          names={names}
+          name={name}
           added={added}
           spray={spray}
           reducedMotion={reducedMotion}

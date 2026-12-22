@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BOTTLE } from "./bottle-geometry";
+import { LABEL_ARC, LABEL_TALL, LABEL_Y } from "./cologne-label";
 
 /**
  * The liquid's material: three's physical material, with its colour and clipping rewritten so the
@@ -30,6 +31,8 @@ export type LiquidUniforms = {
   uBottom: { value: THREE.Vector3 };
   /** Bottle's up axis, world space. */
   uAxis: { value: THREE.Vector3 };
+  /** From the axis toward the middle of the label, world space. */
+  uLabel: { value: THREE.Vector3 };
   /** Where the level surface crosses the bottle's axis, above the floor. */
   uLevel: { value: number };
   /** What the blend absorbs of red, green and blue, per scene unit of depth. */
@@ -57,6 +60,7 @@ export function createLiquidUniforms(): LiquidUniforms {
     uCavity: { value: BOTTLE.radius - BOTTLE.wall },
     uBottom: { value: new THREE.Vector3() },
     uAxis: { value: new THREE.Vector3(0, 1, 0) },
+    uLabel: { value: new THREE.Vector3(0, 0, 1) },
     uLevel: { value: 0.1 },
     uTint: { value: new THREE.Vector3() },
     uPlumes: { value: Array.from({ length: PLUMES }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -93,6 +97,7 @@ uniform float uVortex;
 uniform float uCavity;
 uniform vec3 uBottom;
 uniform vec3 uAxis;
+uniform vec3 uLabel;
 uniform float uLevel;
 uniform vec3 uTint;
 uniform vec4 uPlumes[${PLUMES}];
@@ -205,6 +210,8 @@ const LIQUID_LIGHT = /* glsl */ `
   #ifdef ENVMAP_TYPE_PMREM
     liqBehind += textureLod(envMap, envMapRotation * liqExit, roughnessToMip(0.5)).rgb * envMapIntensity * ${SEE_THROUGH.toFixed(2)};
   #endif
+  // The back of the paper label, where the ray meets it on the far side: it hides the light.
+  liqBehind = mix(liqBehind, vec3(0.4, 0.36, 0.3), liqPaper);
   // What is seen through the liquid, plus a little light scattered inside it.
   vec3 liqLight = (liqBehind + vec3(1.0, 0.97, 0.92) * ${INSCATTER.toFixed(2)} * (0.55 + 0.45 * liqGlow)) * liqT;
 
@@ -269,17 +276,23 @@ const LIQUID_LIGHT_BODY = /* glsl */ `
   float c = dot(oP, oP) - ${LIQUID_RADIUS.toFixed(3)} * ${LIQUID_RADIUS.toFixed(3)};
   float liqPath = max((-b + sqrt(max(b * b - a * c, 0.0))) / a, 0.0);
   vec3 liqExit = liqLeave(liqDir, -normalize(oP + dP * liqPath));
+  vec3 wall = oP + dP * liqPath;
+  float wallHeight = dot(o, uAxis) + dot(liqDir, uAxis) * liqPath;
+  float liqPaper = (1.0 - smoothstep(-0.012, 0.012, abs(wallHeight - ${(LABEL_Y - BOTTLE.floor).toFixed(4)}) - ${(LABEL_TALL / 2).toFixed(4)}))
+    * smoothstep(-0.012, 0.012, dot(normalize(wall + 1e-5), uLabel) - ${Math.cos(LABEL_ARC / 2).toFixed(4)});
   float rise = dot(liqDir, uAxis);
   float height = dot(o, uAxis);
   if (rise > 1e-4 && (uLevel - height) / rise < liqPath) {
     // Up through the surface: seen from below it is mostly a mirror.
     float top = max((uLevel - height) / rise, 0.0);
+    liqPaper *= 1.0 - smoothstep(0.0, 0.3, liqPath - top);
     liqExit = mix(liqExit, liqLeave(liqDir, -uAxis), smoothstep(0.0, 0.3, liqPath - top));
     liqPath = top;
   } else if (rise < -1e-4 && -height / rise < liqPath) {
     // Down into the heavy glass base. The view swings over gradually, as it does round the
     // curved foot of the cavity, so no hard line crosses the liquid.
     float floorAt = max(-height / rise, 0.0);
+    liqPaper = 0.0;
     liqExit = normalize(mix(liqExit, liqDir, smoothstep(0.0, 0.5, liqPath - floorAt)));
     liqPath = floorAt;
   }
@@ -304,6 +317,7 @@ const LIQUID_LIGHT_CAP = /* glsl */ `
   float liqNear = 0.0;
   float liqFar = length(vLiqWorld - cameraPosition);
   float liqGlow = 0.6;
+  float liqPaper = 0.0;
   float liqEdge = 1.0;
   ${LIQUID_LIGHT}
 }

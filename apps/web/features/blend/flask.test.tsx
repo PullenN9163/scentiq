@@ -24,5 +24,13 @@ describe("still flask", () => {
   it("is empty when nothing is chosen", () => {
     render(<Flask layers={[]} fill={0} />);
     expect(screen.queryByTestId("flask-liquid")).toBeNull();
+    expect(screen.queryByTestId("flask-label")).toBeNull();
+  });
+
+  it("carries the blend's name on its label, over two lines when it is long", () => {
+    render(<Flask layers={layers} name="Amber Dusk at Midnight" fill={0.85} />);
+    const lines = [...screen.getByTestId("flask-label").querySelectorAll("text")].map((line) => line.textContent);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(" ")).toBe("Amber Dusk at Midnight");
   });
 });

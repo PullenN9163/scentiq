@@ -160,6 +160,8 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const existing = savedMatch;
   const suggestedName = suggestedTitle([...state.ids].sort(), layers.map((layer) => layer.accord));
   const title = state.ids.length === 0 ? "Choose your first fragrance" : state.ids.length === 1 ? "Now choose a second" : (saved.find((entry) => entry.id === savedId)?.name ?? suggestedName);
+  // The bottle's label: the blend's name, or the scent's own while it is alone.
+  const labelName = state.ids.length >= 2 ? title : (chosen[0]?.name ?? null);
 
   // An empty bottle has nothing to spray.
   const filled = state.ids.length > 0;
@@ -315,7 +317,7 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
           <CologneBottle
             layers={layers}
             fill={fill}
-            names={(items ? items.map((item) => item.fragrance.name) : chosen.map((fragrance) => fragrance.name))}
+            name={labelName}
             added={state.lastAdded}
             spray={spray}
             spraying={spraying}

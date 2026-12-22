@@ -1,5 +1,6 @@
 import type { AccordKey } from "@/lib/accord";
 
+import { INK, PAPER, fitName } from "./cologne-label";
 import type { SprayStatus } from "./spray-control";
 import styles from "./blend.module.css";
 
@@ -31,8 +32,10 @@ export function mixedColor(layers: readonly FlaskLayer[]): string {
  * liquid as the 3D bottle and answers the same spray button. Decorative; the recipe beside it
  * says everything in text.
  */
-export function Flask({ layers, fill = 1, spraying = "idle" }: { layers: readonly FlaskLayer[]; fill?: number; spraying?: SprayStatus }) {
+export function Flask({ layers, name = null, fill = 1, spraying = "idle" }: { layers: readonly FlaskLayer[]; name?: string | null; fill?: number; spraying?: SprayStatus }) {
   const top = surfaceTop(fill);
+  // No canvas to measure with: serif letters average a little over half their size in width.
+  const label = name ? fitName((text, size) => text.length * size * 0.54, name, { width: 92, height: 42, max: 18, min: 9, lineHeight: 1.1 }) : null;
   return (
     <svg className={styles.flask} viewBox="0 0 260 280" aria-hidden="true" focusable="false" data-spraying={spraying}>
       <defs>
@@ -48,6 +51,14 @@ export function Flask({ layers, fill = 1, spraying = "idle" }: { layers: readonl
         ) : null}
         <rect x="50" y="116" width="6" height="122" rx="3" fill="#fff" opacity="0.16" />
       </g>
+      {label ? (
+        <g data-testid="flask-label">
+          <rect x="48" y="139" width="104" height="54" rx="2" fill={PAPER} />
+          {label.lines.map((line, index) => (
+            <text key={index} className={styles.flaskLabel} x="100" y={166 + label.size * 0.32 + (index - (label.lines.length - 1) / 2) * label.size * 1.1} fontSize={label.size} fill={INK} textAnchor="middle">{line}</text>
+          ))}
+        </g>
+      ) : null}
       <path d={BODY} fill="none" style={{ stroke: "var(--glass-edge)" }} strokeWidth="2.5" />
       <rect x="68" y="56" width="64" height="20" rx="5" style={{ fill: "var(--glass-cap)" }} />
       <g className={styles.flaskPump}>

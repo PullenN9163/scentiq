@@ -8,7 +8,7 @@ import type { AccordKey } from "@/lib/accord";
 import { blendDensity, throughDepth } from "./blend-tint";
 import { bottleSegments, type BottleLayer, type BottleSegment } from "./bottle-model";
 import { BOTTLE, glassProfile, liquidLevel, liquidProfile, volumeTable, type ProfilePoint } from "./bottle-geometry";
-import { drawLabel, LABEL_HEIGHT, LABEL_WIDTH, type LabelFonts } from "./cologne-label";
+import { drawLabel, LABEL_ARC, LABEL_HEIGHT, LABEL_RADIUS, LABEL_TALL, LABEL_WIDTH, LABEL_Y, type LabelFonts } from "./cologne-label";
 import { ACTUATOR_TRAVEL, BottleRig, Conductor, LiquidSim, MistDriver, NOZZLE_TURN } from "./cologne-engine";
 import { DIP_TUBE_RADIUS, createLiquidMaterial } from "./liquid-material";
 import { FrameWatch, QUALITY, startingQuality, type Quality } from "./quality";
@@ -84,12 +84,12 @@ function falloff(stops: readonly (readonly [at: number, alpha: number])[]) {
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Lettering: screen-printed on the glass, the wordmark etched beneath.                        */
+/* The label: paper wrapped round the outside of the glass.                                   */
 /* ------------------------------------------------------------------------------------------ */
 
 /**
  * The artwork: one canvas and one texture for the life of the bottle, redrawn in place, so a new
- * blend neither leaks a texture nor flashes the old print.
+ * blend neither leaks a texture nor flashes the old name.
  */
 class Artwork {
   private readonly canvas = document.createElement("canvas");
@@ -104,53 +104,104 @@ class Artwork {
     this.texture.anisotropy = anisotropy;
   }
 
-  paint(names: readonly string[], fonts: LabelFonts) {
+  paint(name: string | null, fonts: LabelFonts) {
     const ctx = this.canvas.getContext("2d");
     if (!ctx) return;
-    drawLabel(ctx, names, fonts);
+    drawLabel(ctx, name, fonts);
     this.texture.needsUpdate = true;
   }
 }
 
-function Lettering({ names, fonts }: { names: readonly string[]; fonts: LabelFonts }) {
+/**
+ * Matte paper in the studio's light: it comes from the front left and rolls off round the curve.
+ * Set by hand rather than lit by the glass's surroundings, which are mostly dark, so the name
+ * keeps the same contrast however the bottle is turned.
+ */
+function paperMaterial(map: THREE.Texture | null) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, back: { value: new THREE.Color("#8f8676") } },
+    defines: map ? { PRINTED: "" } : {},
+    side: map ? THREE.FrontSide : THREE.BackSide,
+    transparent: Boolean(map),
+    toneMapped: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      void main() {
+        vUv = uv;
+        vNormalView = normalMatrix * normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      uniform vec3 back;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      void main() {
+        #ifdef PRINTED
+          vec4 paper = texture2D(map, vUv);
+          float light = dot(normalize(vNormalView), normalize(vec3(-0.34, 0.2, 0.92)));
+          gl_FragColor = vec4(paper.rgb * mix(0.3, 0.9, smoothstep(0.1, 0.98, light)), paper.a);
+        #else
+          gl_FragColor = vec4(back, 1.0);
+        #endif
+        #include <colorspace_fragment>
+        // Grain below one step of colour, so the soft shading never shows bands.
+        gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+      }
+    `,
+  });
+}
+
+function Label({ name, fonts, turn }: { name: string | null; fonts: LabelFonts; turn: number }) {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
-  const print = useRef<THREE.Mesh>(null);
+  const label = useRef<THREE.Mesh>(null);
   const [artwork] = useState(() => new Artwork(gl.capabilities.getMaxAnisotropy()));
-  useEffect(() => () => artwork.texture.dispose(), [artwork]);
+  const material = useMemo(() => paperMaterial(artwork.texture), [artwork]);
+  useEffect(() => () => {
+    artwork.texture.dispose();
+    material.dispose();
+  }, [artwork, material]);
 
-  const key = names.join("\u0000");
   const { sans, serif } = fonts;
   useLayoutEffect(() => {
     let live = true;
     const paint = () => {
       if (!live) return;
-      artwork.paint(key ? key.split("\u0000") : [], { sans, serif });
+      artwork.paint(name, { sans, serif });
       invalidate();
     };
     paint();
-    // Again once the page's web fonts have loaded, so the print uses them, not a fallback.
+    // Again once the page's web fonts have loaded, so the label uses them, not a fallback.
     const set = document.fonts;
-    if (set) void Promise.all([set.load(`600 92px ${sans}`), set.load(`500 66px ${sans}`)]).then(paint, () => undefined);
+    if (set) void Promise.all([set.load(`400 28px ${serif}`, name ?? undefined), set.load(`600 74px ${sans}`)]).then(paint, () => undefined);
     return () => {
       live = false;
     };
-  }, [artwork, key, sans, serif, invalidate]);
+  }, [artwork, name, sans, serif, invalidate]);
 
-  // The print sits on the outside of the glass, so the glass must not refract it. It is hidden
+  // The label is on the outside of the glass, so the glass must not refract it. It is hidden
   // while the glass draws what is behind it (priority -1 runs first), and shown for the frame.
   useFrame(() => {
-    if (print.current) print.current.visible = false;
+    if (label.current) label.current.visible = false;
   }, -1);
 
-  const radius = BOTTLE.radius + 0.0025;
-  const arcLength = 1.95;
-  const width = arcLength * radius;
-  const height = (width * LABEL_HEIGHT) / LABEL_WIDTH;
   return (
-    <mesh ref={print} name="print" position={[0, -0.46, 0]} renderOrder={5}>
-      <cylinderGeometry args={[radius, radius, height, 128, 1, true, -arcLength / 2, arcLength]} />
-      <meshBasicMaterial map={artwork.texture} transparent depthWrite={false} toneMapped={false} />
+    <mesh ref={label} name="label" position={[0, LABEL_Y, 0]} rotation={[0, turn, 0]} renderOrder={5} material={material}>
+      <cylinderGeometry args={[LABEL_RADIUS, LABEL_RADIUS, LABEL_TALL, 128, 1, true, -LABEL_ARC / 2, LABEL_ARC]} />
+    </mesh>
+  );
+}
+
+/** The back of the paper, seen through the glass and the liquid once the bottle is turned. */
+function LabelBack({ turn }: { turn: number }) {
+  const material = useMemo(() => paperMaterial(null), []);
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <mesh position={[0, LABEL_Y, 0]} rotation={[0, turn, 0]} material={material}>
+      <cylinderGeometry args={[LABEL_RADIUS, LABEL_RADIUS, LABEL_TALL, 96, 1, true, -LABEL_ARC / 2, LABEL_ARC]} />
     </mesh>
   );
 }
@@ -494,7 +545,7 @@ const ROOM = new THREE.Color("#1a1715");
 function Bottle({
   segments,
   fill,
-  names,
+  name,
   added,
   fonts,
   conductor,
@@ -503,7 +554,7 @@ function Bottle({
 }: {
   segments: BottleSegment[];
   fill: number;
-  names: readonly string[];
+  name: string | null;
   added: string | null;
   fonts: LabelFonts;
   conductor: Conductor;
@@ -513,6 +564,12 @@ function Bottle({
   const glass = useMemo(() => lathe(glassProfile()), []);
   useEffect(() => () => glass.dispose(), [glass]);
   const backdrop = useCanvasTexture(512, 512, paintBackdrop);
+  // The camera stands to one side, so the label faces it: centred on the bottle as it is seen.
+  const { aside, distance } = viewpoint(useThree((state) => state.size));
+  const turn = Math.atan2(aside, distance);
+  useLayoutEffect(() => {
+    conductor.liquid.setLabelTurn(turn);
+  }, [conductor, turn]);
   const attachTilt = useCallback((group: THREE.Group | null) => conductor.attach("tilt", group), [conductor]);
   const attachSpin = useCallback((group: THREE.Group | null) => conductor.attach("spin", group), [conductor]);
 
@@ -545,8 +602,9 @@ function Bottle({
         <group name="inside">
           <Liquid segments={segments} fill={fill} added={added} conductor={conductor} reducedMotion={reducedMotion} backdrop={backdrop} />
           <PumpBody />
+          <LabelBack turn={turn} />
         </group>
-        <Lettering names={names} fonts={fonts} />
+        <Label name={name} fonts={fonts} turn={turn} />
         <Atomizer conductor={conductor} />
       </group>
     </group>
@@ -580,18 +638,23 @@ function Mist({ conductor, tint }: { conductor: Conductor; tint: string }) {
   return <points geometry={mist.geometry} material={mist.material} frustumCulled={false} renderOrder={10} />;
 }
 
+/** Where the camera stands for a canvas of this shape: how far aside and how far back. */
+function viewpoint({ width, height }: { width: number; height: number }) {
+  const aspect = width / Math.max(1, height);
+  const half = Math.tan(THREE.MathUtils.degToRad(VIEW.fov) / 2);
+  // The bottle stands a little left, leaving the right for the mist. A phone's stage gives it
+  // more, because the spray button shares that side.
+  const aside = width < 700 ? Math.min(VIEW.narrowAside, 0.42 * aspect) : VIEW.aside;
+  return { aside, distance: Math.max(VIEW.height, VIEW.width / aspect) / (2 * half) };
+}
+
 /** Frames the bottle, its shadow and the mist's path in whatever shape the page gives the canvas. */
 function Framing() {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
   const size = useThree((state) => state.size);
   const invalidate = useThree((state) => state.invalidate);
   useLayoutEffect(() => {
-    const half = Math.tan(THREE.MathUtils.degToRad(VIEW.fov) / 2);
-    const aspect = size.width / Math.max(1, size.height);
-    const distance = Math.max(VIEW.height, VIEW.width / aspect) / (2 * half);
-    // The bottle stands a little left, leaving the right for the mist. A phone's stage gives it
-    // more, because the spray button shares that side.
-    const aside = size.width < 700 ? Math.min(VIEW.narrowAside, 0.42 * aspect) : VIEW.aside;
+    const { aside, distance } = viewpoint(size);
     camera.position.set(aside, VIEW.lift, distance);
     camera.lookAt(aside, -0.03, 0);
     camera.updateMatrixWorld();
@@ -655,8 +718,8 @@ function Loop({
   }, -2);
 
   useFrame(() => {
-    const print = scene.getObjectByName("print");
-    if (print) print.visible = true;
+    const label = scene.getObjectByName("label");
+    if (label) label.visible = true;
     const inside = scene.getObjectByName("inside");
     if (inside) inside.visible = false;
     if (conductor.finish()) invalidate();
@@ -700,7 +763,7 @@ export default function CologneScene({
   layers,
   colorOf,
   fill,
-  names,
+  name,
   added,
   spray,
   reducedMotion,
@@ -710,7 +773,7 @@ export default function CologneScene({
   layers: readonly BottleLayer[];
   colorOf: (accord: AccordKey) => string;
   fill: number;
-  names: readonly string[];
+  name: string | null;
   added: string | null;
   spray: SprayController;
   reducedMotion: boolean;
@@ -786,7 +849,7 @@ export default function CologneScene({
         <spotLight position={[-4, 3, -4]} angle={0.5} penumbra={1} intensity={34} color="#e8f0ff" />
         <Studio />
         <Stage segments={segments} fill={fill} conductor={conductor} />
-        <Bottle segments={segments} fill={fill} names={names} added={added} fonts={fonts} conductor={conductor} quality={quality} reducedMotion={reducedMotion} />
+        <Bottle segments={segments} fill={fill} name={name} added={added} fonts={fonts} conductor={conductor} quality={quality} reducedMotion={reducedMotion} />
         <Mist conductor={conductor} tint={segments[segments.length - 1]?.color ?? "#ffffff"} />
         <Loop conductor={conductor} target={target} reducedMotion={reducedMotion} onSlow={onSlow} />
         <Warmup onReady={onReady} />
