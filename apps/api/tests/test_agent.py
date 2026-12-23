@@ -86,12 +86,28 @@ def test_agent_configuration_ceiling_and_disable_switch() -> None:
     for field, value in (
         ("AGENT_MAX_TOOL_CALLS", 7),
         ("AGENT_MAX_TURNS", 5),
-        ("AGENT_TIMEOUT_SECONDS", 26),
+        ("AGENT_TIMEOUT_SECONDS", 46),
         ("AGENT_PROMPT_VERSION", "unreviewed-prompt"),
     ):
         with pytest.raises(ValidationError):
             invalid: dict[str, Any] = {field: value}
             Settings(**invalid)
+
+
+def test_release_settings_start_the_api() -> None:
+    """A policy version the API rejects would stop every new revision from starting."""
+    import re
+    from pathlib import Path
+
+    from scentiq_api.config import Settings
+
+    template = (Path(__file__).parents[3] / "infra" / "main.bicep").read_text(encoding="utf-8")
+    values = dict(re.findall(r"name: '((?:AGENT|AI)_[A-Z_]+)', value: '([^']*)'", template))
+    assert {"AGENT_PROMPT_VERSION", "AGENT_REASONING_EFFORT", "AI_INPUT_USD_PER_MILLION"} <= set(
+        values
+    )
+    settings: dict[str, Any] = values
+    Settings(**settings)
 
 
 def test_tools_validate_before_access_and_scope_collection(session: Session) -> None:
@@ -209,7 +225,8 @@ def test_fallback_shares_the_six_call_budget(session: Session) -> None:
     user = make_user(session, email="six-agent@example.com")
     provider = ScriptedProvider([[function("get_collection")] * 6])
     events = collect(AgentService(AgentTools(session, user.id), provider), "most worn")
-    assert sum(e["type"] == "card" for e in events) == 6
+    assert sum(e["type"] == "tool_started" for e in events) == 6
+    assert events[-1]["type"] == "done"
 
 
 def test_tool_work_does_not_block_deadline(session: Session) -> None:
@@ -257,7 +274,7 @@ def test_grounded_cards_and_text_stream(session: Session) -> None:
     events = collect(AgentService(AgentTools(session, user.id), provider), "most worn")
     assert any(e["type"] == "card" and e["card"]["kind"] == "insights" for e in events)
     assert any(e.get("delta") == "Your collection has no recorded wears." for e in events)
-    assert events[-1] == {"type": "done"}
+    assert events[-1] == {"type": "done", "grounded": True}
 
 
 def test_six_owned_fragrances_week_tool_and_fallback_fit_payload_budget(session: Session) -> None:
@@ -457,7 +474,10 @@ def test_provider_v1_stream_uses_minimized_ephemeral_input() -> None:
             return [
                 e
                 async for e in provider.stream(
-                    [{"role": "user", "content": "hello"}], [], "hashed-user", require_tool=True
+                    [{"role": "user", "content": "hello"}],
+                    [],
+                    "hashed-user",
+                    tool_choice="required",
                 )
             ]
 

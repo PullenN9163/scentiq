@@ -22,6 +22,8 @@ API_ROOT = Path(__file__).parents[2]
 DEMO_USER_ID = "00000000-0000-4000-8000-000000000001"
 AMBER_ATLAS_ID = "10000000-0000-4000-8000-000000000001"
 REQUIRED_TABLES = {
+    "agent_messages",
+    "agent_threads",
     "ai_ranking_cache",
     "ai_usage_months",
     "ai_usage_reservations",

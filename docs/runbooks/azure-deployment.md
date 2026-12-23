@@ -64,7 +64,7 @@ Start by opening the ScentIQ development observability workbook and checking the
 
 ## Recommendation inference rollout
 
-Use an existing Azure OpenAI/Foundry account and an operator-created Responses deployment; the default model choice is `gpt-5-mini`. Verify regional model availability and quota before creating a deployment. Set development environment variables `FOUNDRY_ACCOUNT_NAME`, `FOUNDRY_RESOURCE_GROUP_NAME`, `AZURE_OPENAI_ENDPOINT`, and `AZURE_OPENAI_DEPLOYMENT`. Deployment grants the API managed identity account-scoped Cognitive Services OpenAI User access. No model key is placed in Azure workloads and the web app receives no provider configuration.
+Use an existing Azure OpenAI/Foundry account and an operator-created Responses deployment; `infra/inference.bicep` creates both with the default model choice. Verify regional model availability and quota before creating a deployment. Set development environment variables `FOUNDRY_ACCOUNT_NAME`, `FOUNDRY_RESOURCE_GROUP_NAME`, `AZURE_OPENAI_ENDPOINT`, and `AZURE_OPENAI_DEPLOYMENT`. Deployment grants the API managed identity account-scoped Cognitive Services OpenAI User access. No model key is placed in Azure workloads and the web app receives no provider configuration.
 
 All recommendation AI flags default to false. First deploy migrations and the personalized baseline. From the API runtime, run `python -m scentiq_api.inference_status` to inspect configuration and the UTC-month ledger. Run `python -m scentiq_api.inference_status --smoke` to make one synthetic, schema-constrained request charged to that ledger. The command exits unsuccessfully for missing configuration, exhausted allowance, or an invalid provider response, and never prints provider response bodies.
 

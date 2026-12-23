@@ -124,10 +124,10 @@ class Settings(BaseSettings):
         default=5, ge=0, le=5, validation_alias="AI_MONTHLY_BUDGET_USD"
     )
     ai_input_usd_per_million: float = Field(
-        default=5, ge=5, validation_alias="AI_INPUT_USD_PER_MILLION"
+        default=5, ge=0.1, validation_alias="AI_INPUT_USD_PER_MILLION"
     )
     ai_output_usd_per_million: float = Field(
-        default=30, ge=30, validation_alias="AI_OUTPUT_USD_PER_MILLION"
+        default=30, ge=0.4, validation_alias="AI_OUTPUT_USD_PER_MILLION"
     )
     ai_max_input_bytes: int = Field(
         default=24000, ge=1024, le=48000, validation_alias="AI_MAX_INPUT_BYTES"
@@ -157,10 +157,14 @@ class Settings(BaseSettings):
     )
     agent_max_turns: int = Field(default=4, ge=1, le=4, validation_alias="AGENT_MAX_TURNS")
     agent_timeout_seconds: float = Field(
-        default=25, gt=0, le=25, validation_alias="AGENT_TIMEOUT_SECONDS"
+        default=45, gt=0, le=45, validation_alias="AGENT_TIMEOUT_SECONDS"
     )
-    agent_prompt_version: Literal["scentiq-agent-v1", "scentiq-agent-v2"] = Field(
-        default="scentiq-agent-v2", validation_alias="AGENT_PROMPT_VERSION"
+    # Only for reasoning models. Leave blank for a model that does not reason.
+    agent_reasoning_effort: Literal["none", "low", "medium"] | None = Field(
+        default=None, validation_alias="AGENT_REASONING_EFFORT"
+    )
+    agent_prompt_version: Literal["scentiq-agent-v3"] = Field(
+        default="scentiq-agent-v3", validation_alias="AGENT_PROMPT_VERSION"
     )
     custom_image_container: str = Field(
         default="uploads", validation_alias="CUSTOM_IMAGE_CONTAINER"
@@ -205,6 +209,7 @@ class Settings(BaseSettings):
         "azure_openai_endpoint",
         "azure_openai_deployment",
         "azure_openai_api_key",
+        "agent_reasoning_effort",
         "local_custom_image_directory",
         mode="before",
     )

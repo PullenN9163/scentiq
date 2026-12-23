@@ -565,12 +565,16 @@ module api 'modules/container-app.bicep' = if (deployApplications) {
       { name: 'AI_RANKING_LAYERING_ENABLED', value: string(aiRankingLayeringEnabled) }
       { name: 'AI_RANKING_ADVISOR_ENABLED', value: string(aiRankingAdvisorEnabled) }
       { name: 'AI_MONTHLY_BUDGET_USD', value: string(aiMonthlyBudgetUsd) }
+      // List prices of the model in inference.bicep. Change them together.
+      { name: 'AI_INPUT_USD_PER_MILLION', value: '0.825' }
+      { name: 'AI_OUTPUT_USD_PER_MILLION', value: '4.95' }
       { name: 'AZURE_OPENAI_ENDPOINT', value: azureOpenAIEndpoint }
       { name: 'AZURE_OPENAI_DEPLOYMENT', value: azureOpenAIDeployment }
-      { name: 'AGENT_PROMPT_VERSION', value: 'scentiq-agent-v2' }
+      { name: 'AGENT_PROMPT_VERSION', value: 'scentiq-agent-v3' }
       { name: 'AGENT_MAX_TOOL_CALLS', value: '6' }
       { name: 'AGENT_MAX_TURNS', value: '4' }
-      { name: 'AGENT_TIMEOUT_SECONDS', value: '25' }
+      { name: 'AGENT_TIMEOUT_SECONDS', value: '45' }
+      { name: 'AGENT_REASONING_EFFORT', value: 'low' }
       { name: 'CUSTOM_IMAGE_CONTAINER', value: 'uploads' }
       { name: 'CORS_ORIGINS', value: 'https://${webAppName}.${containerEnvironment.outputs.defaultDomain}' }
       { name: 'DEMO_USER_ID', value: '00000000-0000-4000-8000-000000000001' }
