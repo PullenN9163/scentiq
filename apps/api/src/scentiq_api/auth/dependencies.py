@@ -12,6 +12,7 @@ from scentiq_api.auth.provisioning import (
     resolve_authenticated_user,
 )
 from scentiq_api.auth.tokens import (
+    TOKEN_LEEWAY_SECONDS,
     SigningKeyResolver,
     TokenVerificationError,
     create_signing_key_resolver,
@@ -74,6 +75,7 @@ def create_current_user_dependency(
                 issuer=settings.clerk_issuer,
                 audience=settings.clerk_audience,
                 authorized_parties=settings.clerk_authorized_party_list,
+                leeway_seconds=TOKEN_LEEWAY_SECONDS,
             )
         except TokenVerificationError as error:
             raise unauthorized("The session token is not valid") from error

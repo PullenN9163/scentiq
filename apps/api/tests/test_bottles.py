@@ -9,7 +9,6 @@ from domain_fixtures import make_brand, make_fragrance, make_user
 from sqlalchemy.orm import Session
 
 from scentiq_api.errors import ApiError
-from scentiq_api.load_bottles import CATALOG
 from scentiq_api.models import (
     Brand,
     CatalogImportRun,
@@ -18,7 +17,14 @@ from scentiq_api.models import (
     FragranceSource,
     UserCollectionItem,
 )
-from scentiq_api.services.bottles import BottleDesign, BottleService, picture_path, read_picture
+from scentiq_api.services.bottles import (
+    STORED_CATALOG,
+    BottleDesign,
+    BottleService,
+    load_stored,
+    picture_path,
+    read_picture,
+)
 from scentiq_api.services.fragrances import to_fragrance_summary
 from scentiq_api.storage.images import LocalImageStorage
 
@@ -148,10 +154,30 @@ def test_pictures_are_read_by_code_and_missing_ones_are_not_found(tmp_path: Path
     assert error.value.status_code == 404
 
 
-def test_shipped_designs_are_valid() -> None:
-    if not CATALOG.exists():
-        pytest.skip("No designs ship with this build")
-    designs = [BottleDesign.model_validate(item) for item in json.loads(CATALOG.read_bytes())]
-    assert len({item.code for item in designs}) == len(designs)
-    linked = [record for item in designs for record in item.records]
-    assert len(linked) == len(set(linked))
+def test_the_stored_catalog_is_loaded_and_nothing_changes_without_one(
+    session: Session, tmp_path: Path
+) -> None:
+    item = listed(session, brand=make_brand(session, name="House"), name="A")
+    storage = LocalImageStorage(tmp_path)
+    assert load_stored(session, storage) is None
+
+    catalog = [design("scent-1a2b", item).model_dump()]
+    storage.write(STORED_CATALOG, json.dumps(catalog).encode())
+    summary = load_stored(session, storage)
+    assert summary is not None and summary["linked"] == 1
+    session.refresh(item)
+    assert item.bottle_code == "scent-1a2b"
+
+
+@pytest.mark.parametrize("damaged", [b"[]", b'[{"code": "scent-1a2b"', b"[{}]"])
+def test_a_damaged_catalog_leaves_the_bottles_alone(
+    session: Session, tmp_path: Path, damaged: bytes
+) -> None:
+    item = listed(session, brand=make_brand(session, name="House"), name="A")
+    BottleService(session).load([design("scent-1a2b", item)])
+    storage = LocalImageStorage(tmp_path)
+    storage.write(STORED_CATALOG, damaged)
+    with pytest.raises(ValueError):
+        load_stored(session, storage)
+    session.refresh(item)
+    assert item.bottle_code == "scent-1a2b"
