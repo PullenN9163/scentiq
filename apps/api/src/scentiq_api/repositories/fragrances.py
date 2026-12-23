@@ -23,9 +23,13 @@ from scentiq_api.models import (
     FragranceNote,
     FragrancePerfumer,
     FragranceSimilarity,
+    Note,
 )
 
 MAX_SEARCH_LIMIT = 50
+# A rating counts as typical until about this many people have voted.
+TYPICAL_RATING = 3.9
+_RATING_WEIGHT = 200
 _CONCENTRATIONS = {"edp": "eau de parfum", "edt": "eau de toilette", "edc": "eau de cologne"}
 
 
@@ -107,6 +111,8 @@ class FragranceRepository:
         family: str | None = None,
         season: str | None = None,
         accord: str | None = None,
+        house: str | None = None,
+        note: str | None = None,
         sort: str = "relevance",
         exclude_ids: set[UUID] | None = None,
         shared_only: bool = False,
@@ -152,6 +158,12 @@ class FragranceRepository:
                     FragranceAccord.accord.has(func.lower(Accord.name) == accord.lower())
                 )
             )
+        if house:
+            statement = statement.where(Brand.slug == house, Brand.owner_user_id.is_(None))
+        if note:
+            # Finding the note first lets the popularity index stop after a page.
+            note_id = select(Note.id).where(Note.slug == note).scalar_subquery()
+            statement = statement.where(Fragrance.note_links.any(FragranceNote.note_id == note_id))
         if minimum_value is not None:
             statement = statement.where(
                 Fragrance.community.has(
@@ -172,7 +184,15 @@ class FragranceRepository:
             )
         elif sort == "rating":
             statement = statement.order_by(
-                desc(Fragrance.rating_average).nullslast(),
+                # A few perfect votes should not outrank thousands of good ones.
+                desc(
+                    (
+                        func.coalesce(Fragrance.rating_average, 0)
+                        * func.coalesce(Fragrance.rating_count, 0)
+                        + TYPICAL_RATING * _RATING_WEIGHT
+                    )
+                    / (func.coalesce(Fragrance.rating_count, 0) + _RATING_WEIGHT)
+                ),
                 desc(Fragrance.rating_count).nullslast(),
                 Brand.name,
                 Fragrance.name,

@@ -39,7 +39,7 @@ export function formatWearDate(value: string): string {
  * from the fragrances by their share of the sprays. Opens the blend in the studio; the menu renames,
  * deletes (with a confirm step), shows the wear history or logs a wear.
  */
-export function BlendVial({ stack, onChanged, onOpen, className }: { stack: SavedLayeringStack; onChanged?: () => void; onOpen?: () => void; className?: string }) {
+export function BlendVial({ stack, onChanged, onOpen, className, standing = false }: { stack: SavedLayeringStack; onChanged?: () => void; onOpen?: () => void; className?: string; /** On a shelf rather than a tile. The shelf sets the height of its place. */ standing?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [renameOpen, setRenameOpen] = useState(false);
@@ -80,7 +80,7 @@ export function BlendVial({ stack, onChanged, onOpen, className }: { stack: Save
   }
 
   return (
-    <article className={cn(styles.vial, className)} data-testid="blend-vial">
+    <article className={cn(styles.vial, standing && styles.standing, className)} data-testid="blend-vial">
       <Link href={`/layering?saved=${stack.id}`} className={styles.open} onClick={onOpen}>
         <span className={styles.vialArea}>
           <BlendBottle className={styles.bottle} name={stack.name} layers={members.map((item) => ({ id: item.fragrance.id, accord: accordFor(item.fragrance), sprays: item.suggested_sprays }))} />

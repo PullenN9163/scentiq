@@ -1,7 +1,6 @@
 import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
 import { ApiError } from "@/lib/server/api-client";
-import { getLayeringIntelligence } from "@/lib/server/layering-actions";
-import { getCollection, getInsightsSummary, searchFragrances } from "@/lib/server/queries";
+import { getCollection, getInsightsSummary, getSavedBlends, searchFragrances } from "@/lib/server/queries";
 import type { CollectionItem, FragranceSummary, WeightedSlice } from "@/types/api";
 import type { SavedLayeringStack } from "@/types/layering";
 
@@ -24,16 +23,16 @@ export async function CollectionAtelierBoundary({ segment }: { segment: Segment 
   let accords: WeightedSlice[] | null;
   let saved: SavedLayeringStack[] | null;
   try {
-    const [collection, catalogPage, insights, intelligence] = await Promise.all([
+    const [collection, catalogPage, insights, blends] = await Promise.all([
       getCollection(),
       optional(searchFragrances(undefined, 50)),
       optional(getInsightsSummary()),
-      optional(getLayeringIntelligence()),
+      optional(getSavedBlends()),
     ]);
     items = collection;
     catalog = catalogPage;
     accords = insights?.accords ?? null;
-    saved = intelligence?.saved ?? null;
+    saved = blends;
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") return <AtelierUnavailable />;
     if (error instanceof ApiError) return <div className="at-page"><AtelierError title="Your collection did not load" message={error.message} /></div>;

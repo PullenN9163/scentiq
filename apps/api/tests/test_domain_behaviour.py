@@ -478,3 +478,30 @@ def test_preferences_reject_unknown_enum_values() -> None:
         PreferencesUpdateRequest(preferred_season="Winter")
     with pytest.raises(ValidationError):
         PreferencesUpdateRequest(maximum_sprays=99)
+
+
+def test_collection_list_says_how_often_when_last_and_which_season(session: Session) -> None:
+    user = make_user(session, email="shelf@example.test")
+    other = make_user(session, email="other-shelf@example.test")
+    brand = make_brand(session, name="Shelf House")
+    worn = make_fragrance(session, brand=brand, name="Alpha", seasons=("fall", "winter"))
+    session.flush()
+    for link in worn.seasons:
+        link.weight = Decimal("0.90") if link.season == "winter" else Decimal("0.40")
+    fresh = make_fragrance(session, brand=brand, name="Beta")
+    item = make_collection_item(session, user=user, fragrance=worn)
+    make_collection_item(session, user=user, fragrance=fresh)
+    theirs = make_collection_item(session, user=other, fragrance=worn)
+    make_wear(session, user=user, item=item, days_ago=9)
+    latest = make_wear(session, user=user, item=item, days_ago=2)
+    make_wear(session, user=other, item=theirs, days_ago=0)
+
+    first, second = _collection(session).list_for_user(user.id)
+
+    assert first.wear_count == 2 and first.last_worn_at is not None
+    # SQLite drops the time zone.
+    assert first.last_worn_at.replace(tzinfo=None) == latest.worn_at.replace(tzinfo=None)
+    assert first.best_season == "winter"
+    assert (second.wear_count, second.last_worn_at, second.best_season) == (0, None, None)
+    # Another member's wear of the same fragrance never counts.
+    assert _collection(session).get(user.id, item.id).wear_count == 2

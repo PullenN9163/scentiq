@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
+from typing import cast
 from uuid import UUID
 
 from scentiq_api.errors import conflict, not_found
@@ -13,6 +15,7 @@ from scentiq_api.schemas import (
     CollectionItemResponse,
     CollectionItemUpdateRequest,
 )
+from scentiq_api.schemas.enums import Season
 from scentiq_api.services.fragrances import to_fragrance_summary
 from scentiq_api.services.hybrid_jobs import HybridJobService
 
@@ -24,7 +27,11 @@ def _money(value: Decimal | None) -> str | None:
     return format(value.quantize(Decimal("0.01")), "f")
 
 
-def _response(item: UserCollectionItem) -> CollectionItemResponse:
+def _response(
+    item: UserCollectionItem,
+    worn: tuple[int, datetime] | None = None,
+    best_season: Season | None = None,
+) -> CollectionItemResponse:
     return CollectionItemResponse(
         id=item.id,
         ownership_type=item.ownership_type,
@@ -39,6 +46,9 @@ def _response(item: UserCollectionItem) -> CollectionItemResponse:
         custom_projection=item.custom_projection,
         status=item.status,
         fragrance=to_fragrance_summary(item.fragrance),
+        wear_count=worn[0] if worn else 0,
+        last_worn_at=worn[1] if worn else None,
+        best_season=best_season,
     )
 
 
@@ -54,13 +64,21 @@ class CollectionService:
         self._hybrid_jobs = hybrid_jobs
 
     def list_for_user(self, user_id: UUID) -> list[CollectionItemResponse]:
-        return [_response(item) for item in self._repository.list_for_user(user_id)]
+        items = self._repository.list_for_user(user_id)
+        if not items:
+            return []
+        worn = self._repository.wear_totals(user_id)
+        seasons = self._repository.best_seasons(user_id)
+        return [
+            _response(item, worn.get(item.id), cast(Season | None, seasons.get(item.fragrance_id)))
+            for item in items
+        ]
 
     def get(self, user_id: UUID, item_id: UUID) -> CollectionItemResponse:
         item = self._repository.get_for_user(user_id, item_id)
         if item is None:
             raise not_found("Collection item not found")
-        return _response(item)
+        return _response(item, self._repository.wear_totals(user_id, item_id).get(item_id))
 
     def add(
         self,
@@ -115,7 +133,7 @@ class CollectionService:
         # an omitted field is left alone, an explicit null clears the value.
         changes = request.model_dump(exclude_unset=True)
         if not changes:
-            return _response(item)
+            return self.get(user_id, item_id)
 
         updated = self._repository.apply_changes(item, changes)
         if self._hybrid_jobs is not None:
@@ -123,4 +141,4 @@ class CollectionService:
                 user_id,
                 reason="collection_changed",
             )
-        return _response(updated)
+        return _response(updated, self._repository.wear_totals(user_id, item_id).get(item_id))

@@ -33,6 +33,9 @@ def create_fragrance_router(
         family: Annotated[str | None, Query(max_length=60)] = None,
         season: Literal["spring", "summer", "fall", "winter"] | None = None,
         accord: Annotated[str | None, Query(max_length=100)] = None,
+        house: Annotated[str | None, Query(max_length=140)] = None,
+        note: Annotated[str | None, Query(max_length=140)] = None,
+        minimum_value: Annotated[float | None, Query(ge=1, le=5)] = None,
         sort: Literal["relevance", "popular", "rating", "name"] = "relevance",
     ) -> list[FragranceSummary]:
         return FragranceService(FragranceRepository(session)).search(
@@ -44,6 +47,9 @@ def create_fragrance_router(
             family=family,
             season=season,
             accord=accord,
+            house=house,
+            note=note,
+            minimum_value=minimum_value,
             sort=sort,
             cache=cache,
             has_custom_entries=user.has_custom_entries,

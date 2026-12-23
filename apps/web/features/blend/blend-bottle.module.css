@@ -3,3 +3,29 @@
 .edge { fill: none; stroke: var(--glass-edge, color-mix(in srgb, var(--ink) 42%, transparent)); stroke-width: 1.25px; }
 .tube { fill: var(--glass-edge, color-mix(in srgb, var(--ink) 42%, transparent)); opacity: 0.45; }
 .name { font-family: var(--font-serif); }
+
+/* The photographed bottle keeps its 3:4 frame inside any space, standing on the bottom of it. */
+.photo { container-type: size; display: grid; place-items: end center; }
+.frame { position: relative; container-type: inline-size; isolation: isolate; width: min(100cqw, 75cqh); aspect-ratio: 3 / 4; }
+.frame::before {
+  content: "";
+  position: absolute;
+  top: 91.5%;
+  left: 14%;
+  z-index: -1;
+  width: 72%;
+  height: 6%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(24 16 10 / 0.5), rgb(24 16 10 / 0.2) 55%, transparent);
+}
+.frame > img { width: 100%; height: 100%; }
+/* Color goes only where the light came through liquid, and as deep as it went. */
+.liquid {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  -webkit-mask: url("/bottles/blend-liquid.webp") 0 0 / 100% 100%;
+  mask: url("/bottles/blend-liquid.webp") 0 0 / 100% 100%;
+}
+.paper { position: absolute; top: 51.6%; left: 30%; display: grid; width: 40.4%; height: 18.6%; place-items: center; overflow: hidden; padding: 0 1.5cqw; color: #2a221a; font-size: 6cqw; line-height: 1.08; text-align: center; }
+.paper b { display: -webkit-box; overflow: hidden; font-family: var(--font-serif); font-weight: 500; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }

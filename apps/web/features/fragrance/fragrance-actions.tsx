@@ -8,7 +8,6 @@ import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/atelier/button";
-import { Chip } from "@/components/atelier/chip";
 import { Field, Select, TextInput } from "@/components/atelier/field";
 import { centerOf, playMist } from "@/components/atelier/mist";
 import { Sheet } from "@/components/atelier/sheet";
@@ -17,6 +16,8 @@ import { addToCollection, addToWishlist, updateCollectionItem } from "@/lib/serv
 import type { CollectionItem, CollectionStatus, FragranceDetail } from "@/types/api";
 
 import styles from "./fragrance.module.css";
+import { itemForm } from "./item-form";
+import { RateSheet } from "./rate-sheet";
 import { WearLogSheet } from "./wear-log-sheet";
 
 export type Ownership = "owned" | "wishlist" | "retired" | "none";
@@ -48,20 +49,6 @@ export function actionsFor(ownership: Ownership): { primary: PrimaryAction | nul
 }
 
 
-
-/** The item's current values, so a partial update does not clear other fields. */
-function currentValues(item: CollectionItem, overrides: Partial<Record<string, string>> = {}): FormData {
-  const form = new FormData();
-  form.set("item_id", item.id);
-  form.set("ownership_type", item.ownership_type);
-  form.set("status", item.status);
-  form.set("remaining_ml", item.remaining_ml?.toString() ?? "");
-  form.set("purchase_price", item.purchase_price ?? "");
-  form.set("user_rating", item.user_rating?.toString() ?? "");
-  for (const [key, value] of Object.entries(overrides)) form.set(key, value ?? "");
-  return form;
-}
-
 function valueOf(state: ActionState, name: string, fallback: string): string {
   return state.values?.[name] ?? fallback;
 }
@@ -75,7 +62,6 @@ export function FragranceActions({ fragrance, item, compact = false }: { fragran
   const [wearOpen, setWearOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
-  const [rating, setRating] = useState<number | null>(item?.user_rating ?? null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -116,7 +102,7 @@ export function FragranceActions({ fragrance, item, compact = false }: { fragran
 
   function own() {
     if (item && status === "wishlist") {
-      run("move it to your shelf", () => updateCollectionItem(idleState, currentValues(item, { status: "owned" })), () => { setStatus("owned"); toast.success("On your shelf"); });
+      run("move it to your shelf", () => updateCollectionItem(idleState, itemForm(item, { status: "owned" })), () => { setStatus("owned"); toast.success("On your shelf"); });
     } else {
       const form = new FormData();
       form.set("fragrance_id", fragrance.id);
@@ -134,12 +120,7 @@ export function FragranceActions({ fragrance, item, compact = false }: { fragran
 
   function finish() {
     if (!item) return;
-    run("mark it finished", () => updateCollectionItem(idleState, currentValues(item, { status: "finished" })), () => { setStatus("finished"); toast.success("Marked finished"); });
-  }
-
-  function saveRating() {
-    if (!item || rating === null) return;
-    run("save your rating", () => updateCollectionItem(idleState, currentValues(item, { user_rating: String(rating), status: status ?? item.status })), () => { setRateOpen(false); toast.success("Rating saved"); });
+    run("mark it finished", () => updateCollectionItem(idleState, itemForm(item, { status: "finished" })), () => { setStatus("finished"); toast.success("Marked finished"); });
   }
 
   const busy = pending || editPending;
@@ -217,16 +198,7 @@ export function FragranceActions({ fragrance, item, compact = false }: { fragran
             </form>
           </Sheet>
 
-          <Sheet
-            open={rateOpen}
-            onOpenChange={setRateOpen}
-            title={`Rate ${fragrance.name}`}
-            footer={<div className={styles.sheetActions}><Button disabled={pending || rating === null} onClick={saveRating}>{pending ? "Saving…" : "Save rating"}</Button><Button variant="text" onClick={() => setRateOpen(false)}>Cancel</Button></div>}
-          >
-            <div className={styles.rating} role="group" aria-label="Your rating out of 5">
-              {[1, 2, 3, 4, 5].map((value) => <Chip key={value} variant="choice" pressed={rating === value} onClick={() => setRating(value)}>{value}</Chip>)}
-            </div>
-          </Sheet>
+          <RateSheet item={item} status={status} open={rateOpen} onOpenChange={setRateOpen} />
         </>
       ) : null}
     </div>

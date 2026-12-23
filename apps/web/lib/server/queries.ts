@@ -23,6 +23,7 @@ import type {
   WearLogEntry,
   WeatherForecast,
 } from "@/types/api";
+import type { SavedLayeringStack } from "@/types/layering";
 
 /**
  * Reads used by Server Components.
@@ -62,6 +63,10 @@ export function getRecommendations(): Promise<RecommendationBundle> {
 
 export function getCollection(): Promise<CollectionItem[]> {
   return apiClient.get<CollectionItem[]>("/api/v1/collection");
+}
+
+export function getSavedBlends(): Promise<SavedLayeringStack[]> {
+  return apiClient.get<SavedLayeringStack[]>("/api/v1/layering/stacks");
 }
 
 /** Totals and accord shares only: for pages that draw a summary rather than the full report. */

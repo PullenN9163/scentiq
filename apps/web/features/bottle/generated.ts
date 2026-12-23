@@ -115,6 +115,9 @@ function lines(words: string, width: number, size: number, rows: number): { rows
   }
 }
 
+/** How high the liquid stands in a new bottle. */
+const FULL = 0.9;
+
 const INK = "#2f2a25";
 
 /** The label: cream paper, a hairline, the name and the house. Without a name it is left blank. */
@@ -141,7 +144,7 @@ export function generatedBottle(accord: AccordKey, brand: string, name?: string)
 
 export function houseBottle(shape: HouseShape, accord: AccordKey, name?: string, brand?: string): BottleSpec {
   const { body, stack, label: place } = HOUSES[shape];
-  return { body, stack, liquid: { color: LIQUIDS[accord], fill: 0.9 }, art: label(place, name, brand), lift: 0.2 };
+  return { body, stack, liquid: { color: LIQUIDS[accord], fill: FULL }, art: label(place, name, brand), lift: 0.2 };
 }
 
 /** The ready-made picture of that bottle, with a blank label. */
@@ -149,19 +152,44 @@ export function houseStill(accord: AccordKey, brand: string): string {
   return `/bottles/${houseShape(brand)}-${accord}.webp`;
 }
 
-/**
- * Where the blank label sits in that picture, in percent of its width and height, so the name can
- * be set over it as real text. Follows the camera in scripts/bottles/render.py.
- */
-export function houseLabel(brand: string): { left: number; top: number; width: number; height: number } {
-  const { body, stack, label: place } = HOUSES[houseShape(brand)];
+/** The same glass with nothing in it. */
+export function houseEmpty(brand: string): string {
+  return `/bottles/${houseShape(brand)}-empty.webp`;
+}
+
+/** How a house's picture is framed. Follows the camera in scripts/bottles/render.py. */
+function framed(shape: HouseShape) {
+  const { body, stack } = HOUSES[shape];
   const depth = Math.max(...[body, ...stack].map((solid) => solid.d ?? solid.w));
   const wide = Math.max(...[body, ...stack].map((solid) => solid.w));
   const tall = body.h + stack.reduce((sum, solid) => sum + solid.h, 0);
   const distance = (Math.max(tall * 1.05, (wide * 1.06) / 0.75) * 100) / 24 + depth;
   const front = (body.d ?? body.w) / 2;
-  // The camera looks slightly down, so the front of the bottle sits a little lower than its middle.
   const high = (distance - front) * 0.24;
-  const middle = place.y - tall / 2 - front * 0.045;
-  return { left: 50 - (place.w / (high * 0.75)) * 50, top: 50 - ((middle + place.h / 2) / high) * 100, width: (place.w / (high * 0.75)) * 100, height: (place.h / high) * 100 };
+  // The camera looks slightly down, so the front of the bottle sits a little lower than its middle.
+  const down = (y: number) => 50 - ((y - tall / 2 - front * 0.045) / high) * 100;
+  return { body, distance, high, down };
+}
+
+/**
+ * Where the blank label sits in that picture, in percent of its width and height, so the name can
+ * be set over it as real text.
+ */
+export function houseLabel(brand: string): { left: number; top: number; width: number; height: number } {
+  const shape = houseShape(brand);
+  const { label: place } = HOUSES[shape];
+  const { high, down } = framed(shape);
+  const width = (place.w / (high * 0.75)) * 100;
+  return { left: 50 - width / 2, top: down(place.y + place.h / 2), width, height: (place.h / high) * 100 };
+}
+
+/**
+ * How a house's bottle stands in its picture: the picture's own height in mm, and how far down it,
+ * in percent, the bottle's foot and the top of its liquid are when it is `left` full (0 to 1).
+ */
+export function houseStand(brand: string, left = 1): { tall: number; foot: number; surface: number } {
+  const { body, distance, down } = framed(houseShape(brand));
+  const base = body.base ?? 0;
+  const inside = body.h - (body.wall ?? 0) - base;
+  return { tall: distance * 0.24, foot: down(0), surface: down(base + inside * FULL * Math.max(0, Math.min(1, left))) };
 }

@@ -24,7 +24,9 @@ export function personalLine(fragrance: FragranceDetail, item: CollectionItem | 
     const latest = [...wears].sort((a, b) => b.worn_at.localeCompare(a.worn_at))[0];
     const days = daysAgo(latest.worn_at, now);
     const when = days === 0 ? "last today" : days === 1 ? "last yesterday" : `last ${days} days ago`;
-    return `Worn ${wears.length} ${wears.length === 1 ? "time" : "times"}, ${when}.`;
+    // The page carries the latest wears; the shelf knows how many there have been.
+    const count = Math.max(wears.length, item?.wear_count ?? 0);
+    return `Worn ${count} ${count === 1 ? "time" : "times"}, ${when}.`;
   }
   if (item?.status === "owned") return "On your shelf, not worn yet.";
   if (item?.status === "wishlist") return "On your wishlist.";

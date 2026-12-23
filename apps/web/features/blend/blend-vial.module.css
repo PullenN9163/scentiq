@@ -35,6 +35,12 @@
 .menuItem[data-highlighted] { background: var(--surface-sunken); }
 .danger { color: var(--danger); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* On a shelf: no tile, and the words are set under the stone. */
+.standing { gap: 2px; text-align: center; }
+.standing .vialArea { z-index: 1; aspect-ratio: auto; height: var(--stand); margin-bottom: calc(var(--stone) - 1px); background: none; }
+.standing .bottle { inset: auto 0 -14px; height: 100%; }
+.standing .name, .standing .caption { position: relative; z-index: 1; padding-inline: 8px; }
+.standing .more { z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .vialArea { transition: none; } }
 
 .history { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }

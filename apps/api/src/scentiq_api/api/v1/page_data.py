@@ -152,7 +152,8 @@ def create_page_data_router(
             recent_wears=wears(session).list_for_user(
                 user.user_id,
                 fragrance_id=fragrance_id,
-                limit=10,
+                # Twelve weeks of daily wears, which the page charts.
+                limit=90,
             ),
         )
 

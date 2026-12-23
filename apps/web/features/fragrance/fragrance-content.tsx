@@ -2,26 +2,29 @@
 
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { AccordStrip } from "@/components/atelier/accord-strip";
-import { Chip } from "@/components/atelier/chip";
 import { FragranceCard } from "@/components/atelier/fragrance-card";
 import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
-import { CATALOG_ATTRIBUTION } from "@/lib/attribution";
-import { BottleStage } from "@/features/bottle/bottle-stage";
+import { Rail } from "@/components/atelier/rail";
+import { PageScene } from "@/components/atmosphere/page-scene";
+import { Alcove, AlcoveSkeleton } from "@/features/bottle/alcove";
+import { amountLeft, fractionLeft } from "@/features/collection-atelier/collection-filters";
 import { CustomImageUpload } from "@/features/collection/custom-image-upload";
-import { accordFor, accordVars } from "@/lib/accord";
-import { cn } from "@/lib/utils";
-import type { FragrancePageData } from "@/types/api";
-
-import { Button } from "@/components/atelier/button";
-import { useAsk } from "@/features/ask/ask-provider";
 import { suitsFor } from "@/features/discover-atelier/suits-memory";
+import { accordFor, accordVars } from "@/lib/accord";
+import { CATALOG_ATTRIBUTION } from "@/lib/attribution";
+import { cn } from "@/lib/utils";
+import type { CollectionItem, FragrancePageData, WearLogEntry } from "@/types/api";
 
+import { AskAboutThis, AskQuestions } from "./ask-about";
 import { FragranceActions, ownershipOf } from "./fragrance-actions";
-import { notesByStage, personalLine, weeklyWears } from "./fragrance-copy";
+import { PerformanceScales, SeasonChart } from "./fragrance-charts";
+import { personalLine, weeklyWears } from "./fragrance-copy";
+import { dayShare, performanceScales, seasonBars } from "./fragrance-facts";
+import { NotePyramid } from "./note-pyramid";
 import styles from "./fragrance.module.css";
 
 /**
@@ -41,95 +44,100 @@ export function FragranceContent({
   back?: { href: string; label: string };
 }) {
   const { fragrance, collection_item: item, recent_wears: wears } = data;
+  const page = variant === "page";
   const accord = accordFor(fragrance);
-  const groups = notesByStage(fragrance.notes);
   const line = personalLine(fragrance, item, wears);
-  const owned = ownershipOf(item) === "owned" || ownershipOf(item) === "retired";
-  const weeks = weeklyWears(wears);
-  const weekTotal = weeks.reduce((sum, count) => sum + count, 0);
-  const peak = Math.max(1, ...weeks);
-  const community = fragrance.community;
-  const communityFacts = [
-    community?.longevity_average != null ? `Longevity ${community.longevity_average.toFixed(1)} of 5` : null,
-    community?.sillage_average != null ? `Sillage ${community.sillage_average.toFixed(1)} of 4` : null,
-    community?.price_value_average != null ? `Value ${community.price_value_average.toFixed(1)} of 5` : null,
-    fragrance.rating_average != null ? `Rated ${fragrance.rating_average.toFixed(1)} of 5${fragrance.rating_count ? ` by ${fragrance.rating_count.toLocaleString("en-GB")}` : ""}` : null,
-  ].filter(Boolean) as string[];
-  const Name = variant === "page" ? "h1" : "h2";
+  const ownership = ownershipOf(item);
+  const owned = ownership === "owned" || ownership === "retired";
+  const scales = performanceScales(fragrance.community);
+  const seasons = seasonBars(fragrance.seasons);
+  const about = { id: fragrance.id, name: fragrance.name, brand: fragrance.brand.name };
+  const rating = fragrance.rating_average != null ? `${fragrance.rating_average.toFixed(1)} of 5${fragrance.rating_count ? ` from ${fragrance.rating_count.toLocaleString("en-GB")} ratings` : ""}` : null;
+  const facts = [fragrance.concentration, fragrance.release_year ? String(fragrance.release_year) : null, rating].filter(Boolean).filter((fact) => !line?.includes(fact as string));
+  const Name = page ? "h1" : "h2";
+  const Heading = page ? "h2" : "h3";
+  const headed = (id: string) => ({ id: `${fragrance.id}-${id}`, className: styles.heading });
 
-  return (
-    <article className={cn(styles.content, variant === "page" ? styles.page : styles.sheet)} style={accordVars(accord)} data-testid="fragrance-content">
+  const content = (
+    <article className={cn(styles.content, page ? styles.page : styles.sheet)} style={accordVars(accord)} data-testid="fragrance-content">
       {back ? <Link href={back.href} className={styles.back}>‹ {back.label}</Link> : null}
       <header className={styles.hero}>
-        <div className={styles.heroPlate}>
-          {variant === "page" ? (
-            <BottleStage fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} sizes="(max-width: 700px) 90vw, 520px" />
-          ) : (
-            <Plate fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} priority sizes="160px" />
-          )}
-          {fragrance.is_custom && variant === "page" ? <CustomImageUpload fragranceId={fragrance.id} hasImage={Boolean(fragrance.image_blob_path)} /> : null}
-        </div>
+        {page ? (
+          <Alcove fragrance={plateFragrance(fragrance)} accord={accord} className={styles.heroPlate} layoutId={`plate-${fragrance.id}`}>
+            {fragrance.is_custom ? <CustomImageUpload fragranceId={fragrance.id} hasImage={Boolean(fragrance.image_blob_path)} /> : null}
+          </Alcove>
+        ) : (
+          <Plate fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} priority sizes="460px" />
+        )}
         <div className={styles.heroText}>
           <p className="at-overline">{fragrance.brand.name}</p>
-          <Name className={cn(variant === "page" ? "at-display-lg" : "at-display-md", styles.name)}>{fragrance.name}</Name>
+          <Name className={styles.name}>{fragrance.name}</Name>
           {line ? <p className={styles.line}>{line}</p> : null}
+          {facts.length ? <ul className={styles.facts}>{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul> : null}
           <SuitsLine id={fragrance.id} />
-          <FragranceActions fragrance={fragrance} item={item} compact={variant === "sheet"} />
-          <AskAboutThis id={fragrance.id} name={fragrance.name} brand={fragrance.brand.name} />
+          <FragranceActions fragrance={fragrance} item={item} compact={!page} />
+          {page ? null : <AskAboutThis {...about} />}
         </div>
       </header>
 
-      {groups.length > 0 ? (
-        <section className={styles.section} aria-labelledby={`${fragrance.id}-notes`}>
-          <h3 id={`${fragrance.id}-notes`} className={styles.heading}>Notes</h3>
-          <dl className={styles.notes}>
-            {groups.map((group) => (
-              <div key={group.label}>
-                <dt className="at-caption">{group.label}</dt>
-                <dd>{group.notes.map((note) => <Chip key={note} variant="note">{note}</Chip>)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
+      {owned && item ? <Yours item={item} wears={wears} heading={Heading} /> : null}
 
-      {fragrance.accords.length > 0 ? (
-        <section className={styles.section} aria-labelledby={`${fragrance.id}-character`}>
-          <h3 id={`${fragrance.id}-character`} className={styles.heading}>Character</h3>
-          <AccordStrip accords={fragrance.accords.map((entry) => ({ label: entry.name, share: entry.weight }))} />
-        </section>
-      ) : null}
+      <div className={styles.facets}>
+        <div>
+          {fragrance.notes.length > 0 ? (
+            <section className={styles.section} data-area="notes" aria-labelledby={`${fragrance.id}-notes`}>
+              <Heading {...headed("notes")}>Notes</Heading>
+              <NotePyramid notes={fragrance.notes} />
+            </section>
+          ) : null}
+
+          {fragrance.accords.length > 0 ? (
+            <section className={styles.section} data-area="character" aria-labelledby={`${fragrance.id}-character`}>
+              <Heading {...headed("character")}>Character</Heading>
+              <AccordStrip accords={fragrance.accords.map((entry) => ({ label: entry.name, share: entry.weight }))} />
+            </section>
+          ) : null}
+        </div>
+        <div>
+          {scales.length > 0 ? (
+            <section className={styles.section} data-area="wears" aria-labelledby={`${fragrance.id}-performance`}>
+              <Heading {...headed("performance")}>How it wears <span className="at-caption">From {Math.max(...scales.map((scale) => scale.votes)).toLocaleString("en-GB")} votes</span></Heading>
+              <PerformanceScales scales={scales} />
+            </section>
+          ) : null}
+
+          {seasons.length > 0 || dayShare(fragrance.community) !== null ? (
+            <section className={styles.section} data-area="seasons" aria-labelledby={`${fragrance.id}-seasons`}>
+              <Heading {...headed("seasons")}>When people wear it</Heading>
+              <SeasonChart bars={seasons} community={fragrance.community} />
+            </section>
+          ) : null}
+        </div>
+      </div>
 
       {layersWell}
 
-      {owned && weekTotal > 0 ? (
-        <section className={styles.section} aria-labelledby={`${fragrance.id}-wears`}>
-          <h3 id={`${fragrance.id}-wears`} className={styles.heading}>Your wears <span className="at-caption">{weekTotal} in 12 weeks</span></h3>
-          <div className={styles.bars} role="img" aria-label={`${weekTotal} wears in the last 12 weeks`}>
-            {weeks.map((count, index) => <i key={index} style={{ height: `${Math.max(8, (count / peak) * 100)}%` }} data-on={count > 0 ? "true" : "false"} />)}
-          </div>
+      {page ? (
+        <section className={cn(styles.section, styles.ask)} aria-labelledby={`${fragrance.id}-ask`}>
+          <Heading {...headed("ask")}>Ask Scentinel</Heading>
+          <AskQuestions {...about} owned={ownership === "owned"} />
         </section>
       ) : null}
 
-      {variant === "page" && fragrance.similar.length > 0 ? (
-        <section className={cn(styles.section, styles.wide)} aria-labelledby={`${fragrance.id}-similar`}>
-          <h3 id={`${fragrance.id}-similar`} className={styles.heading}>Smells like <span className="at-caption">From the catalog</span></h3>
-          <div className={styles.grid}>
-            {fragrance.similar.slice(0, 10).map((similar) => (
-              <FragranceCard key={similar.id} fragrance={plateFragrance(similar)} accord={accordFor(similar)} href={`/collection/${similar.id}`} />
-            ))}
-          </div>
-        </section>
+      {page && fragrance.similar.length > 0 ? (
+        <Rail title="Smells like" note="The closest matches in the catalog" className={styles.similar}>
+          {fragrance.similar.slice(0, 10).map((similar) => (
+            <li key={similar.id}><FragranceCard fragrance={plateFragrance(similar)} accord={accordFor(similar)} href={`/collection/${similar.id}`} /></li>
+          ))}
+        </Rail>
       ) : null}
 
-      <details className={cn(styles.section, styles.about, variant === "page" && styles.wide)}>
-        <summary className={styles.heading}>About this fragrance <span className="at-caption">Show <ChevronDown aria-hidden="true" /></span></summary>
+      <details className={cn(styles.section, styles.about)} open={page && Boolean(fragrance.description)}>
+        <summary className={styles.heading}>About this fragrance <ChevronDown aria-hidden="true" /></summary>
         <div className={styles.aboutBody}>
           {fragrance.description ? <p>{fragrance.description}</p> : null}
           {fragrance.perfumers.length > 0 ? <p><b>Perfumers</b> {fragrance.perfumers.map((perfumer) => perfumer.name).join(", ")}</p> : null}
-          {fragrance.seasons.length > 0 ? <p><b>Seasons</b> {fragrance.seasons.map((entry) => entry.season[0].toUpperCase() + entry.season.slice(1)).join(", ")}</p> : null}
           {fragrance.occasions.length > 0 ? <p><b>Occasions</b> {fragrance.occasions.map((entry) => entry.occasion[0].toUpperCase() + entry.occasion.slice(1)).join(", ")}</p> : null}
-          {communityFacts.length > 0 ? <p><b>Community</b> {communityFacts.join(" · ")}</p> : null}
           {fragrance.sources.length > 0 ? (
             <p className="at-caption">
               Sources: {fragrance.sources.map((source, index) => (
@@ -137,29 +145,65 @@ export function FragranceContent({
               ))}
             </p>
           ) : null}
-          {fragrance.is_custom ? null : <p className="at-caption">{CATALOG_ATTRIBUTION}</p>}
+          {/* The page's own footer already says so. */}
+          {page || fragrance.is_custom ? null : <p className="at-caption">{CATALOG_ATTRIBUTION}</p>}
         </div>
       </details>
     </article>
   );
+  return page ? <PageScene accord={accord} tall><div className="at-page">{content}</div></PageScene> : content;
 }
 
-export function FragranceSkeleton() {
+/** The member's own bottle: what is left, their rating, and twelve weeks of wears. */
+function Yours({ item, wears, heading: Heading }: { item: CollectionItem; wears: WearLogEntry[]; heading: "h2" | "h3" }) {
+  const weeks = weeklyWears(wears);
+  const total = weeks.reduce((sum, count) => sum + count, 0);
+  const peak = Math.max(1, ...weeks);
+  const words = item.status === "owned" ? amountLeft(item) : null;
+  const left = fractionLeft(item);
+  if (total === 0 && !words && !item.user_rating) return null;
+  const id = `${item.id}-yours`;
   return (
-    <div className={styles.skeleton} aria-busy="true">
-      <span className="sr-only" role="status">Loading fragrance</span>
-      <span className={cn("at-skeleton", styles.skeletonPlate)} />
-      <span className="at-skeleton" style={{ width: 90, height: 12 }} />
-      <span className="at-skeleton" style={{ width: "70%", height: 36 }} />
-      <span className="at-skeleton" style={{ width: "50%", height: 14 }} />
-      <span className="at-skeleton" style={{ width: 220, height: 44 }} />
-    </div>
+    <section className={cn(styles.section, styles.yours)} data-area="yours" aria-labelledby={id}>
+      <Heading id={id} className={styles.heading}>{item.status === "owned" ? "Your bottle" : "Your history"}</Heading>
+      <dl className={styles.mine}>
+        {words ? <div><dt>Left</dt><dd>{words.replace(/ left$/, "")}{left === null ? null : <span className={styles.meter} style={{ "--level": left } as CSSProperties} aria-hidden="true"><i /></span>}</dd></div> : null}
+        {item.user_rating ? <div><dt>Your rating</dt><dd>{item.user_rating} of 5</dd></div> : null}
+        {total > 0 ? (
+          <div className={styles.recent}>
+            <dt>Your wears</dt>
+            <dd>
+              {total} in 12 weeks
+              <span className={styles.bars} aria-hidden="true">
+                {weeks.map((count, index) => <i key={index} title={`${count} ${count === 1 ? "wear" : "wears"}, ${index === 11 ? "this week" : `${11 - index} ${index === 10 ? "week" : "weeks"} ago`}`} style={{ height: `${Math.max(6, (count / peak) * 100)}%` }} data-on={count > 0} />)}
+              </span>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </section>
   );
 }
 
-function AskAboutThis({ id, name, brand }: { id: string; name: string; brand: string }) {
-  const ask = useAsk();
-  return <Button size="sm" variant="text" className={styles.askAbout} onClick={() => ask({ fragranceId: id, name, brand })}>Ask Scentinel about this</Button>;
+export function FragranceSkeleton({ variant = "sheet" }: { variant?: "sheet" | "page" }) {
+  const words = (
+    <div className={styles.heroText}>
+      <span className="at-skeleton" style={{ width: 110, height: 14 }} />
+      <span className="at-skeleton" style={{ width: "72%", height: variant === "page" ? 84 : 36, margin: "12px 0 16px" }} />
+      <span className="at-skeleton" style={{ width: "50%", height: 16, marginBottom: 20 }} />
+      <span className="at-skeleton" style={{ width: 220, height: 44, borderRadius: 999 }} />
+    </div>
+  );
+  const body = (
+    <div className={cn(styles.content, variant === "page" ? styles.page : styles.sheet)} aria-busy="true">
+      <span className="sr-only" role="status">Loading fragrance</span>
+      <div className={styles.hero}>
+        {variant === "page" ? <AlcoveSkeleton className={styles.heroPlate} /> : <span className={cn("at-skeleton", styles.plate)} />}
+        {words}
+      </div>
+    </div>
+  );
+  return variant === "page" ? <PageScene tall><div className="at-page">{body}</div></PageScene> : body;
 }
 
 /** Discovery scores as words, when the sheet was opened from Discover. */

@@ -11,6 +11,7 @@ from scentiq_api.api.v1.calendar import create_calendar_router
 from scentiq_api.api.v1.collection import create_collection_router
 from scentiq_api.api.v1.discover import create_discover_router
 from scentiq_api.api.v1.discovery_feed import create_discovery_feed_router
+from scentiq_api.api.v1.discovery_shelves import create_discovery_shelves_router
 from scentiq_api.api.v1.events import create_events_router
 from scentiq_api.api.v1.fragrance_images import create_fragrance_image_router
 from scentiq_api.api.v1.fragrances import create_fragrance_router
@@ -96,6 +97,7 @@ def create_v1_router(
             max_age_seconds=settings.recommendation_max_age_seconds,
         )
     )
+    router.include_router(create_discovery_shelves_router(get_session, current_user))
     router.include_router(create_layering_router(get_session, current_user))
     router.include_router(create_events_router(get_session, current_user))
     router.include_router(create_collection_router(get_session, current_user))

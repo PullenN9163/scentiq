@@ -1,6 +1,8 @@
 import { useId } from "react";
 
+import { LIQUIDS } from "@/features/bottle/generated";
 import type { AccordKey } from "@/lib/accord";
+import { cn } from "@/lib/utils";
 
 import { ATOMIZER, BOTTLE, MAX_LIQUID_Y, innerProfile, outerProfile, type ProfilePoint } from "./bottle-geometry";
 import { INK, LABEL_ARC, LABEL_RADIUS, LABEL_TALL, LABEL_Y, PAPER, fitName } from "./cologne-label";
@@ -134,15 +136,29 @@ export function BottleArt({ layers, name = null, fill = 1, pumpClassName }: { la
   );
 }
 
+/** The mixed liquid under white light: each scent's own perfume color, by its share of the sprays. */
+export function liquidColor(layers: readonly BottleScent[]): string {
+  let total = 0;
+  return layers.reduce((mix, layer) => {
+    const weight = Math.max(layer.sprays, 0) || 1;
+    total += weight;
+    return mix ? `color-mix(in oklab, ${mix}, ${LIQUIDS[layer.accord]} ${Math.round((weight / total) * 100)}%)` : LIQUIDS[layer.accord];
+  }, "");
+}
+
 /**
- * A blend as a small bottle: the same glass, atomizer and single blended liquid as the studio's
- * 3D bottle. Give it a name to letter the label. Decorative: the names travel beside it.
+ * A blend as a photographed bottle: the studio's own glass and atomizer, with its liquid colored
+ * for this blend. Give it a name to letter the label. Decorative: the names travel beside it.
  */
 export function BlendBottle({ layers, name = null, className }: { layers: readonly BottleScent[]; name?: string | null; className?: string }) {
-  const { x, y, width, height } = BOTTLE_VIEW;
   return (
-    <svg className={className} viewBox={`${x} ${y} ${width} ${height}`} aria-hidden="true" focusable="false" data-testid="blend-bottle">
-      <BottleArt layers={layers} name={name} fill={0.86} />
-    </svg>
+    <span className={cn(styles.photo, className)} aria-hidden="true" data-testid="blend-bottle">
+      <span className={styles.frame}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/bottles/blend.webp" alt="" width={480} height={640} loading="lazy" decoding="async" draggable={false} />
+        {layers.length > 0 ? <span className={styles.liquid} style={{ background: liquidColor(layers) }} data-testid="flask-liquid" /> : null}
+        {name ? <span className={styles.paper} data-testid="flask-label"><b>{name}</b></span> : null}
+      </span>
+    </span>
   );
 }

@@ -718,6 +718,26 @@ def scene_room(scene, which: str, size=(2400, 1500)):
     camera(scene, (0, -8.2, 2.1), (0, 0, 2.05), 34, size)
 
 
+def scene_ledge(scene, time: str, size=(2400, 150)):
+    """The front of a long stone shelf, cut out, for bottles to stand on in the app. It is seen
+    straight on from a little above, so any stretch of it matches any other."""
+    if time == "day":
+        stone = mottled("Ledge", srgb("#cdb697"), srgb("#ecdcc2"), 5.5, 0.42, 0.05, (1, 1, 5))
+        area("Sky", (-2, 0.5, 7), (0, 0, 0), 14, 2100, (1.0, 0.90, 0.77))
+        area("Front", (3, -9, 2.5), (0, -0.8, -0.1), 9, 820, (1.0, 0.90, 0.78))
+    else:
+        stone = mottled("Ledge", srgb("#33271e"), srgb("#5c4635"), 5.5, 0.30, 0.06, (1, 1, 5))
+        area("Wash", (0, 2.2, 2.6), (0, -0.2, 0), 14, 900, (1.0, 0.74, 0.48), size_y=1.6)
+        area("Front", (-3, -8, 2.6), (0, -0.8, -0.1), 9, 520, (1.0, 0.84, 0.68))
+    box("Ledge", 14, 1.7, 0.24, (0, 0, -0.24), stone, 0.02)
+    camera(scene, (0, -20, 2.4), (0, 0, 0), 50, size)
+    scene.camera.data.type = "ORTHO"
+    scene.camera.data.ortho_scale = 9
+    scene.camera.location.z -= 0.11
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = "RGBA"
+
+
 def main() -> None:
     global FONT
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -743,6 +763,8 @@ def main() -> None:
             scene_scentinel(scene)
         elif kind == "room":
             scene_room(scene, name)
+        elif kind == "ledge":
+            scene_ledge(scene, name)
         scene.render.resolution_percentage = int(scale * 100)
         scene.render.filepath = str(out / (target.replace(":", "-") + ".png"))
         bpy.ops.render.render(write_still=True)

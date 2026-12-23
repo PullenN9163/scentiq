@@ -22,3 +22,7 @@
 }
 .list span { font-size: .85rem; opacity: .8; }
 .list a:hover, .list a[aria-selected="true"] { background: color-mix(in srgb, currentColor 10%, transparent); }
+.list .pictured { grid-template-columns: 48px minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.pictured .picture { width: 48px; height: 58px; grid-row: span 2; border-radius: 10px; }
+.pictured strong { align-self: end; font-weight: 500; }
+.pictured span { align-self: start; }

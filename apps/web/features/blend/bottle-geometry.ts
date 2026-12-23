@@ -214,8 +214,10 @@ export class TiltedCavity {
   private readonly radii: Float64Array;
   private readonly slice: number;
   private readonly top: number;
+  private readonly slices: number;
 
-  constructor(private readonly slices = 160) {
+  constructor(slices = 160) {
+    this.slices = slices;
     const profile = innerProfile().slice().reverse();
     this.top = BOTTLE.lip - BOTTLE.floor;
     this.slice = this.top / slices;

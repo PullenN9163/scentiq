@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from scentiq_api.models import Fragrance, FragranceAccord, UserCollectionItem
+from scentiq_api.models import (
+    Fragrance,
+    FragranceAccord,
+    FragranceSeason,
+    UserCollectionItem,
+    WearLog,
+)
 
 
 class CollectionRepository:
@@ -29,6 +36,33 @@ class CollectionRepository:
             .order_by(Fragrance.name)
         )
         return list(self._session.scalars(statement))
+
+    def wear_totals(
+        self, user_id: UUID, item_id: UUID | None = None
+    ) -> dict[UUID, tuple[int, datetime]]:
+        """How often each item was worn, and when last. Items never worn are left out."""
+        statement = (
+            select(WearLog.collection_item_id, func.count(), func.max(WearLog.worn_at))
+            .where(WearLog.user_id == user_id)
+            .group_by(WearLog.collection_item_id)
+        )
+        if item_id is not None:
+            statement = statement.where(WearLog.collection_item_id == item_id)
+        return {item: (count, last) for item, count, last in self._session.execute(statement)}
+
+    def best_seasons(self, user_id: UUID) -> dict[UUID, str]:
+        """The season each of the member's fragrances suits most, by fragrance."""
+        statement = (
+            select(FragranceSeason.fragrance_id, FragranceSeason.season)
+            .join(
+                UserCollectionItem,
+                UserCollectionItem.fragrance_id == FragranceSeason.fragrance_id,
+            )
+            .where(UserCollectionItem.user_id == user_id, FragranceSeason.weight > 0)
+            .order_by(FragranceSeason.weight, FragranceSeason.season)
+        )
+        # Strongest last, so it is the one that stays.
+        return {fragrance: season for fragrance, season in self._session.execute(statement)}
 
     def get_for_user(self, user_id: UUID, item_id: UUID) -> UserCollectionItem | None:
         """Ownership is part of the predicate, so another user's id yields None."""

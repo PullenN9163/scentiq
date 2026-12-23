@@ -1,0 +1,4 @@
+.page { position: relative; isolation: isolate; overflow-x: clip; }
+.scene { height: min(560px, 82vh); }
+.page:has(> .body[data-tall="true"]) .scene { height: clamp(620px, 108vh, 1080px); }
+.body { position: relative; z-index: 1; }

@@ -65,7 +65,7 @@
 .label b {
   display: -webkit-box;
   overflow: hidden;
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-weight: 500;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;

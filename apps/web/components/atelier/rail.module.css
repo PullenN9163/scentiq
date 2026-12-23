@@ -1,0 +1,53 @@
+.rail { min-width: 0; }
+.head { display: flex; align-items: end; gap: var(--space-3) var(--space-5); margin-bottom: var(--space-4); }
+.words { min-width: 0; flex: 1; }
+.title { margin: 0; font: 400 26px/1.12 var(--font-serif); letter-spacing: -0.02em; text-wrap: balance; }
+.note { max-width: 46em; margin: 4px 0 0; color: var(--ink-muted); font: 400 15px/1.45 var(--font-sans); }
+.action { flex: none; }
+.arrows { display: none; flex: none; gap: var(--space-2); }
+.arrows button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+  cursor: pointer;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out;
+}
+.arrows button:hover:not(:disabled) { background: var(--surface-sunken); }
+.arrows button:disabled { opacity: 0.35; cursor: default; }
+.arrows button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arrows svg { width: 20px; height: 20px; stroke-width: 1.5; }
+
+/* Runs to the edge of the screen, with the first card on the page's own margin. */
+.list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 44vw;
+  gap: var(--space-3);
+  margin: 0 calc(var(--page-gutter) * -1);
+  padding: 4px var(--page-gutter) var(--space-2);
+  overflow: auto hidden;
+  list-style: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--page-gutter);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.list::-webkit-scrollbar { display: none; }
+.list > li { min-width: 0; scroll-snap-align: start; }
+
+@media (min-width: 700px) {
+  .title { font-size: 34px; }
+  .list { grid-auto-columns: var(--rail-item, 196px); gap: var(--space-5); }
+  .arrows { display: flex; }
+  .list { mask-image: linear-gradient(90deg, transparent, #000 var(--page-gutter), #000 calc(100% - var(--page-gutter)), transparent); }
+}
+@media (min-width: 1100px) {
+  .title { font-size: 40px; line-height: 1.05; }
+  .rail { --rail-item: 212px; }
+}

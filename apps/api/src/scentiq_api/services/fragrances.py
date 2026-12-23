@@ -76,6 +76,9 @@ class FragranceService:
         family: str | None = None,
         season: str | None = None,
         accord: str | None = None,
+        house: str | None = None,
+        note: str | None = None,
+        minimum_value: float | None = None,
         sort: str = "relevance",
         cache: TtlLruCache[list[FragranceSummary]] | None = None,
         has_custom_entries: bool | None = None,
@@ -83,7 +86,7 @@ class FragranceService:
         # Only the first page can prove that no private row displaced a
         # public result earlier in the ordering. Check ownership on every
         # hit so a newly added custom fragrance is immediately searchable.
-        key = (query, limit, gender, family, season, accord, sort)
+        key = (query, limit, gender, family, season, accord, house, note, minimum_value, sort)
         if cache is not None and offset == 0:
             hit = cache.get(key)
             if hit is not None and has_custom_entries is None:
@@ -102,6 +105,9 @@ class FragranceService:
                 family=family,
                 season=season,
                 accord=accord,
+                house=house,
+                note=note,
+                minimum_value=minimum_value,
                 sort=sort,
             )
         ]
