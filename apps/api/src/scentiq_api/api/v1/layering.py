@@ -17,6 +17,8 @@ from scentiq_api.schemas.layering import (
     LayeringStackSuggestion,
     LayeringStackWearRequest,
     LayeringStackWearResponse,
+    LayeringTuneRequest,
+    LayeringTuneResponse,
     SavedLayeringStack,
 )
 from scentiq_api.services import LayeringService
@@ -84,6 +86,20 @@ def create_layering_router(get_session: object, current_user: CurrentUserDepende
     ) -> LayeringStackSuggestion:
         return LayeringService(LayeringRepository(session)).evaluate_stack(
             user.user_id, request.fragrance_ids, mode=request.mode, goal=request.goal
+        )
+
+    @router.post("/stacks/tune", response_model=LayeringTuneResponse)
+    def tune(
+        request: LayeringTuneRequest,
+        session: Annotated[Session, Depends(get_session)],
+        user: Annotated[AuthenticatedUser, Depends(current_user)],
+    ) -> LayeringTuneResponse:
+        return LayeringService(LayeringRepository(session)).tune_stack(
+            user.user_id,
+            request.fragrance_ids,
+            locked_ids=request.locked_ids,
+            mode=request.mode,
+            goal=request.goal,
         )
 
     @router.get("/stacks", response_model=list[SavedLayeringStack])

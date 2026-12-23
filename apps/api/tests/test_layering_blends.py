@@ -3,46 +3,38 @@ from sqlalchemy.orm import Session
 
 from scentiq_api.repositories.layering import LayeringRepository
 from scentiq_api.services.layering import LayeringService
-from scentiq_api.services.layering_composition import allocate_sprays, assign_zones
+from scentiq_api.services.layering_composition import assign_zones
 from scentiq_api.services.layering_pairings import (
-    known_pair_prior,
-    known_pairing_score,
-    rule_prior,
-    shrink_prior,
+    known_pairs,
+    name_key,
+    published_pair,
+    with_own_ratings,
 )
 
 
-def test_reported_pair_matches_in_either_order() -> None:
-    pair = known_pair_prior("Prada Amber Pour Homme", "Avon Black Suede")
-    assert pair is not None and pair.confidence == "reported"
+def test_every_published_pair_names_its_page() -> None:
+    assert len(known_pairs()) > 70
+    for pairs in known_pairs().values():
+        assert all(pair.source and pair.url.startswith("https://") for pair in pairs)
 
 
-def test_signal_rules_reward_pairs_and_penalise_clashes() -> None:
-    good, rule = rule_prior({"vetiver": 0.9}, {"cedar": 0.8})
-    assert rule is not None and good > 0.7
-    bad, clash = rule_prior({"citrus": 0.9}, {"gourmand": 0.9})
-    assert clash is not None and bad < 0.5
-    neutral, none = rule_prior({"citrus": 0.05}, {"gourmand": 0.05})
-    assert none is None and neutral == 0.5
-
-
-def test_pairing_score_reports_evidence_and_neutral_when_unknown() -> None:
-    score, evidence, confidence = known_pairing_score(
-        ["a x", "b y"], [{"vanilla": 0.9}, {"amber": 0.8}]
+def test_published_pair_matches_either_order_and_concentration_but_not_a_flanker() -> None:
+    oud, rose = ("Tom Ford", "Oud Wood"), ("Le Labo", "Rose 31")
+    assert published_pair(oud, rose) and published_pair(rose, oud)
+    assert published_pair(("TOM FORD", "Oud Wood Eau de Parfum"), rose)
+    assert not published_pair(("Tom Ford", "Oud Wood Intense"), rose)
+    assert name_key("Maison Margiela", "Jazz Club") == name_key(
+        "Maison Martin Margiela", "Jazz Club"
     )
-    assert score > 0.7 and evidence and confidence == "heuristic"
-    assert known_pairing_score(["a", "b"], [{"foo": 1.0}, {"bar": 1.0}]) == (0.5, [], None)
 
 
-def test_user_ratings_pull_prior_toward_taste() -> None:
-    assert shrink_prior(0.8, "heuristic", []) == 0.8
-    assert shrink_prior(0.8, "heuristic", [1, 1, 1, 1]) < 0.5
-    assert shrink_prior(0.4, "reported", [5, 5]) > 0.6
+def test_own_ratings_pull_a_score_toward_the_member() -> None:
+    assert with_own_ratings(0.8, []) == 0.8
+    assert with_own_ratings(0.8, [1, 1, 1, 1]) < 0.4
+    assert with_own_ratings(0.4, [5, 5]) == 0.7
 
 
-def test_spray_allocation_favours_filtered_scent_and_zones_are_distinct() -> None:
-    sprays = allocate_sprays(3, 5, anchor_index=0, favored_index=2, bridge_index=1)
-    assert sum(sprays) == 5 and sprays[2] == 3
+def test_zones_are_distinct_and_the_strongest_takes_the_broad_ones() -> None:
     zones = assign_zones([2, 1, 1], [0.9, 0.5, 0.3])
     used = [entry.zone for item in zones for entry in item]
     assert len(used) == len(set(used))
@@ -58,7 +50,7 @@ def test_blend_has_percent_zones_and_filters_change_composition(session: Session
     assert sum(z.sprays for item in plain.items for z in item.zones) == plain.total_sprays
     warm = service.evaluate_stack(user.id, [items[0].id, items[1].id, items[2].id], goal="warmer")
     soft = service.evaluate_stack(user.id, [items[0].id, items[1].id, items[2].id], goal="softer")
-    assert warm.filter_effects and soft.total_sprays <= 3
+    assert warm.goal_fit and soft.total_sprays <= 3
     by_id = {item.fragrance.id: item.suggested_sprays for item in warm.items}
     assert by_id[items[2].id] >= by_id[items[1].id]
     safe = service.stack_suggestions(user.id, anchor_id=items[0].id, mode="safe")

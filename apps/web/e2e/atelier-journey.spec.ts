@@ -65,3 +65,28 @@ test("Scentinel answers, remembers, and forgets when asked", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "What should we decide?" })).toBeVisible();
   await expect(page).not.toHaveURL(/chat=/);
 });
+
+test("a Blend Studio preset re-makes the blend, explains it, and undoes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/layering");
+  const shelf = page.getByRole("list", { name: "Your shelf" }).getByRole("button");
+  test.skip((await shelf.count()) < 3, "The test account needs three bottles for a preset to swap one.");
+  const recipe = page.getByRole("list", { name: "Recipe, in application order" });
+  const why = page.getByRole("button", { name: "Why it works" });
+  for (const index of [0, 1]) await shelf.nth(index).click();
+  await expect(why).toBeVisible({ timeout: 30_000 });
+  const before = await recipe.innerText();
+  const started = Date.now();
+  await page.getByRole("group", { name: "Make it" }).getByRole("button", { name: "Fresher", exact: true }).click();
+  await expect(why).toHaveCount(0);
+  await expect(why).toBeVisible({ timeout: 30_000 });
+  console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] Fresher\nBefore: ${before}\nAfter: ${await recipe.innerText()}`);
+  await why.click();
+  const dialog = page.getByRole("dialog", { name: "Why it works" });
+  await expect(dialog.getByRole("heading", { name: "What Fresher changed" })).toBeVisible();
+  console.log(await dialog.innerText());
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => recipe.innerText()).toBe(before);
+});

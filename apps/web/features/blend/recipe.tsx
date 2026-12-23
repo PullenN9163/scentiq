@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Lock, LockOpen, X } from "lucide-react";
 
 import { accordVars, accordFor } from "@/lib/accord";
 import type { FragranceSummary } from "@/types/api";
@@ -13,9 +13,9 @@ type Item = LayeringStackSuggestion["items"][number];
 /**
  * The recipe: what goes on, in what order, how many sprays and where. The numbers are the
  * server's; until its reading for these exact bottles arrives, the split is marked provisional
- * and no counts are shown.
+ * and no counts are shown. Locked bottles are the ones presets must keep.
  */
-export function Recipe({ fragrances, items, onRemove }: { fragrances: readonly FragranceSummary[]; items: readonly Item[] | null; onRemove: (id: string) => void }) {
+export function Recipe({ fragrances, items, locked, onLock, onRemove }: { fragrances: readonly FragranceSummary[]; items: readonly Item[] | null; locked: readonly string[]; onLock: (id: string) => void; onRemove: (id: string) => void }) {
   const rows = items ? items.map((item) => ({ fragrance: item.fragrance as Pick<FragranceSummary, "id" | "name" | "brand" | "top_accords" | "olfactory_family">, item })) : fragrances.map((fragrance) => ({ fragrance, item: null }));
   const shares = wholePercents(rows.map((row) => (row.item ? row.item.suggested_sprays : 1)));
   const alone = rows.length < 2;
@@ -42,6 +42,11 @@ export function Recipe({ fragrances, items, onRemove }: { fragrances: readonly F
                   <span>{shares[index]}%</span>
                 </span>
               ) : null}
+              {alone ? null : (
+                <button type="button" className={styles.stepLock} aria-pressed={locked.includes(fragrance.id)} aria-label={`Lock ${fragrance.name}`} onClick={() => onLock(fragrance.id)}>
+                  {locked.includes(fragrance.id) ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+                </button>
+              )}
               <button type="button" className={styles.stepRemove} aria-label={`Take ${fragrance.name} out of the blend`} onClick={() => onRemove(fragrance.id)}><X aria-hidden="true" /></button>
             </li>
           );

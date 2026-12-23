@@ -234,3 +234,59 @@ test.describe("Blend Studio recipe", () => {
     });
   }
 });
+
+test.describe("Blend Studio presets", () => {
+  const recipe = (page: Page) => page.getByRole("list", { name: "Recipe, in application order" });
+  /** Presets sit beside the recipe on a large screen and in the Tune sheet elsewhere. */
+  async function choose(page: Page, name: string) {
+    const tune = page.getByRole("button", { name: "Tune" });
+    if (await tune.isVisible()) await tune.click();
+    await page.getByRole("group", { name: "Make it" }).filter({ visible: true }).getByRole("button", { name, exact: true }).click();
+  }
+
+  for (const [name, width, height] of [["phone", 390, 844], ["upright tablet", 820, 1180], ["wide tablet", 1180, 820], ["desktop", 1440, 900]] as const) {
+    test(`a preset swaps an unlocked bottle and undo brings it back on a ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, THREE);
+      const lock = page.getByRole("button", { name: "Lock By the Fireplace" });
+      const box = (await lock.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      await lock.click();
+      await expect(lock).toHaveAttribute("aria-pressed", "true");
+      await choose(page, "Fresher");
+      await expect(page.getByText(/Fresher went from 13 to 84/).filter({ visible: true }).first()).toBeVisible();
+      if (await page.getByRole("dialog", { name: "Tune" }).isVisible()) await page.keyboard.press("Escape");
+      await expect(recipe(page)).toContainText("By the Fireplace");
+      await expect(recipe(page)).not.toContainText("Silver Mountain Water");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect(recipe(page)).toContainText("Silver Mountain Water");
+    });
+
+    test(`why it works fits a ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, `${THREE}&goal=fresher`);
+      await page.getByRole("button", { name: "Why it works" }).click();
+      const dialog = page.getByRole("dialog", { name: "Why it works" });
+      for (const heading of ["What Fresher changed", "What each one brings", "From opening to drydown", "What connects them", "What might clash", "How the score adds up", "Sources"]) {
+        const title = dialog.getByRole("heading", { name: heading });
+        await title.scrollIntoViewIfNeeded();
+        await expect(title).toBeInViewport();
+      }
+      const spill = await dialog.evaluate((panel) => [...panel.querySelectorAll("section *")].filter((node) => node.getBoundingClientRect().right > panel.getBoundingClientRect().right + 1).length);
+      expect(spill).toBe(0);
+    });
+  }
+
+  test("why it works keeps still when motion is reduced, and older saved blends keep their reasons", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, `${THREE}&goal=fresher`);
+    await page.getByRole("button", { name: "Why it works" }).click();
+    const dialog = page.getByRole("dialog", { name: "Why it works" });
+    await expect(dialog.getByRole("heading", { name: "Sources" })).toBeAttached();
+    expect(await dialog.evaluate((panel) => [...panel.querySelectorAll("section *")].filter((node) => getComputedStyle(node).animationName !== "none").length)).toBe(0);
+    await open(page, DUSK);
+    await page.getByRole("button", { name: "Why it works" }).click();
+    await expect(dialog.getByRole("heading", { name: "Why they fit" })).toBeVisible();
+  });
+});

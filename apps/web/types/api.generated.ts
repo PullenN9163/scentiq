@@ -494,6 +494,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/layering/stacks/tune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tune */
+        post: operations["tune_api_v1_layering_stacks_tune_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/layering/stacks/{stack_id}": {
         parameters: {
             query?: never;
@@ -1146,6 +1163,150 @@ export interface components {
         AuthorizationResponse: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /**
+         * BlendAnalysis
+         * @description The numbers behind a blend's score, ready to show.
+         */
+        BlendAnalysis: {
+            /** Character */
+            character: components["schemas"]["BlendTrait"][];
+            /** Clashes */
+            clashes: components["schemas"]["BlendLink"][];
+            confidence: components["schemas"]["BlendConfidence"];
+            /** Connections */
+            connections: components["schemas"]["BlendLink"][];
+            /** Formulas */
+            formulas: number;
+            goal_effect?: components["schemas"]["BlendGoalEffect"] | null;
+            /** Measures */
+            measures: components["schemas"]["BlendMeasure"][];
+            /** Shares */
+            shares: components["schemas"]["BlendShare"][];
+            /** Sources */
+            sources: components["schemas"]["BlendSource"][];
+            /** Timeline */
+            timeline: components["schemas"]["BlendPhase"][];
+        };
+        /**
+         * BlendConfidence
+         * @description How much is recorded about these bottles. It is separate from the score.
+         */
+        BlendConfidence: {
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "Low" | "Medium" | "High";
+            /** Missing */
+            missing: string[];
+            /**
+             * Own Ratings
+             * @default 0
+             */
+            own_ratings: number;
+            /** Percent */
+            percent: number;
+        };
+        /**
+         * BlendGoalEffect
+         * @description What a preset changed, as a rank against the catalog before and after.
+         */
+        BlendGoalEffect: {
+            /** After Percent */
+            after_percent: number;
+            /** Before Percent */
+            before_percent: number;
+            /** Changes */
+            changes: string[];
+            /**
+             * Goal
+             * @enum {string}
+             */
+            goal: "fresher" | "warmer" | "sweeter" | "darker" | "cleaner" | "softer" | "more_projection" | "more_intimate" | "daytime" | "evening" | "spring" | "summer" | "fall" | "winter";
+        };
+        /**
+         * BlendLink
+         * @description Two scent qualities that meet. ``ratio`` compares catalog formulas with chance.
+         */
+        BlendLink: {
+            /** First */
+            first: string;
+            /** First Name */
+            first_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "shared" | "paired" | "clash";
+            /** Ratio */
+            ratio?: number | null;
+            /** Second */
+            second: string;
+            /** Second Name */
+            second_name: string;
+        };
+        /** BlendMeasure */
+        BlendMeasure: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Percent */
+            percent: number;
+        };
+        /** BlendPhase */
+        BlendPhase: {
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "opening" | "heart" | "drydown";
+            /** Traits */
+            traits: components["schemas"]["BlendTrait"][];
+        };
+        /**
+         * BlendShare
+         * @description What one bottle contributes. ``only_here`` is what the others lack.
+         */
+        BlendShare: {
+            /** Brings */
+            brings: string[];
+            /**
+             * Fragrance Id
+             * Format: uuid
+             */
+            fragrance_id: string;
+            /** Name */
+            name: string;
+            /** Only Here */
+            only_here: string[];
+            /** Percent */
+            percent: number;
+        };
+        /** BlendSource */
+        BlendSource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "editorial" | "brand" | "community";
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * BlendTrait
+         * @description One scent quality and its share of the blend.
+         */
+        BlendTrait: {
+            /** Label */
+            label: string;
+            /** Percent */
+            percent: number;
         };
         /** BrandResponse */
         BrandResponse: {
@@ -1877,9 +2038,10 @@ export interface components {
             ai_reasons?: string[];
             /**
              * Algorithm Version
-             * @default layering-v4
+             * @default layering-v5
              */
             algorithm_version: string;
+            analysis?: components["schemas"]["BlendAnalysis"] | null;
             /** Best Contexts */
             best_contexts: string[];
             /** Bridge Signals */
@@ -1995,6 +2157,48 @@ export interface components {
             second: components["schemas"]["FragranceSummary"];
             /** Shared Notes */
             shared_notes: string[];
+        };
+        /** LayeringSwap */
+        LayeringSwap: {
+            added: components["schemas"]["FragranceSummary"];
+            removed: components["schemas"]["FragranceSummary"];
+        };
+        /**
+         * LayeringSwapIdea
+         * @description One bottle worth unlocking, and the score it would give.
+         */
+        LayeringSwapIdea: {
+            added: components["schemas"]["FragranceSummary"];
+            removed: components["schemas"]["FragranceSummary"];
+            /** Score Percent */
+            score_percent: number;
+        };
+        /**
+         * LayeringTuneRequest
+         * @description Re-make a blend for a preset. The first bottle stays unless others are locked instead.
+         */
+        LayeringTuneRequest: {
+            /** Fragrance Ids */
+            fragrance_ids: string[];
+            /** Goal */
+            goal?: ("fresher" | "warmer" | "sweeter" | "darker" | "cleaner" | "softer" | "more_projection" | "more_intimate" | "daytime" | "evening" | "spring" | "summer" | "fall" | "winter") | null;
+            /** Locked Ids */
+            locked_ids?: string[];
+            /**
+             * Mode
+             * @default balanced
+             * @enum {string}
+             */
+            mode: "safe" | "balanced" | "contrast" | "experimental";
+        };
+        /** LayeringTuneResponse */
+        LayeringTuneResponse: {
+            /** Alternatives */
+            alternatives: components["schemas"]["LayeringStackSuggestion"][];
+            best_swap?: components["schemas"]["LayeringSwapIdea"] | null;
+            suggestion: components["schemas"]["LayeringStackSuggestion"];
+            /** Swaps */
+            swaps: components["schemas"]["LayeringSwap"][];
         };
         /** MeResponse */
         MeResponse: {
@@ -4018,6 +4222,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LayeringStackSuggestion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tune_api_v1_layering_stacks_tune_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayeringTuneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayeringTuneResponse"];
                 };
             };
             /** @description Validation Error */

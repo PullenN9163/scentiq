@@ -18,6 +18,8 @@ _NOISE = {
     "context_key",
     "canonical_fragrance_id",
     "score_components",
+    # Its findings are already written out in the explanation.
+    "analysis",
     "remaining_options",
     "options_exhausted",
     "weather_fetched_at",

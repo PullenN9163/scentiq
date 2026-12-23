@@ -11,7 +11,7 @@ const {createServer}=await import(pathToFileURL(viteRequire.resolve('vite')).hre
 const dir=path.dirname(fileURLToPath(import.meta.url));
 const root=path.resolve(dir,'../..');
 // Actions that the Blend studio and Scentinel fixtures answer from globalThis.__scentiqFixtures.
-const hooked=new Set(['evaluateLayerStack','saveLayerStack','renameLayerStack','deleteLayerStack','logLayerStackWear','rateLayerStackWear','getLayerStackHistory','getLayeringIntelligence','getAgentThreads','getAgentThread','getAgentStarters','renameAgentThread','deleteAgentThread','deleteAllAgentThreads']);
+const hooked=new Set(['evaluateLayerStack','tuneLayerStack','saveLayerStack','renameLayerStack','deleteLayerStack','logLayerStackWear','rateLayerStackWear','getLayerStackHistory','getLayeringIntelligence','getAgentThreads','getAgentThread','getAgentStarters','renameAgentThread','deleteAgentThread','deleteAllAgentThreads']);
 const serviceDoubles={
   name:'service-doubles', enforce:'pre',
   resolveId(source) {

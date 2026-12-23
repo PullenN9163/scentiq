@@ -9,6 +9,7 @@ import type {
   LayeringIntelligencePage,
   LayeringStackSuggestion,
   LayeringStackWear,
+  LayeringTuneResponse,
   SavedLayeringStack,
   StackMode,
 } from "@/types/layering";
@@ -76,6 +77,18 @@ export async function evaluateLayerStack(
     "/api/v1/layering/stacks/evaluate",
     stackSchema.parse({ fragrance_ids: ids, mode, goal }),
   );
+}
+/** Re-makes a blend for a preset. Locked bottles stay, or the first when none are locked. */
+export async function tuneLayerStack(
+  ids: string[],
+  mode: StackMode,
+  goal: LayeringGoal | null,
+  lockedIds: string[],
+): Promise<LayeringTuneResponse> {
+  return apiClient.post<LayeringTuneResponse>("/api/v1/layering/stacks/tune", {
+    ...stackSchema.parse({ fragrance_ids: ids, mode, goal }),
+    locked_ids: z.array(z.uuid()).max(3).parse(lockedIds),
+  });
 }
 export async function saveLayerStack(
   ids: string[],
