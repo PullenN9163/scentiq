@@ -16,6 +16,9 @@ from jwt import PyJWKClient
 _ALGORITHMS = ["RS256"]
 # Clerk's own claims plus the email claim the ScentIQ JWT template must add.
 _REQUIRED_CLAIMS = ["sub", "exp", "iat", "iss"]
+# The web app's Clerk check allows the same five seconds. With less here, a page it lets through
+# can be refused by the API because its token ran out on the way.
+TOKEN_LEEWAY_SECONDS = 5
 
 
 class TokenVerificationError(Exception):

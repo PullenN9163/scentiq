@@ -14,6 +14,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from scentiq_api.auth.tokens import (
+    TOKEN_LEEWAY_SECONDS,
     TokenVerificationError,
     VerifiedIdentity,
     verify_token,
@@ -59,6 +60,7 @@ def _verify(
     *,
     audience: str | None = AUDIENCE,
     parties: list[str] | None = None,
+    leeway: int = 0,
 ) -> VerifiedIdentity:
     return verify_token(
         token,
@@ -66,6 +68,7 @@ def _verify(
         issuer=ISSUER,
         audience=audience,
         authorized_parties=[PARTY] if parties is None else parties,
+        leeway_seconds=leeway,
     )
 
 
@@ -83,6 +86,20 @@ def test_expired_token_is_rejected(signing_key: rsa.RSAPrivateKey) -> None:
 
     with pytest.raises(TokenVerificationError):
         _verify(token, signing_key)
+
+
+def test_a_token_may_run_out_while_the_page_loads_but_no_later(
+    signing_key: rsa.RSAPrivateKey,
+) -> None:
+    now = int(time.time())
+    just_out = _token(signing_key, iat=now - 62, exp=now - 2)
+    assert _verify(just_out, signing_key, leeway=TOKEN_LEEWAY_SECONDS).subject == "user_2abcDEF"
+    with pytest.raises(TokenVerificationError):
+        _verify(
+            _token(signing_key, iat=now - 70, exp=now - 10),
+            signing_key,
+            leeway=TOKEN_LEEWAY_SECONDS,
+        )
 
 
 def test_wrong_issuer_is_rejected(signing_key: rsa.RSAPrivateKey) -> None:

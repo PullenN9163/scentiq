@@ -39,6 +39,10 @@ Thumbs.db
 *.tmp
 *.bak
 
+# Matched bottle designs carry real houses' marks and stay in private storage
+scripts/bottles/designs/
+bottles.json
+
 # Unzipped datasets (raw zips live in datasets/raw)
 datasets/extracted/
 datasets/reports/

@@ -4,8 +4,8 @@ from typing import Any, Literal
 from uuid import UUID
 
 from azure.core.exceptions import AzureError, ResourceNotFoundError
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select, update
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from scentiq_api.errors import not_found, service_unavailable
@@ -13,6 +13,11 @@ from scentiq_api.models import Fragrance, FragranceBottle, FragranceSource, User
 from scentiq_api.storage.images import ImageStorage
 
 CATALOG_SOURCE = "fragrantica"
+# The designs name real houses and carry their marks, so they are kept in private storage and
+# never in the repository. Upload the pictures a catalog names before the catalog itself.
+STORED_CATALOG = "bottles/catalog.json"
+# Any fixed number: it keeps two starting replicas from loading at the same moment.
+_LOAD_LOCK = 7_203_114
 CODE_PATTERN = r"^[a-z0-9][a-z0-9-]{2,89}$"
 # Widths of the cut-out picture in pixels, then the label's print and its metal mask.
 BottlePicture = Literal["240", "480", "600", "ink", "foil"]
@@ -126,6 +131,25 @@ class BottleService:
                 .order_by(Fragrance.id)
             )
         )
+
+
+def read_designs(data: bytes) -> list[BottleDesign]:
+    return TypeAdapter(list[BottleDesign]).validate_json(data)
+
+
+def load_stored(session: Session, storage: ImageStorage) -> dict[str, int] | None:
+    """Bring the catalog in line with the stored designs. None, and no change, without any."""
+    try:
+        designs = read_designs(storage.read(STORED_CATALOG))
+    except FileNotFoundError, ResourceNotFoundError:
+        return None
+    if not designs:
+        raise ValueError("The stored bottle catalog is empty")
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(select(func.pg_advisory_xact_lock(_LOAD_LOCK)))
+    summary = BottleService(session).load(designs)
+    session.commit()
+    return summary
 
 
 def read_picture(storage: ImageStorage, code: str, picture: BottlePicture) -> bytes:

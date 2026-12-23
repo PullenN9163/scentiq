@@ -189,6 +189,7 @@ jobs:
       - name: Run authenticated browser checks against development
         if: vars.E2E_CLERK_EMAIL != ''
         env:
+          BOTTLE_REPLICAS_ENABLED: ${{ vars.BOTTLE_REPLICAS_ENABLED }}
           E2E_CLERK_EMAIL: ${{ vars.E2E_CLERK_EMAIL }}
           CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}

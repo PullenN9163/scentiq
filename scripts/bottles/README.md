@@ -48,11 +48,13 @@ Keep meshes, PNG output, matched pictures and the matched designs (`scripts/bott
    .venv-renders/bin/python scripts/bottles/bundle.py MESHES PICTURES LINKS OUT
    ```
 
-   Each bottle's code ends in a digest of its design, so a changed bottle gets new addresses and browsers can keep pictures for good. Upload the pictures before releasing the catalog file that names them.
+   Each bottle's code ends in a digest of its design, so a changed bottle gets new addresses and browsers can keep pictures for good. Upload the `bottles/` folder first and `bottles.json` last, as `bottles/catalog.json`, so the catalog never names a picture that is not there.
 
 ## Loading
 
-`python -m scentiq_api.load_bottles` runs after the migrations on every deploy. It makes `fragrance_bottles` match the catalog file, links fragrances by catalog record, and prints which owned fragrances still lack a bottle, never whose they are. Without a catalog file it changes nothing.
+The API reads `bottles/catalog.json` from private storage when it starts, makes `fragrance_bottles` match it and links fragrances by catalog record. It logs `bottles_loaded` with the counts, or `bottles_load_failed`, which leaves the stored bottles as they are. After uploading a new catalog, restart the API or deploy.
+
+`python -m scentiq_api.load_bottles` runs after the migrations on every deploy and prints which owned fragrances still lack a bottle, never whose they are. Given a file, it loads that file, for work on a local database.
 
 ## Switching replicas off
 
