@@ -58,6 +58,7 @@ from scentiq_api.services.wear_scoring import (
     score_candidate,
 )
 
+# Better than a typical pair, or the plan leaves the blend out.
 MIN_BLEND_PERCENT = 55
 
 

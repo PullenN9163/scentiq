@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -19,20 +20,36 @@ from scentiq_api.schemas.layering import (
     LayeringIntelligencePage,
     LayeringStackSuggestion,
     LayeringStackWearResponse,
+    LayeringSwap,
+    LayeringSwapIdea,
+    LayeringTuneResponse,
     SavedLayeringStack,
 )
+from scentiq_api.services import blend_model as model
+from scentiq_api.services.blend_model import Blend, PairNumbers, Scent
 from scentiq_api.services.fragrances import to_fragrance_summary
 from scentiq_api.services.hybrid_jobs import HybridJobService
 from scentiq_api.services.layer_stack_scoring import (
     AUTO_COLLECTION_LIMIT,
-    GOAL_SIGNALS,
-    PAIR_BASE_LIMIT,
-    THIRD_CANDIDATE_LIMIT,
+    Bottle,
+    Performance,
+    describe,
+    final_score,
     score_stack,
     supported_goals,
+    to_bottle,
 )
 from scentiq_api.services.recommendation_scoring import pair_score
 from scentiq_api.services.taste_profile import TasteProfile, TasteProfileService
+
+# A swap has to be worth this much before a bottle the member chose is replaced.
+WORTH_SWAPPING = 0.02
+
+Inputs = tuple[dict[UUID, float], int | None, Performance]
+
+
+def _keys(scents: tuple[Scent, ...]) -> tuple[str, ...]:
+    return tuple(scent.key for scent in scents)
 
 
 def _weighted_keys(item: Fragrance, relationship: str) -> dict[str, float]:
@@ -49,15 +66,14 @@ class PreloadedLayering:
     owned: list[Fragrance]
     profile: TasteProfile
     history: list[LayerStack]
-    inputs: tuple[dict[UUID, float], int | None, dict[UUID, tuple[str | None, float | None]]]
+    inputs: Inputs
 
 
 class LayeringService:
-    """Rank owned pairs deterministically for safe, contrast, or experimental use.
+    """Score, suggest, tune and save blends of the member's own bottles.
 
-    Safe emphasizes shared notes and season agreement; Contrast emphasizes
-    non-overlapping accords while retaining some season agreement; Experimental
-    emphasizes novelty. No chemistry or safety claim is made.
+    Results are deterministic and are never reordered by a language model. No chemistry or safety
+    claim is made.
     """
 
     def __init__(self, repository: LayeringRepository) -> None:
@@ -69,11 +85,7 @@ class LayeringService:
         profile: TasteProfile | None = None,
         *,
         collection: list[UserCollectionItem] | None = None,
-    ) -> tuple[
-        dict[UUID, float],
-        int | None,
-        dict[UUID, tuple[str | None, float | None]],
-    ]:
+    ) -> Inputs:
         if collection is None:
             collection = self._repository.collection_items(user_id)
         counts = self._repository.wear_counts(user_id)
@@ -97,6 +109,17 @@ class LayeringService:
         }
         return affinity, preferences.maximum_sprays if preferences else None, performance
 
+    @staticmethod
+    def _ratings(history: list[LayerStack], fragrance_ids: set[UUID]) -> list[int]:
+        """The member's own ratings of exactly these bottles worn together."""
+        return [
+            wear.rating
+            for saved in history
+            if {item.fragrance_id for item in saved.items} == fragrance_ids
+            for wear in saved.wears
+            if wear.rating is not None
+        ]
+
     def _score(
         self,
         user_id: UUID,
@@ -105,28 +128,17 @@ class LayeringService:
         mode: LayeringMode,
         goal: LayeringGoal | None,
         history: list[LayerStack] | None = None,
-        inputs: tuple[dict[UUID, float], int | None, dict[UUID, tuple[str | None, float | None]]]
-        | None = None,
+        inputs: Inputs | None = None,
     ) -> LayeringStackSuggestion:
         affinity, maximum_sprays, performance = inputs or self._inputs(user_id)
-        stack_ids = {item.id for item in items}
-        ratings = [
-            wear.rating
-            for saved in (history if history is not None else self._repository.stacks(user_id))
-            if {item.fragrance_id for item in saved.items} == stack_ids
-            for wear in saved.wears
-            if wear.rating is not None
-        ]
-        past = 0.5 + (mean(ratings) - 3) / 4 if ratings else 0.5
+        if history is None:
+            history = self._repository.stacks(user_id)
         return score_stack(
-            items,
+            [to_bottle(item, affinity, performance) for item in items],
             mode=mode,
             goal=goal,
-            affinity=affinity,
-            history_affinity=past,
             maximum_sprays=maximum_sprays,
-            performance=performance,
-            pairing_ratings=ratings,
+            ratings=self._ratings(history, {item.id for item in items}),
         )
 
     def evaluate_stack(
@@ -137,23 +149,182 @@ class LayeringService:
         mode: LayeringMode = "balanced",
         goal: LayeringGoal | None = None,
     ) -> LayeringStackSuggestion:
-        if len(fragrance_ids) not in (2, 3) or len(set(fragrance_ids)) != len(fragrance_ids):
-            raise unprocessable("invalid_stack", "Choose two or three distinct owned fragrances")
+        self._check_ids(fragrance_ids)
         owned = {item.id: item for item in self._repository.owned_pair(user_id, set(fragrance_ids))}
         if len(owned) != len(fragrance_ids):
             raise not_found("An owned fragrance was not found")
         inputs = self._inputs(user_id)
-        if inputs[1] is not None and inputs[1] < len(fragrance_ids):
-            raise unprocessable(
-                "spray_budget_too_low",
-                "Your spray ceiling must allow at least one spray for each fragrance in this stack",
-            )
+        self._check_ceiling(inputs[1], len(fragrance_ids))
         return self._score(
             user_id,
             [owned[item_id] for item_id in fragrance_ids],
             mode=mode,
             goal=goal,
             inputs=inputs,
+        )
+
+    @staticmethod
+    def _check_ids(fragrance_ids: list[UUID]) -> None:
+        if len(fragrance_ids) not in (2, 3) or len(set(fragrance_ids)) != len(fragrance_ids):
+            raise unprocessable("invalid_stack", "Choose two or three distinct owned fragrances")
+
+    @staticmethod
+    def _check_ceiling(maximum: int | None, count: int) -> None:
+        if maximum is not None and maximum < count:
+            raise unprocessable(
+                "spray_budget_too_low",
+                "Your spray ceiling must allow at least one spray for each fragrance in this stack",
+            )
+
+    def tune_stack(
+        self,
+        user_id: UUID,
+        fragrance_ids: list[UUID],
+        *,
+        locked_ids: list[UUID] | None = None,
+        mode: LayeringMode = "balanced",
+        goal: LayeringGoal | None = None,
+    ) -> LayeringTuneResponse:
+        """Re-make a blend for a preset from the member's own shelf.
+
+        Locked bottles stay, or the first one when none are locked. The others change only for a
+        better blend. When everything is locked, the sprays change and one swap is suggested.
+        """
+        self._check_ids(fragrance_ids)
+        loaded = self.preload(user_id)
+        affinity, maximum, performance = loaded.inputs
+        self._check_ceiling(maximum, len(fragrance_ids))
+        shelf = {item.id: item for item in loaded.owned}
+        if not set(fragrance_ids) <= shelf.keys():
+            raise not_found("An owned fragrance was not found")
+        bottles = {
+            str(item.id): to_bottle(item, affinity, performance)
+            for item in loaded.owned
+            if item.id in fragrance_ids or item.id not in loaded.profile.excluded_ids
+        }
+        original = [bottles[str(item_id)] for item_id in fragrance_ids]
+        held = [str(item_id) for item_id in locked_ids or fragrance_ids[:1]]
+        everything_locked = len(held) == len(fragrance_ids)
+        cache: dict[tuple[str, str], PairNumbers] = {}
+
+        def of(blend: Blend) -> list[Bottle]:
+            return [bottles[scent.key] for scent in blend.scents]
+
+        def worth(blend: Blend) -> float:
+            chosen = of(blend)
+            ids = {bottle.item.id for bottle in chosen}
+            return final_score(blend, chosen, self._ratings(loaded.history, ids))
+
+        def score(chosen: list[Bottle]) -> Blend:
+            return model.score_blend(
+                [bottle.scent for bottle in chosen],
+                mode=mode,
+                goal=goal,
+                maximum=maximum,
+                cache=cache,
+            )
+
+        def complete(kept: list[Bottle]) -> list[Blend]:
+            return model.search(
+                [bottle.scent for bottle in kept],
+                [bottle.scent for bottle in bottles.values()],
+                len(original),
+                mode=mode,
+                goal=goal,
+                maximum=maximum,
+                worth=worth,
+                beam=12,
+                thirds=48,
+                cache=cache,
+            )
+
+        def in_place(blend: Blend, kept: set[str]) -> list[Bottle]:
+            """Bottles that stay keep their position; new ones fill the gaps."""
+            keys = {scent.key for scent in blend.scents}
+            new = iter(scent.key for scent in blend.scents if scent.key not in kept)
+            return [
+                bottle if bottle.scent.key in keys & kept else bottles[next(new)]
+                for bottle in original
+            ]
+
+        def answer(chosen: list[Bottle], earlier: bool = False) -> LayeringStackSuggestion:
+            ids = {bottle.item.id for bottle in chosen}
+            return describe(
+                score(chosen),
+                chosen,
+                mode=mode,
+                goal=goal,
+                maximum=maximum,
+                ratings=self._ratings(loaded.history, ids),
+                earlier=original if earlier else None,
+            ).model_copy(update={"profile_version": loaded.profile.version})
+
+        before = score(original)
+        if everything_locked:
+            return LayeringTuneResponse(
+                suggestion=answer(original),
+                swaps=[],
+                best_swap=self._best_swap(original, worth(before), complete, worth, bottles),
+                alternatives=[],
+            )
+        ranked = complete([bottles[key] for key in held])
+        keys = {bottle.scent.key for bottle in original}
+
+        def improves(blend: Blend) -> bool:
+            """A preset must not be answered with a blend that leans the other way."""
+            return goal is None or (blend.goal_fit or 0) >= (before.goal_fit or 0)
+
+        best = next((blend for blend in ranked if improves(blend)), before)
+        if worth(best) < worth(before) + WORTH_SWAPPING:
+            best = before
+        kept = keys & {scent.key for scent in best.scents}
+        chosen = in_place(best, kept)
+        taken = {bottle.scent.key for bottle in chosen}
+        alternatives = []
+        for blend in ranked:
+            found = {scent.key for scent in blend.scents}
+            if found == taken or not improves(blend):
+                continue
+            alternatives.append(answer(in_place(blend, keys & found)))
+            if len(alternatives) == 4:
+                break
+        swaps = [
+            LayeringSwap(
+                removed=to_fragrance_summary(old.item), added=to_fragrance_summary(new.item)
+            )
+            for old, new in zip(original, chosen, strict=True)
+            if old.scent.key != new.scent.key
+        ]
+        return LayeringTuneResponse(
+            suggestion=answer(chosen, earlier=True), swaps=swaps, alternatives=alternatives
+        )
+
+    @staticmethod
+    def _best_swap(
+        original: list[Bottle],
+        current: float,
+        complete: Callable[[list[Bottle]], list[Blend]],
+        worth: Callable[[Blend], float],
+        bottles: dict[str, Bottle],
+    ) -> LayeringSwapIdea | None:
+        """The one bottle whose replacement would help most, if any would."""
+        keys = {bottle.scent.key for bottle in original}
+        best: tuple[float, Bottle, Bottle] | None = None
+        for removed in original[1:]:
+            for blend in complete([bottle for bottle in original if bottle is not removed]):
+                added = next((s.key for s in blend.scents if s.key not in keys), None)
+                if added is None:
+                    continue
+                value = worth(blend)
+                if value >= current + WORTH_SWAPPING and (best is None or value > best[0]):
+                    best = (value, removed, bottles[added])
+                break
+        if best is None:
+            return None
+        return LayeringSwapIdea(
+            removed=to_fragrance_summary(best[1].item),
+            added=to_fragrance_summary(best[2].item),
+            score_percent=round(100 * best[0]),
         )
 
     def preload(
@@ -221,105 +392,80 @@ class LayeringService:
                 if surprise_seed is not None
                 else owned[:8]
             )
-        candidates = owned[:AUTO_COLLECTION_LIMIT]
-        results: dict[tuple[UUID, ...], LayeringStackSuggestion] = {}
+        affinity, maximum, performance = inputs
+        bottles = {
+            str(item.id): to_bottle(item, affinity, performance)
+            for item in {
+                item.id: item for item in [*owned[:AUTO_COLLECTION_LIMIT], *anchors]
+            }.values()
+        }
+        shelf = [bottle.scent for bottle in bottles.values()]
+        cache: dict[tuple[str, str], PairNumbers] = {}
+        found: dict[frozenset[str], tuple[float, Blend]] = {}
+
+        def of(blend: Blend) -> list[Bottle]:
+            return [bottles[scent.key] for scent in blend.scents]
+
+        def ratings(blend: Blend) -> list[int]:
+            return self._ratings(history, {bottle.item.id for bottle in of(blend)})
+
+        def worth(blend: Blend) -> float:
+            return final_score(blend, of(blend), ratings(blend))
+
+        sizes = [stack_size] if stack_size else [2, 3] if include_triples else [2]
         for anchor in anchors:
-            pairs = [
-                self._score(
-                    user_id, [anchor, item], mode=mode, goal=goal, history=history, inputs=inputs
-                )
-                for item in candidates
-                if item.id != anchor.id
-            ]
-            pairs.sort(key=lambda value: (-value.score, str(value.items[1].fragrance.id)))
-            for pair in pairs:
-                key = tuple(sorted((item.fragrance.id for item in pair.items), key=str))
-                results.setdefault(key, pair)
-            if include_triples:
-                by_id = {item.id: item for item in candidates}
-                for pair in pairs[:PAIR_BASE_LIMIT]:
-                    ids = [item.fragrance.id for item in pair.items]
-                    supports = [item for item in candidates if item.id not in ids]
-                    # Prioritize third candidates by their already-scored anchor pair.
-                    rank = {item.items[1].fragrance.id: index for index, item in enumerate(pairs)}
-                    supports.sort(key=lambda item: rank.get(item.id, AUTO_COLLECTION_LIMIT))
-                    for third in supports[:THIRD_CANDIDATE_LIMIT]:
-                        stack = self._score(
-                            user_id,
-                            [anchor, by_id[ids[1]], third],
-                            mode=mode,
-                            goal=goal,
-                            history=history,
-                            inputs=inputs,
-                        )
-                        if stack.score_components.overload_penalty >= 1:
-                            continue
-                        key = tuple(sorted([*ids, third.id], key=str))
-                        results.setdefault(key, stack)
+            for size in sizes:
+                if size > len(shelf) or (size == 3 and not include_triples):
+                    continue
+                for blend in model.search(
+                    [bottles[str(anchor.id)].scent],
+                    shelf,
+                    size,
+                    mode=mode,
+                    goal=goal,
+                    maximum=maximum,
+                    worth=worth,
+                    cache=cache,
+                ):
+                    key = frozenset(scent.key for scent in blend.scents)
+                    if key not in found:
+                        found[key] = (worth(blend), blend)
         ranked = sorted(
-            self._apply_filters(
-                [
-                    value
-                    for value in results.values()
-                    if stack_size is None or len(value.items) == stack_size
-                ],
-                mode=mode,
-                goal=goal,
-            ),
-            key=lambda value: (
-                -value.score,
-                len(value.items),
-                tuple(str(item.fragrance.id) for item in value.items),
-            ),
+            self._apply_filters(list(found.values()), mode=mode, goal=goal),
+            key=lambda row: (-round(row[0], 4), len(row[1].scents), _keys(row[1].scents)),
         )
         if surprise_seed is not None and ranked:
             ranked = self._surprise_order(ranked, surprise_seed)
         return [
-            row.model_copy(update={"profile_version": profile.version})
-            for row in ranked[: max(1, min(limit, 50))]
+            describe(
+                blend, of(blend), mode=mode, goal=goal, maximum=maximum, ratings=ratings(blend)
+            ).model_copy(update={"profile_version": profile.version})
+            for _, blend in ranked[: max(1, min(limit, 50))]
         ]
 
     @staticmethod
     def _apply_filters(
-        stacks: list[LayeringStackSuggestion],
-        *,
-        mode: LayeringMode,
-        goal: LayeringGoal | None,
-    ) -> list[LayeringStackSuggestion]:
-        """Filters change which blends exist, not only their score.
+        blends: list[tuple[float, Blend]], *, mode: LayeringMode, goal: LayeringGoal | None
+    ) -> list[tuple[float, Blend]]:
+        """Leave out blends that contradict a setting, unless that would leave nothing."""
 
-        Hard constraints fall back to the unfiltered list when they would remove everything,
-        so a sparse collection still gets suggestions.
-        """
+        def keep(blend: Blend) -> bool:
+            if blend.fit.overload >= 1:
+                return False
+            if mode == "safe" and (blend.fit.overload > 0 or blend.fit.harmony < 0.3):
+                return False
+            if mode in ("contrast", "experimental") and blend.fit.copies >= 1:
+                return False
+            return goal is None or (blend.goal_fit or 0) >= 0.35
 
-        def keep(stack: LayeringStackSuggestion) -> bool:
-            components = stack.score_components
-            if mode == "safe":
-                return components.bridge >= 0.35 and components.overload_penalty == 0
-            if mode in ("contrast", "experimental"):
-                return components.redundancy_penalty < 1
-            return True
-
-        kept = [stack for stack in stacks if keep(stack)] or stacks
-        if goal in GOAL_SIGNALS:
-            matched = [
-                stack for stack in kept if stack.goal_fit is not None and stack.goal_fit >= 0.1
-            ]
-            kept = matched or kept
-        return kept
+        return [row for row in blends if keep(row[1])] or blends
 
     @staticmethod
-    def _surprise_order(
-        ranked: list[LayeringStackSuggestion], seed: int
-    ) -> list[LayeringStackSuggestion]:
-        """Weighted random pick from the top results, favouring strong researched pairings."""
-        rng = random.Random(seed)
+    def _surprise_order(ranked: list[tuple[float, Blend]], seed: int) -> list[tuple[float, Blend]]:
+        """Weighted random pick from the top results, favouring the stronger ones."""
         pool = ranked[:10]
-        weights = [
-            max(0.001, stack.score**4 * (0.6 + 0.8 * stack.score_components.known_pairing))
-            for stack in pool
-        ]
-        picked = rng.choices(range(len(pool)), weights=weights, k=1)[0]
+        weights = [max(0.001, score**4) for score, _ in pool]
+        picked = random.Random(seed).choices(range(len(pool)), weights=weights, k=1)[0]
         return [pool[picked], *pool[:picked], *pool[picked + 1 :], *ranked[10:]]
 
     def intelligence_page(
@@ -345,8 +491,7 @@ class LayeringService:
         stack: LayerStack,
         *,
         owned: dict[UUID, Fragrance] | None = None,
-        inputs: tuple[dict[UUID, float], int | None, dict[UUID, tuple[str | None, float | None]]]
-        | None = None,
+        inputs: Inputs | None = None,
         history: list[LayerStack] | None = None,
     ) -> SavedLayeringStack:
         ids = [item.fragrance_id for item in stack.items]

@@ -344,6 +344,379 @@
         "title": "AuthorizationResponse",
         "type": "object"
       },
+      "BlendAnalysis": {
+        "description": "The numbers behind a blend's score, ready to show.",
+        "properties": {
+          "character": {
+            "items": {
+              "$ref": "#/components/schemas/BlendTrait"
+            },
+            "title": "Character",
+            "type": "array"
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/BlendLink"
+            },
+            "title": "Clashes",
+            "type": "array"
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/BlendConfidence"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/BlendLink"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "formulas": {
+            "title": "Formulas",
+            "type": "integer"
+          },
+          "goal_effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlendGoalEffect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/BlendMeasure"
+            },
+            "title": "Measures",
+            "type": "array"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/BlendShare"
+            },
+            "title": "Shares",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BlendSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/BlendPhase"
+            },
+            "title": "Timeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "formulas",
+          "character",
+          "shares",
+          "timeline",
+          "connections",
+          "clashes",
+          "measures",
+          "sources",
+          "confidence"
+        ],
+        "title": "BlendAnalysis",
+        "type": "object"
+      },
+      "BlendConfidence": {
+        "description": "How much is recorded about these bottles. It is separate from the score.",
+        "properties": {
+          "label": {
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "own_ratings": {
+            "default": 0,
+            "title": "Own Ratings",
+            "type": "integer"
+          },
+          "percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "percent",
+          "missing"
+        ],
+        "title": "BlendConfidence",
+        "type": "object"
+      },
+      "BlendGoalEffect": {
+        "description": "What a preset changed, as a rank against the catalog before and after.",
+        "properties": {
+          "after_percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "After Percent",
+            "type": "integer"
+          },
+          "before_percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Before Percent",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "goal": {
+            "enum": [
+              "fresher",
+              "warmer",
+              "sweeter",
+              "darker",
+              "cleaner",
+              "softer",
+              "more_projection",
+              "more_intimate",
+              "daytime",
+              "evening",
+              "spring",
+              "summer",
+              "fall",
+              "winter"
+            ],
+            "title": "Goal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal",
+          "before_percent",
+          "after_percent",
+          "changes"
+        ],
+        "title": "BlendGoalEffect",
+        "type": "object"
+      },
+      "BlendLink": {
+        "description": "Two scent qualities that meet. ``ratio`` compares catalog formulas with chance.",
+        "properties": {
+          "first": {
+            "title": "First",
+            "type": "string"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "shared",
+              "paired",
+              "clash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "second": {
+            "title": "Second",
+            "type": "string"
+          },
+          "second_name": {
+            "title": "Second Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "first",
+          "second",
+          "first_name",
+          "second_name"
+        ],
+        "title": "BlendLink",
+        "type": "object"
+      },
+      "BlendMeasure": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "percent",
+          "detail"
+        ],
+        "title": "BlendMeasure",
+        "type": "object"
+      },
+      "BlendPhase": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "opening",
+              "heart",
+              "drydown"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "traits": {
+            "items": {
+              "$ref": "#/components/schemas/BlendTrait"
+            },
+            "title": "Traits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "phase",
+          "traits"
+        ],
+        "title": "BlendPhase",
+        "type": "object"
+      },
+      "BlendShare": {
+        "description": "What one bottle contributes. ``only_here`` is what the others lack.",
+        "properties": {
+          "brings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Brings",
+            "type": "array"
+          },
+          "fragrance_id": {
+            "format": "uuid",
+            "title": "Fragrance Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "only_here": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Only Here",
+            "type": "array"
+          },
+          "percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fragrance_id",
+          "name",
+          "percent",
+          "brings",
+          "only_here"
+        ],
+        "title": "BlendShare",
+        "type": "object"
+      },
+      "BlendSource": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "editorial",
+              "brand",
+              "community"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "kind"
+        ],
+        "title": "BlendSource",
+        "type": "object"
+      },
+      "BlendTrait": {
+        "description": "One scent quality and its share of the blend.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "percent"
+        ],
+        "title": "BlendTrait",
+        "type": "object"
+      },
       "BrandResponse": {
         "properties": {
           "country": {
@@ -2916,9 +3289,19 @@
             "type": "array"
           },
           "algorithm_version": {
-            "default": "layering-v4",
+            "default": "layering-v5",
             "title": "Algorithm Version",
             "type": "string"
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlendAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "best_contexts": {
             "items": {
@@ -3295,6 +3678,152 @@
           "season_overlap"
         ],
         "title": "LayeringSuggestion",
+        "type": "object"
+      },
+      "LayeringSwap": {
+        "properties": {
+          "added": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          }
+        },
+        "required": [
+          "removed",
+          "added"
+        ],
+        "title": "LayeringSwap",
+        "type": "object"
+      },
+      "LayeringSwapIdea": {
+        "description": "One bottle worth unlocking, and the score it would give.",
+        "properties": {
+          "added": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          },
+          "score_percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed",
+          "added",
+          "score_percent"
+        ],
+        "title": "LayeringSwapIdea",
+        "type": "object"
+      },
+      "LayeringTuneRequest": {
+        "additionalProperties": false,
+        "description": "Re-make a blend for a preset. The first bottle stays unless others are locked instead.",
+        "properties": {
+          "fragrance_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 2,
+            "title": "Fragrance Ids",
+            "type": "array"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresher",
+                  "warmer",
+                  "sweeter",
+                  "darker",
+                  "cleaner",
+                  "softer",
+                  "more_projection",
+                  "more_intimate",
+                  "daytime",
+                  "evening",
+                  "spring",
+                  "summer",
+                  "fall",
+                  "winter"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "locked_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Locked Ids",
+            "type": "array"
+          },
+          "mode": {
+            "default": "balanced",
+            "enum": [
+              "safe",
+              "balanced",
+              "contrast",
+              "experimental"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fragrance_ids"
+        ],
+        "title": "LayeringTuneRequest",
+        "type": "object"
+      },
+      "LayeringTuneResponse": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/LayeringStackSuggestion"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "best_swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayeringSwapIdea"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/LayeringStackSuggestion"
+          },
+          "swaps": {
+            "items": {
+              "$ref": "#/components/schemas/LayeringSwap"
+            },
+            "title": "Swaps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "suggestion",
+          "swaps",
+          "alternatives"
+        ],
+        "title": "LayeringTuneResponse",
         "type": "object"
       },
       "MeResponse": {
@@ -8538,6 +9067,65 @@
           }
         },
         "summary": "Stack Suggestions",
+        "tags": [
+          "layering"
+        ]
+      }
+    },
+    "/api/v1/layering/stacks/tune": {
+      "post": {
+        "operationId": "tune_api_v1_layering_stacks_tune_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayeringTuneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayeringTuneResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tune",
         "tags": [
           "layering"
         ]

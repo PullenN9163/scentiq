@@ -1,13 +1,31 @@
-"""Pure olfactory stack scoring. All performance/application advice is a starting point."""
+"""Turn owned fragrances into scored blends, and explain each score with the numbers it used.
+
+The arithmetic lives in ``blend_model``. This module reads fragrances, adds the member's own taste
+and published recommendations, and writes the result in plain words.
+"""
 
 from __future__ import annotations
 
-from itertools import combinations
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import combinations, permutations
+from math import exp
 from statistics import mean
+from typing import Literal
 from uuid import UUID
 
 from scentiq_api.models.catalog import Fragrance
 from scentiq_api.schemas.layering import (
+    BlendAnalysis,
+    BlendConfidence,
+    BlendGoalEffect,
+    BlendLink,
+    BlendMeasure,
+    BlendPhase,
+    BlendShare,
+    BlendSource,
+    BlendTrait,
     LayeringExplanation,
     LayeringGoal,
     LayeringMode,
@@ -16,48 +34,63 @@ from scentiq_api.schemas.layering import (
     LayeringStackItem,
     LayeringStackSuggestion,
 )
+from scentiq_api.services import blend_model as model
+from scentiq_api.services.blend_model import PROJECTION, Blend, Scent, Vector
 from scentiq_api.services.fragrances import to_fragrance_summary
-from scentiq_api.services.layering_composition import allocate_sprays, assign_zones, total_for
-from scentiq_api.services.layering_pairings import known_pairing_score, shrink_prior
+from scentiq_api.services.layering_composition import assign_zones
+from scentiq_api.services.layering_pairings import (
+    PAIR_LIFT,
+    KnownPair,
+    published_pair,
+    with_own_ratings,
+)
+from scentiq_api.services.scent_facets import FACETS, ScentProfile, build_profile
 
-LAYERING_ALGORITHM_VERSION = "layering-v4"
-# Share of the base score given to researched pairing knowledge, by mode.
-PAIRING_WEIGHT = {"balanced": 0.20, "safe": 0.25, "contrast": 0.12, "experimental": 0.08}
-GOAL_WEIGHT = 0.40
-PAIR_BASE_LIMIT = 8
-THIRD_CANDIDATE_LIMIT = 16
+LAYERING_ALGORITHM_VERSION = "layering-v5"
 AUTO_COLLECTION_LIMIT = 200
-GOAL_SIGNALS: dict[str, set[str]] = {
-    "fresher": {"citrus", "fresh", "green", "aromatic", "aquatic", "fresh-spicy"},
-    "warmer": {"amber", "vanilla", "spicy", "warm-spicy", "woody", "resin", "tobacco", "gourmand"},
-    "sweeter": {"sweet", "vanilla", "gourmand", "fruity", "honey", "caramel"},
-    "darker": {"oud", "leather", "smoky", "tobacco", "incense", "patchouli", "woody"},
-    "cleaner": {"fresh", "musky", "soapy", "citrus", "aldehydic", "aquatic"},
-    "daytime": {"citrus", "fresh", "green", "aquatic", "aromatic"},
-    "evening": {"amber", "woody", "vanilla", "leather", "tobacco", "warm-spicy"},
+SEASONS = ("spring", "summer", "fall", "winter")
+GOAL_NAMES: dict[str, str] = {
+    "fresher": "fresher",
+    "warmer": "warmer",
+    "sweeter": "sweeter",
+    "darker": "darker",
+    "cleaner": "cleaner",
+    "softer": "softer",
+    "more_projection": "stronger",
+    "more_intimate": "closer to the skin",
+    "daytime": "more daytime",
+    "evening": "more evening",
+    "spring": "more spring",
+    "summer": "more summer",
+    "fall": "more fall",
+    "winter": "more winter",
 }
-MODE_WEIGHTS = {
-    "balanced": (0.22, 0.20, 0.13, 0.12, 0.08, 0.10, 0.15),
-    "safe": (0.32, 0.10, 0.17, 0.16, 0.08, 0.02, 0.15),
-    "contrast": (0.18, 0.27, 0.10, 0.12, 0.08, 0.15, 0.10),
-    "experimental": (0.17, 0.25, 0.08, 0.12, 0.08, 0.20, 0.10),
-}
-PROJECTION = {"intimate": 0.25, "moderate": 0.55, "strong": 0.9}
+# A facet below this share is not something a wearer would name.
+NOTICEABLE = 0.06
+# Taste moves a score by at most this much. It breaks ties; it does not decide the blend.
+TASTE_LIMIT = 0.08
+FULL_EVIDENCE = 0.65
+
+Performance = dict[UUID, tuple[str | None, float | None]]
 
 
-def signals(item: Fragrance) -> dict[str, float]:
-    output = {link.accord.slug: float(link.weight) for link in item.accord_links}
-    for link in item.note_links:
-        output[link.note.slug] = max(output.get(link.note.slug, 0), float(link.weight or 0.5))
-    if item.olfactory_family:
-        output.setdefault(item.olfactory_family.lower().replace(" ", "-"), 0.5)
-    return output
+@dataclass(frozen=True)
+class Bottle:
+    """An owned fragrance and its place in the model."""
+
+    item: Fragrance
+    scent: Scent
+    taste: float
+    coverage: float
 
 
-def overlap(first: dict[str, float], second: dict[str, float]) -> float:
-    union = set(first) | set(second)
-    total = sum(max(first.get(key, 0), second.get(key, 0)) for key in union)
-    return sum(min(first.get(key, 0), second.get(key, 0)) for key in union) / total if total else 0
+@lru_cache(maxsize=4096)
+def _profile(
+    notes: tuple[tuple[str, str, float | None], ...],
+    accords: tuple[tuple[str, float], ...],
+    family: str | None,
+) -> ScentProfile:
+    return build_profile(notes, accords, rarity=model.knowledge().rarity, family=family)
 
 
 def projection(item: Fragrance) -> float | None:
@@ -68,335 +101,522 @@ def projection(item: Fragrance) -> float | None:
     return None
 
 
-def goal_share(profile: dict[str, float], goal: str) -> float:
-    """Fraction of a scent's recorded signal weight that matches a profile goal."""
-    wanted = GOAL_SIGNALS.get(goal, set())
-    return sum(value for key, value in profile.items() if key in wanted) / (
-        sum(profile.values()) or 1
+def to_bottle(
+    item: Fragrance,
+    affinity: dict[UUID, float] | None = None,
+    performance: Performance | None = None,
+) -> Bottle:
+    """The member's own strength and longevity for a bottle replace the catalog's."""
+    own_projection, own_longevity = (performance or {}).get(item.id, (None, None))
+    carries = PROJECTION.get(own_projection) if own_projection else projection(item)
+    lasts = own_longevity
+    if lasts is None and item.longevity_score is not None:
+        lasts = float(item.longevity_score)
+    weights = {link.season: float(link.weight) for link in item.seasons}
+    scent = model.make_scent(
+        str(item.id),
+        _profile(
+            tuple(
+                sorted(
+                    (
+                        link.note.slug,
+                        link.stage,
+                        None if link.weight is None else float(link.weight),
+                    )
+                    for link in item.note_links
+                )
+            ),
+            tuple(sorted((link.accord.slug, float(link.weight)) for link in item.accord_links)),
+            item.olfactory_family,
+        ),
+        projection=carries,
+        longevity=lasts,
+        seasons=[weights.get(season, 0.0) for season in SEASONS] if weights else None,
+    )
+    return Bottle(
+        item=item,
+        scent=scent,
+        taste=(affinity or {}).get(item.id, 0.5),
+        coverage=mean(
+            (
+                bool(item.note_links),
+                bool(item.accord_links),
+                bool(weights),
+                carries is not None,
+                lasts is not None,
+            )
+        ),
     )
 
 
 def supported_goals(items: list[Fragrance]) -> list[LayeringGoal]:
-    all_signals = set().union(*(signals(item) for item in items)) if items else set()
+    """Goals the recorded information can steer. Strength goals need a recorded strength."""
     goals: list[LayeringGoal] = []
-    for goal in ("fresher", "warmer", "sweeter", "darker", "cleaner", "daytime", "evening"):
-        if all_signals & GOAL_SIGNALS[goal]:
-            goals.append(goal)
+    if any(item.note_links or item.accord_links or item.olfactory_family for item in items):
+        goals += ["fresher", "warmer", "sweeter", "darker", "cleaner", "daytime", "evening"]
     if any(projection(item) is not None for item in items):
-        goals.extend(["softer", "more_projection", "more_intimate"])
-    seasons = {link.season for item in items for link in item.seasons}
-    goals.extend(season for season in ("spring", "summer", "fall", "winter") if season in seasons)
+        goals += ["softer", "more_projection", "more_intimate"]
+    if goals:
+        goals += ["spring", "summer", "fall", "winter"]
     return goals
 
 
+def recommendations(bottles: Sequence[Bottle]) -> list[tuple[Bottle, Bottle, KnownPair]]:
+    return [
+        (first, second, pair)
+        for first, second in combinations(bottles, 2)
+        for pair in published_pair(
+            (first.item.brand.name, first.item.name), (second.item.brand.name, second.item.name)
+        )
+    ]
+
+
+def final_score(blend: Blend, bottles: Sequence[Bottle], ratings: list[int] | None = None) -> float:
+    """The model's score, then recommendations, taste and the member's own ratings."""
+    score = blend.score
+    published = recommendations(bottles)
+    if published:
+        share = len({(a.scent.key, b.scent.key) for a, b, _ in published}) / (
+            len(bottles) * (len(bottles) - 1) / 2
+        )
+        score += (1 - score) * share * max(PAIR_LIFT[pair.kind] for *_, pair in published)
+    taste = mean(bottle.taste for bottle in bottles) - 0.5
+    score += max(-TASTE_LIMIT, min(TASTE_LIMIT, 0.2 * taste))
+    # With little recorded information the honest answer is close to "typical".
+    known = min(1.0, mean(bottle.coverage for bottle in bottles) / FULL_EVIDENCE)
+    score = 0.5 + (score - 0.5) * known
+    # Nothing here is certain, so no blend is called perfect or hopeless.
+    return with_own_ratings(max(0.01, min(0.99, score)), ratings or [])
+
+
 def score_stack(
-    items: list[Fragrance],
+    bottles: Sequence[Bottle],
     *,
     mode: LayeringMode = "balanced",
     goal: LayeringGoal | None = None,
-    affinity: dict[UUID, float] | None = None,
-    history_affinity: float = 0.5,
     maximum_sprays: int | None = None,
-    performance: dict[UUID, tuple[str | None, float | None]] | None = None,
-    pairing_ratings: list[int] | None = None,
+    ratings: list[int] | None = None,
 ) -> LayeringStackSuggestion:
-    if len(items) not in (2, 3) or len({item.id for item in items}) != len(items):
+    if len(bottles) not in (2, 3) or len({bottle.item.id for bottle in bottles}) != len(bottles):
         raise ValueError("A stack needs two or three distinct fragrances")
-    if maximum_sprays is not None and maximum_sprays < len(items):
+    if maximum_sprays is not None and maximum_sprays < len(bottles):
         raise ValueError("Spray ceiling cannot support this many fragrances")
-    profiles = [signals(item) for item in items]
-    edges = {
-        (i, j): overlap(profiles[i], profiles[j]) for i, j in combinations(range(len(items)), 2)
-    }
-    bridge_index = 1
-    if len(items) == 3:
-        # The bridge must connect the anchor to the accent, not merely duplicate one scent.
-        bridge_index = max(
-            (1, 2),
-            key=lambda i: min(edges[0, i], edges[1, 2]),
-        )
-        bridge = min(
-            edges[0, bridge_index],
-            edges[1, 2],
-        )
-    else:
-        bridge = edges[0, 1]
-    redundancy = max(edges.values())
-    bridge_score = min(1, bridge / 0.35)
-    redundancy_penalty = max(0, (redundancy - 0.70) / 0.30)
-    contribution = mean(
-        sum(weight for key, weight in profile.items() if key not in profiles[0])
-        / (sum(profile.values()) or 1)
-        for profile in profiles[1:]
+    blend = model.score_blend(
+        [bottle.scent for bottle in bottles], mode=mode, goal=goal, maximum=maximum_sprays
     )
-    complement = contribution * min(1, bridge * 2 + 0.25)
-    season_maps = [{link.season: float(link.weight) for link in item.seasons} for item in items]
-    common_seasons = set.intersection(*(set(mapping) for mapping in season_maps))
-    season_fit = max(
-        (min(mapping[season] for mapping in season_maps) for season in common_seasons), default=0.5
-    )
-    projections = [
-        PROJECTION.get((performance or {}).get(item.id, (None, None))[0] or "")
-        if (performance or {}).get(item.id, (None, None))[0]
-        else projection(item)
-        for item in items
-    ]
-    longevity_values = [
-        (performance or {}).get(item.id, (None, None))[1]
-        if (performance or {}).get(item.id, (None, None))[1] is not None
-        else float(item.longevity_score)
-        if item.longevity_score is not None
-        else None
-        for item in items
-    ]
-    known_projection = [value for value in projections if value is not None]
-    target = (
-        0.75 if goal == "more_projection" else 0.3 if goal in ("softer", "more_intimate") else 0.5
-    )
-    projection_balance = (
-        max(0, 1 - abs(mean(known_projection) - target)) if known_projection else 0.5
-    )
-    strong_count = sum(value is not None and value >= 0.8 for value in projections)
-    overload = min(1, max(0, strong_count - 1) * 0.5)
-    if goal in ("softer", "more_intimate"):
-        overload = max(overload, strong_count / len(items))
-    longevity = [value / 10 for value in longevity_values if value is not None]
-    longevity_balance = 1 - (max(longevity) - min(longevity)) if len(longevity) >= 2 else 0.5
-    user_affinity = mean((affinity or {}).get(item.id, 0.5) for item in items)
-    user_affinity = max(0, min(1, user_affinity + (history_affinity - 0.5) * 0.5))
-    labels = [f"{item.brand.name} {item.name}" for item in items]
-    pairing, pairing_evidence, pairing_confidence = known_pairing_score(labels, profiles)
-    pairing = shrink_prior(pairing, pairing_confidence, pairing_ratings or [])
-    components = LayeringScoreComponents(
-        bridge=round(bridge_score, 4),
-        complement=round(complement, 4),
-        season_context=round(season_fit, 4),
-        projection_balance=round(projection_balance, 4),
-        longevity_balance=round(longevity_balance, 4),
-        novelty=round(contribution, 4),
-        user_affinity=round(user_affinity, 4),
-        redundancy_penalty=round(redundancy_penalty, 4),
-        overload_penalty=round(overload, 4),
-        known_pairing=round(pairing, 4),
-    )
-    base = sum(
-        weight * value
-        for weight, value in zip(
-            MODE_WEIGHTS[mode],
-            (
-                bridge_score,
-                complement,
-                season_fit,
-                projection_balance,
-                longevity_balance,
-                contribution,
-                user_affinity,
-            ),
-            strict=True,
-        )
-    )
-    goal_fit: float | None = None
-    if goal in GOAL_SIGNALS:
-        goal_fit = mean(goal_share(profile, goal) for profile in profiles)
-        if goal in ("daytime", "evening"):
-            votes: list[float] = []
-            for item in items[1:]:
-                community = item.community
-                if community and (community.day_votes or community.night_votes):
-                    total = (community.day_votes or 0) + (community.night_votes or 0)
-                    votes.append(
-                        ((community.day_votes if goal == "daytime" else community.night_votes) or 0)
-                        / total
+    return describe(blend, bottles, mode=mode, goal=goal, maximum=maximum_sprays, ratings=ratings)
+
+
+def _percent(value: float) -> int:
+    return round(100 * value)
+
+
+def _listed(words: Sequence[str]) -> str:
+    if len(words) < 2:
+        return "".join(words)
+    return ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+def _strongest(vector: Vector, limit: int, floor: float = NOTICEABLE) -> list[tuple[str, float]]:
+    ranked = sorted(zip(model.FACET_KEYS, vector, strict=True), key=lambda row: (-row[1], row[0]))
+    return [(facet, share) for facet, share in ranked[:limit] if share >= floor]
+
+
+def _links(bottles: Sequence[Bottle]) -> tuple[list[BlendLink], list[BlendLink]]:
+    """What ties the scents together, and what perfumers rarely combine."""
+    affinity, keys = model.knowledge().affinity, model.FACET_KEYS
+    ties: list[tuple[float, BlendLink]] = []
+    clashes: list[tuple[float, BlendLink]] = []
+    for first, second in combinations(bottles, 2):
+        a, b = first.scent.vector, second.scent.vector
+        names = {"first_name": first.item.name, "second_name": second.item.name}
+        for index, facet in enumerate(keys):
+            both = min(a[index], b[index])
+            if both >= NOTICEABLE:
+                label = FACETS[facet].label
+                ties.append((both, BlendLink(kind="shared", first=label, second=label, **names)))
+        for one, two in permutations(range(len(keys)), 2):
+            lift = affinity[one][two]
+            if min(a[one], b[two]) < NOTICEABLE or abs(lift) < 0.25:
+                continue
+            link = {"first": FACETS[keys[one]].label, "second": FACETS[keys[two]].label, **names}
+            if lift > 0:
+                ties.append(
+                    (
+                        a[one] * b[two] * lift * 4,
+                        BlendLink(kind="paired", ratio=round(exp(lift), 1), **link),
                     )
-            if votes:
-                goal_fit = (goal_fit + mean(votes)) / 2
-    elif goal in ("spring", "summer", "fall", "winter"):
-        goal_fit = mean(mapping.get(goal, 0) for mapping in season_maps)
-    elif goal in ("softer", "more_intimate", "more_projection"):
-        goal_fit = projection_balance
-    if goal_fit is not None:
-        base = (1 - GOAL_WEIGHT) * base + GOAL_WEIGHT * goal_fit
-    if pairing_confidence is not None or pairing_ratings:
-        weight = PAIRING_WEIGHT[mode]
-        base = (1 - weight) * base + weight * pairing
-    score = max(0, min(1, base - 0.18 * redundancy_penalty - 0.22 * overload))
-    coverage = mean(
-        mean(
-            (
-                bool(item.note_links),
-                bool(item.accord_links),
-                bool(item.seasons),
-                projections[index] is not None,
-                longevity_values[index] is not None,
+                )
+            elif lift <= -0.5:
+                clashes.append(
+                    (
+                        -a[one] * b[two] * lift,
+                        BlendLink(kind="clash", ratio=round(exp(-lift), 1), **link),
+                    )
+                )
+    return _best_links(ties, 4), _best_links(clashes, 2)
+
+
+def _best_links(found: list[tuple[float, BlendLink]], limit: int) -> list[BlendLink]:
+    found.sort(key=lambda row: (-row[0], row[1].first, row[1].second))
+    kept: list[BlendLink] = []
+    for _, link in found:
+        pair = {link.first, link.second}
+        if all({other.first, other.second} != pair for other in kept):
+            kept.append(link)
+    return kept[:limit]
+
+
+def _link_sentence(link: BlendLink) -> str:
+    if link.kind == "shared":
+        return f"{link.first_name} and {link.second_name} both carry {link.first}."
+    if link.kind == "paired":
+        return (
+            f"{link.first_name} brings {link.first} and {link.second_name} brings {link.second}. "
+            f"Perfumers combine these {link.ratio:g} times as often as chance."
+        )
+    return (
+        f"{link.first.capitalize()} in {link.first_name} and {link.second} in {link.second_name} "
+        f"are {link.ratio:g} times rarer together than chance."
+    )
+
+
+def _timeline(bottles: Sequence[Bottle], shares: Vector) -> list[BlendPhase]:
+    names: tuple[Literal["opening", "heart", "drydown"], ...] = ("opening", "heart", "drydown")
+    phases = []
+    for index, phase in enumerate(names):
+        # Scents that fade early count for less later on.
+        weights = [
+            share * ((bottle.scent.longevity or 5) / 10) ** (0.5 * index)
+            for share, bottle in zip(shares, bottles, strict=True)
+        ]
+        vector = model.mix([bottle.scent.phases[index] for bottle in bottles], weights)
+        phases.append(
+            BlendPhase(
+                phase=phase,
+                traits=[
+                    BlendTrait(label=FACETS[facet].label, percent=_percent(share))
+                    for facet, share in _strongest(vector, 3)
+                ],
             )
         )
-        for index, item in enumerate(items)
-    )
-    warnings = []
-    if coverage < 0.65:
-        warnings.append("Limited evidence: some notes, seasons or performance signals are missing.")
-    if redundancy_penalty > 0:
-        warnings.append(
-            "High overlap may repeat the same profile instead of adding a distinct role."
+    return phases
+
+
+def _shares(bottles: Sequence[Bottle], shares: Vector) -> list[BlendShare]:
+    result = []
+    for index, bottle in enumerate(bottles):
+        others = [other.scent.vector for n, other in enumerate(bottles) if n != index]
+        top = _strongest(bottle.scent.vector, 6)
+        only = [
+            facet
+            for facet, share in top
+            if max(vector[model.FACET_KEYS.index(facet)] for vector in others) < share / 3
+        ]
+        result.append(
+            BlendShare(
+                fragrance_id=bottle.item.id,
+                name=bottle.item.name,
+                percent=_percent(shares[index]),
+                brings=[FACETS[facet].label for facet, _ in top[:4]],
+                only_here=[FACETS[facet].label for facet in only[:3]],
+            )
         )
-    if overload > 0:
-        warnings.append("Several projecting scents may dominate together; start with fewer sprays.")
-    if bridge < 0.15:
-        warnings.append("Few recorded bridging signals; this contrast is less predictable.")
-    total, filter_effects = total_for(
-        mode=mode,
+    return result
+
+
+def _goal_effect(
+    blend: Blend,
+    bottles: Sequence[Bottle],
+    mode: str,
+    goal: LayeringGoal,
+    maximum: int | None,
+    earlier: Sequence[Bottle] | None,
+) -> BlendGoalEffect:
+    """The blend before the preset, with its earlier bottles and plain sprays, and after."""
+    facts = model.knowledge()
+    earlier = earlier or bottles
+    scents = [bottle.scent for bottle in earlier]
+    plain = model.choose_sprays(scents, mode, None, maximum, facts)
+    before = model.goal_fit(scents, plain, model.intensity_shares(scents, plain), goal, facts)
+    changes = []
+    for old, new, old_sprays, sprays in zip(earlier, bottles, plain, blend.sprays, strict=True):
+        if old.scent.key != new.scent.key:
+            changes.append(
+                f"{new.item.name} replaces {old.item.name}, with {_count(sprays, 'spray')}."
+            )
+        elif old_sprays != sprays:
+            changes.append(f"{new.item.name}: {_count(sprays, 'spray')} instead of {old_sprays}.")
+    return BlendGoalEffect(
         goal=goal,
-        strong_count=strong_count,
-        coverage=coverage,
-        maximum=maximum_sprays,
-        count=len(items),
+        before_percent=_percent(before),
+        after_percent=_percent(blend.goal_fit or 0),
+        changes=changes,
     )
-    favored: int | None = None
-    if goal in GOAL_SIGNALS:
-        shares = [goal_share(profile, goal) for profile in profiles]
-        favored = max(range(len(items)), key=lambda index: (shares[index], -index))
-        filter_effects.append(
-            f"{goal.replace('_', ' ').capitalize()}: favours "
-            f"{items[favored].name} ({round(shares[favored] * 100)}% goal match)."
+
+
+def _measures(blend: Blend, known: bool) -> list[BlendMeasure]:
+    value = blend.fit
+    seasons = all(scent.seasons for scent in blend.scents)
+    strengths = all(scent.projection is not None for scent in blend.scents)
+    rows = [
+        (
+            "harmony",
+            "Fits together",
+            value.harmony,
+            known,
+            "How often perfumers combine these kinds of scent, ranked against random pairs.",
+        ),
+        (
+            "likeness",
+            "In common",
+            value.likeness,
+            known,
+            "How much the scents share, ranked against random pairs.",
+        ),
+        (
+            "wear",
+            "Same seasons",
+            value.wear,
+            seasons,
+            "How closely the seasons people wear them in agree.",
+        ),
+        (
+            "balance",
+            "Even strength",
+            value.balance,
+            strengths,
+            "Whether one scent is likely to drown out the other.",
+        ),
+    ]
+    measures = [
+        BlendMeasure(key=key, label=label, percent=_percent(number), detail=text)
+        for key, label, number, recorded, text in rows
+        if recorded
+    ]
+    if blend.goal_fit is not None:
+        measures.append(
+            BlendMeasure(
+                key="goal",
+                label="Matches your preset",
+                percent=_percent(blend.goal_fit),
+                detail="How far the blend leans your way, ranked against the catalog.",
+            )
         )
-    elif goal == "more_projection":
-        favored = max(range(len(items)), key=lambda index: ((projections[index] or 0), -index))
-    sprays = allocate_sprays(
-        len(items),
-        total,
-        anchor_index=0,
-        favored_index=favored,
-        bridge_index=bridge_index if len(items) == 3 else 1,
-    )
-    zones = assign_zones(sprays, [projections[i] or 0.5 for i in range(len(items))])
+    return measures
+
+
+def _missing(bottles: Sequence[Bottle]) -> list[str]:
+    gaps = []
+    for bottle in bottles:
+        missing = [
+            word
+            for word, present in (
+                ("notes", bottle.item.note_links or bottle.item.accord_links),
+                ("seasons", bottle.scent.seasons),
+                ("strength", bottle.scent.projection is not None),
+                ("longevity", bottle.scent.longevity is not None),
+            )
+            if not present
+        ]
+        if missing:
+            gaps.append(f"{bottle.item.name} has no recorded {_listed(missing)}.")
+    return gaps
+
+
+def describe(
+    blend: Blend,
+    bottles: Sequence[Bottle],
+    *,
+    mode: LayeringMode,
+    goal: LayeringGoal | None,
+    maximum: int | None = None,
+    ratings: list[int] | None = None,
+    earlier: Sequence[Bottle] | None = None,
+) -> LayeringStackSuggestion:
+    """The full answer for one blend. Every sentence comes from a number the score used.
+
+    ``earlier`` is the blend a preset started from, when it swapped bottles.
+    """
+    names = [bottle.item.name for bottle in bottles]
+    score = round(final_score(blend, bottles, ratings), 4)
+    coverage = mean(bottle.coverage for bottle in bottles)
+    known = all(bottle.scent.known for bottle in bottles)
+    ties, clashes = _links(bottles)
+    timeline = _timeline(bottles, blend.shares)
+    shares = _shares(bottles, blend.shares)
+    published = recommendations(bottles)
+    effect = _goal_effect(blend, bottles, mode, goal, maximum, earlier) if goal else None
+
+    warnings = [_link_sentence(link) for link in clashes]
+    if blend.fit.overload > 0:
+        warnings.append("Several strong scents may compete, so start with fewer sprays.")
+    if blend.fit.copies > 0:
+        warnings.append("These scents are nearly the same, so layering them changes little.")
+    if coverage < FULL_EVIDENCE:
+        warnings.append("Limited evidence: some of the recorded information is missing.")
+
+    why = [
+        f"{pair.source} recommends {first.item.name} with {second.item.name}."
+        if pair.kind != "community"
+        else f"A {pair.source} member reported liking {first.item.name} with {second.item.name}."
+        for first, second, pair in published
+    ]
+    why += [_link_sentence(link) for link in ties[:3]]
+    if not why:
+        why = [
+            f"Nothing recorded connects {_listed(names)}, so this blend is less predictable."
+            if known
+            else f"There is too little recorded about {_listed(names)} to say why they fit."
+        ]
+    changes = [
+        f"{share.name} adds {_listed(share.only_here)}." for share in shares[1:] if share.only_here
+    ]
+    traits = [phase.traits[0].label for phase in timeline if phase.traits]
+    if len(traits) == 3:
+        changes.append(
+            f"It opens on {traits[0]}, moves to {traits[1]} and dries down to {traits[2]}."
+            if len(set(traits)) == 3
+            else f"It opens on {traits[0]} and dries down to {traits[2]}."
+            if traits[0] != traits[2]
+            else f"It stays on {traits[0]} from start to finish."
+        )
+    if effect:
+        moved = effect.after_percent - effect.before_percent
+        if moved > 0:
+            changes.append(
+                f"The preset makes it {GOAL_NAMES[effect.goal]}: up from {effect.before_percent} "
+                f"to {effect.after_percent} out of 100."
+            )
+    if not changes:
+        changes = [f"{_listed(names[1:])} adds more of the same character."]
+
+    effects = list(effect.changes) if effect else []
+    if mode == "safe":
+        effects.append("Safe keeps it to 4 sprays or fewer.")
+
+    bridge = 1
+    if len(bottles) == 3:
+        likeness = {
+            index: model.pair_raw(bottles[0].scent, bottles[index].scent)[1] for index in (1, 2)
+        }
+        bridge = max((1, 2), key=lambda index: likeness[index])
+    roles: list[LayeringRole] = ["anchor", *(["accent"] * (len(bottles) - 1))]  # type: ignore[list-item]
+    if len(bottles) == 3:
+        roles[bridge] = "bridge"
     order = sorted(
-        range(len(items)),
+        range(len(bottles)),
         key=lambda index: (
-            -(projections[index] or 0.5),
-            -(longevity_values[index] or 5),
+            -bottles[index].scent.strength,
+            -(bottles[index].scent.longevity or 5),
             index,
         ),
     )
-    shared_notes = sorted(
-        set.intersection(*({link.note.slug for link in item.note_links} for item in items))
+    zones = assign_zones(list(blend.sprays), [bottle.scent.strength for bottle in bottles])
+
+    label: Literal["limited", "partial", "strong"] = (
+        "strong" if coverage >= 0.85 else "partial" if coverage >= FULL_EVIDENCE else "limited"
     )
-    shared_accords = sorted(
-        set.intersection(*({link.accord.slug for link in item.accord_links} for item in items))
-    )
-    anchor_bridge_signals = sorted(set(profiles[0]) & set(profiles[bridge_index]))
-    bridge_signals = anchor_bridge_signals
-    bridge_accent_signals: list[str] = []
-    if len(items) == 3:
-        bridge_accent_signals = sorted(
-            set(profiles[bridge_index]) & set(profiles[3 - bridge_index])
-        )
-    bridge_signals = sorted(set(anchor_bridge_signals) | set(bridge_accent_signals))
-    complementary = sorted(
-        set.union(*(set(profile) for profile in profiles[1:])) - set(profiles[0])
-    )
-    roles: list[LayeringRole] = ["anchor"]
-    for _ in items[1:]:
-        roles.append("accent")
-    if len(items) == 3:
-        roles[bridge_index] = "bridge"
-    reasons = [
-        "Recorded shared notes/accords: " + (", ".join(bridge_signals[:6]) or "none available"),
-        "Supporting scents add recorded signals: "
-        + (", ".join(complementary[:6]) or "a closely related profile"),
-        "Rule-based starting guidance: apply the stronger/longer-lasting scent first, "
-        "then lighter accents.",
-    ]
-    if goal:
-        reasons.append(
-            f"Goal {goal.replace('_', ' ')} uses supported profile and performance signals."
-        )
-    evidence_label = "strong" if coverage >= 0.85 else "partial" if coverage >= 0.65 else "limited"
-    evidence_summary = (
+    summary: Literal[
+        "Lots of information", "Some information missing", "Little information available"
+    ] = (
         "Lots of information"
-        if evidence_label == "strong"
+        if label == "strong"
         else "Some information missing"
-        if evidence_label == "partial"
+        if label == "partial"
         else "Little information available"
     )
-    score_value = round(score, 4)
-    verdict = (
-        "Needs a wear test"
-        if evidence_label == "limited"
-        else "Strong fit"
-        if score_value >= 0.75
-        else "Promising blend"
-        if score_value >= 0.60
-        else "Bold experiment"
-        if score_value >= 0.40
-        else "Tricky balance"
-    )
-    names = [item.name for item in items]
-    why_they_fit = [
-        (
-            f"{names[0]} and {names[bridge_index]} connect through "
-            + ", ".join(anchor_bridge_signals[:3])
-            + "."
-        )
-        if anchor_bridge_signals
-        else (
-            f"No shared note or accord is recorded for {names[0]} and "
-            f"{names[bridge_index]}, so this blend is less predictable."
-        )
-    ]
-    if len(items) == 3:
-        accent_index = 3 - bridge_index
-        why_they_fit.append(
-            (
-                f"{names[bridge_index]} ties to {names[accent_index]} through "
-                + ", ".join(bridge_accent_signals[:3])
-                + "."
-            )
-            if bridge_accent_signals
-            else (
-                f"No shared note or accord is recorded for {names[bridge_index]} and "
-                f"{names[accent_index]}."
-            )
-        )
-    what_changes = [
-        f"{', '.join(names[1:])} adds "
-        + (", ".join(complementary[:3]) if complementary else "more of the same scent character")
-        + "."
-    ]
-    watch_out_for = warnings or ["No clear balance problems appear in the recorded information."]
+    notes = [{link.note.slug for link in bottle.item.note_links} for bottle in bottles]
+    accords = [{link.accord.slug for link in bottle.item.accord_links} for bottle in bottles]
+    seasons = [{link.season for link in bottle.item.seasons} for bottle in bottles]
+    lasting = [b.scent.longevity / 10 for b in bottles if b.scent.longevity is not None]
+    whole = model.mix([bottle.scent.vector for bottle in bottles], blend.shares)
+    reasons = [*why, *changes]
     return LayeringStackSuggestion(
         items=[
             LayeringStackItem(
-                fragrance=to_fragrance_summary(item),
+                fragrance=to_fragrance_summary(bottle.item),
                 role=roles[index],
                 application_order=order.index(index) + 1,
-                suggested_sprays=sprays[index],
+                suggested_sprays=blend.sprays[index],
                 zones=zones[index],
             )
-            for index, item in enumerate(items)
+            for index, bottle in enumerate(bottles)
         ],
         mode=mode,
         goal=goal,
-        score=score_value,
-        score_percent=round(score_value * 100),
-        goal_fit=round(goal_fit, 4) if goal_fit is not None else None,
-        pairing_evidence=pairing_evidence,
-        filter_effects=filter_effects,
-        score_components=components,
-        shared_notes=shared_notes,
-        shared_accords=shared_accords,
-        bridge_signals=bridge_signals,
-        complementary_signals=complementary,
-        best_contexts=sorted(common_seasons) + ([goal] if goal in ("daytime", "evening") else []),
+        score=score,
+        score_percent=_percent(score),
+        goal_fit=round(blend.goal_fit, 4) if blend.goal_fit is not None else None,
+        score_components=LayeringScoreComponents(
+            bridge=round(blend.fit.likeness, 4),
+            complement=round(1 - blend.fit.likeness, 4),
+            season_context=round(blend.fit.wear, 4),
+            projection_balance=round(blend.fit.balance, 4),
+            longevity_balance=round(1 - (max(lasting) - min(lasting)), 4)
+            if len(lasting) > 1
+            else 0.5,
+            novelty=round(1 - blend.fit.harmony, 4),
+            user_affinity=round(max(0, min(1, mean(bottle.taste for bottle in bottles))), 4),
+            redundancy_penalty=round(blend.fit.copies, 4),
+            overload_penalty=round(blend.fit.overload, 4),
+            known_pairing=max((0.5 + PAIR_LIFT[pair.kind] for *_, pair in published), default=0.5),
+        ),
+        shared_notes=sorted(set.intersection(*notes)),
+        shared_accords=sorted(set.intersection(*accords)),
+        bridge_signals=list(dict.fromkeys(x for link in ties for x in (link.first, link.second))),
+        complementary_signals=[trait for share in shares[1:] for trait in share.only_here],
+        best_contexts=sorted(set.intersection(*seasons))
+        + ([goal] if goal in ("daytime", "evening") else []),
         reasons=reasons,
         warnings=warnings,
-        total_sprays=sum(sprays),
+        total_sprays=sum(blend.sprays),
         evidence_coverage=round(coverage, 4),
-        evidence_label=evidence_label,
-        verdict=verdict,
-        evidence_summary=evidence_summary,
+        algorithm_version=LAYERING_ALGORITHM_VERSION,
+        evidence_label=label,
+        verdict="Needs a wear test"
+        if label == "limited"
+        else "Strong fit"
+        if score >= 0.80
+        else "Promising blend"
+        if score >= 0.55
+        else "Bold experiment"
+        if score >= 0.30
+        else "Tricky balance",
+        evidence_summary=summary,
         explanation=LayeringExplanation(
-            why_they_fit=why_they_fit,
-            what_changes=what_changes,
-            watch_out_for=watch_out_for,
+            why_they_fit=why,
+            what_changes=changes,
+            watch_out_for=warnings
+            or ["Nothing in the recorded information suggests a clash or a balance problem."],
+        ),
+        pairing_evidence=[f"Recommended by {pair.source}" for *_, pair in published],
+        filter_effects=effects,
+        analysis=BlendAnalysis(
+            formulas=model.knowledge().formulas,
+            character=[
+                BlendTrait(label=FACETS[facet].label, percent=_percent(share))
+                for facet, share in _strongest(whole, 6, 0.03)
+            ],
+            shares=shares,
+            timeline=timeline,
+            connections=ties,
+            clashes=clashes,
+            goal_effect=effect,
+            measures=_measures(blend, known),
+            sources=[
+                BlendSource(title=pair.source, url=pair.url, kind=pair.kind)
+                for pair in {pair.url: pair for *_, pair in published}.values()
+            ],
+            confidence=BlendConfidence(
+                label="High" if label == "strong" else "Medium" if label == "partial" else "Low",
+                percent=_percent(coverage),
+                missing=_missing(bottles),
+                own_ratings=len(ratings or []),
+            ),
         ),
     )

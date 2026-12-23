@@ -72,6 +72,85 @@ class LayeringScoreComponents(BaseModel):
     known_pairing: float = 0.5
 
 
+class BlendTrait(BaseModel):
+    """One scent quality and its share of the blend."""
+
+    label: str
+    percent: int = Field(ge=0, le=100)
+
+
+class BlendShare(BaseModel):
+    """What one bottle contributes. ``only_here`` is what the others lack."""
+
+    fragrance_id: UUID
+    name: str
+    percent: int = Field(ge=0, le=100)
+    brings: list[str]
+    only_here: list[str]
+
+
+class BlendPhase(BaseModel):
+    phase: Literal["opening", "heart", "drydown"]
+    traits: list[BlendTrait]
+
+
+class BlendLink(BaseModel):
+    """Two scent qualities that meet. ``ratio`` compares catalog formulas with chance."""
+
+    kind: Literal["shared", "paired", "clash"]
+    first: str
+    second: str
+    first_name: str
+    second_name: str
+    ratio: float | None = None
+
+
+class BlendGoalEffect(BaseModel):
+    """What a preset changed, as a rank against the catalog before and after."""
+
+    goal: LayeringGoal
+    before_percent: int = Field(ge=0, le=100)
+    after_percent: int = Field(ge=0, le=100)
+    changes: list[str]
+
+
+class BlendMeasure(BaseModel):
+    key: str
+    label: str
+    percent: int = Field(ge=0, le=100)
+    detail: str
+
+
+class BlendSource(BaseModel):
+    title: str
+    url: str
+    kind: Literal["editorial", "brand", "community"]
+
+
+class BlendConfidence(BaseModel):
+    """How much is recorded about these bottles. It is separate from the score."""
+
+    label: Literal["Low", "Medium", "High"]
+    percent: int = Field(ge=0, le=100)
+    missing: list[str]
+    own_ratings: int = 0
+
+
+class BlendAnalysis(BaseModel):
+    """The numbers behind a blend's score, ready to show."""
+
+    formulas: int
+    character: list[BlendTrait]
+    shares: list[BlendShare]
+    timeline: list[BlendPhase]
+    connections: list[BlendLink]
+    clashes: list[BlendLink]
+    goal_effect: BlendGoalEffect | None = None
+    measures: list[BlendMeasure]
+    sources: list[BlendSource]
+    confidence: BlendConfidence
+
+
 class LayeringExplanation(BaseModel):
     why_they_fit: list[str]
     what_changes: list[str]
@@ -99,7 +178,7 @@ class LayeringStackSuggestion(BaseModel):
     warnings: list[str]
     total_sprays: int
     evidence_coverage: float = Field(ge=0, le=1)
-    algorithm_version: str = "layering-v4"
+    algorithm_version: str = "layering-v5"
     evidence_label: Literal["limited", "partial", "strong"]
     verdict: Literal[
         "Strong fit",
@@ -117,6 +196,8 @@ class LayeringStackSuggestion(BaseModel):
     # Researched pairings that applied to this blend, and what each active filter did to it.
     pairing_evidence: list[str] = Field(default_factory=list)
     filter_effects: list[str] = Field(default_factory=list)
+    # Missing on blends stored before layering-v5.
+    analysis: BlendAnalysis | None = None
 
 
 class LayeringStackRequest(BaseModel):
@@ -130,6 +211,36 @@ class LayeringStackRequest(BaseModel):
         if len(set(self.fragrance_ids)) != len(self.fragrance_ids):
             raise ValueError("Choose distinct fragrances")
         return self
+
+
+class LayeringTuneRequest(LayeringStackRequest):
+    """Re-make a blend for a preset. The first bottle stays unless others are locked instead."""
+
+    locked_ids: list[UUID] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def locked_items_are_in_the_blend(self) -> LayeringTuneRequest:
+        if not set(self.locked_ids) <= set(self.fragrance_ids):
+            raise ValueError("Lock only fragrances in the blend")
+        return self
+
+
+class LayeringSwap(BaseModel):
+    removed: FragranceSummary
+    added: FragranceSummary
+
+
+class LayeringSwapIdea(LayeringSwap):
+    """One bottle worth unlocking, and the score it would give."""
+
+    score_percent: int = Field(ge=0, le=100)
+
+
+class LayeringTuneResponse(BaseModel):
+    suggestion: LayeringStackSuggestion
+    swaps: list[LayeringSwap]
+    best_swap: LayeringSwapIdea | None = None
+    alternatives: list[LayeringStackSuggestion]
 
 
 class LayeringStackSaveRequest(LayeringStackRequest):

@@ -2,41 +2,13 @@ from decimal import Decimal
 
 import pytest
 from domain_fixtures import make_brand, make_collection_item, make_fragrance, make_user
+from layering_helpers import scents
 from sqlalchemy.orm import Session
 
 from scentiq_api.errors import ApiError
-from scentiq_api.models import Accord, Fragrance, FragranceAccord, User, UserPreference
+from scentiq_api.models import FragranceAccord, UserPreference
 from scentiq_api.repositories.layering import LayeringRepository
 from scentiq_api.services.layering import LayeringService
-
-
-def scents(session: Session) -> tuple[User, list[Fragrance]]:
-    user = make_user(session, email="layer@example.test")
-    brand = make_brand(session, name="Layer House")
-    items = [
-        make_fragrance(session, brand=brand, name=name, seasons=("summer",))
-        for name in ("Anchor", "Fresh bridge", "Warm accent", "Bare custom")
-    ]
-    for slug, indices in (("woody", (0, 1, 2)), ("citrus", (1,)), ("amber", (2,))):
-        accord = Accord(name=slug, slug=slug)
-        session.add(accord)
-        session.flush()
-        for index in indices:
-            session.add(
-                FragranceAccord(
-                    fragrance_id=items[index].id, accord_id=accord.id, weight=Decimal("0.8")
-                )
-            )
-    for item in items:
-        make_collection_item(session, user=user, fragrance=item)
-        item.projection_level = "moderate"
-        item.longevity_score = Decimal("6")
-    items[-1].projection_level = None
-    items[-1].longevity_score = None
-    items[-1].seasons = []
-    session.flush()
-    session.expire_all()
-    return user, items
 
 
 def test_anchor_suggestions_and_goals_rank_useful_owned_support(session: Session) -> None:
@@ -52,7 +24,7 @@ def test_anchor_suggestions_and_goals_rank_useful_owned_support(session: Session
     assert any(len(stack.items) == 3 for stack in fresh)
 
 
-def test_v3_rewards_a_useful_bridge_and_only_penalizes_near_duplicates(session: Session) -> None:
+def test_a_near_duplicate_scores_below_a_scent_that_adds_something(session: Session) -> None:
     user, items = scents(session)
     service = LayeringService(LayeringRepository(session))
 
@@ -76,14 +48,14 @@ def test_v3_rewards_a_useful_bridge_and_only_penalizes_near_duplicates(session: 
 
     repeated = service.evaluate_stack(user.id, [items[0].id, duplicate.id])
 
-    assert useful.algorithm_version == "layering-v4"
-    assert useful.score_components.bridge == 1
+    assert useful.algorithm_version == "layering-v5"
     assert useful.score_components.redundancy_penalty == 0
     assert repeated.score_components.redundancy_penalty == 1
     assert useful.score > repeated.score
+    assert any("nearly the same" in line for line in repeated.explanation.watch_out_for)
 
 
-def test_v3_returns_plain_language_verdict_evidence_and_explanations(session: Session) -> None:
+def test_returns_plain_language_verdict_evidence_and_explanations(session: Session) -> None:
     user, items = scents(session)
     service = LayeringService(LayeringRepository(session))
 
@@ -101,7 +73,7 @@ def test_v3_returns_plain_language_verdict_evidence_and_explanations(session: Se
     assert result.explanation.watch_out_for
     assert sparse.verdict == "Needs a wear test"
     assert sparse.evidence_summary == "Little information available"
-    assert any("No shared note or accord" in line for line in sparse.explanation.why_they_fit)
+    assert any("too little recorded" in line for line in sparse.explanation.why_they_fit)
 
 
 def test_layering_suggestions_follow_the_displayed_score(
@@ -177,7 +149,8 @@ def test_save_wear_rate_rename_delete_is_user_isolated(session: Session) -> None
     service.rate_stack_wear(user.id, saved.id, worn.id, rating=1)
     assert jobs.current_input_version(user.id) == 2
     after = service.evaluate_stack(user.id, [items[0].id, items[1].id])
-    assert 0 < before.score - after.score <= 0.15  # rating nudges history and pairing prior
+    # One rating counts, but it does not replace everything else known about the blend.
+    assert 0.3 < before.score - after.score < 0.4
     assert service.rename_stack(user.id, saved.id, "Renamed").name == "Renamed"
     service.delete_stack(user.id, saved.id)
     assert service.saved_stacks(user.id) == []
@@ -208,7 +181,7 @@ def test_saved_stack_keeps_original_scoring_version_and_snapshot(session: Sessio
     saved = service.save_stack(user.id, [items[0].id, items[1].id], name="Snapshot")
     stored = session.get(LayerStack, saved.id)
     assert stored is not None
-    assert stored.algorithm_version == "layering-v4"
+    assert stored.algorithm_version == "layering-v5"
     assert float(stored.score_snapshot) == saved.suggestion.score
     assert stored.score_components["overload_penalty"] == 0
     assert float(stored.evidence_coverage) == saved.suggestion.evidence_coverage

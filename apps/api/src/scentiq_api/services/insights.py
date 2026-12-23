@@ -22,7 +22,6 @@ from scentiq_api.schemas import (
 )
 from scentiq_api.schemas.insights import NoteFrequency, OwnedInsightEntry, RedundancyPair
 from scentiq_api.services.identity import ProfileService
-from scentiq_api.services.layer_stack_scoring import overlap
 
 RECENT_WINDOW = timedelta(days=30)
 
@@ -35,6 +34,13 @@ def _weighted(rows: list[Row[tuple[str, int]]] | list[tuple[str, int]]) -> list[
         WeightedSlice(label=label, count=count, share=round(count / total, 3))
         for label, count in rows
     ]
+
+
+def overlap(first: dict[str, float], second: dict[str, float]) -> float:
+    """Shared weight of two accord lists as a share of their combined weight."""
+    union = set(first) | set(second)
+    total = sum(max(first.get(key, 0), second.get(key, 0)) for key in union)
+    return sum(min(first.get(key, 0), second.get(key, 0)) for key in union) / total if total else 0
 
 
 class InsightsService:
