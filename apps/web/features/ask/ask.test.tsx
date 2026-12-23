@@ -133,7 +133,7 @@ describe("Scentinel panel", () => {
     expect(screen.getByText("What I checked").closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("Cloudy")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Santal 33" })).toHaveAttribute("href", "/collection/f9");
-    expect(screen.queryByText(/General knowledge/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Answered without checking/)).not.toBeInTheDocument();
     // A follow-up continues the same saved chat.
     await user.click(screen.getByRole("button", { name: "Plan the rest of my week" }));
     await waitFor(() => expect(sent(1)).toEqual({ message: "Plan the rest of my week", save: true, thread_id: "t1" }));
@@ -146,7 +146,7 @@ describe("Scentinel panel", () => {
     );
     const { user, field } = await openPanel();
     await user.type(field, "EDP or EDT?{Enter}");
-    expect(await screen.findByText("General knowledge, not from your shelf or the catalog.")).toBeInTheDocument();
+    expect(await screen.findByText("Answered without checking your shelf or the catalog.")).toBeInTheDocument();
     await user.type(field, "And today?{Enter}");
     expect(await screen.findByText("The AI is resting.")).toBeInTheDocument();
   });

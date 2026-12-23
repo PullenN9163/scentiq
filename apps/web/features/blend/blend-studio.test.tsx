@@ -10,7 +10,7 @@ import { BlendStudio } from "./blend-studio";
 import { initialBlend } from "./blend-state";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-const layering = vi.hoisted(() => ({ evaluateLayerStack: vi.fn(), getLayeringIntelligence: vi.fn(), saveLayerStack: vi.fn(), logLayerStackWear: vi.fn(), rateLayerStackWear: vi.fn() }));
+const layering = vi.hoisted(() => ({ evaluateLayerStack: vi.fn(), tuneLayerStack: vi.fn(), getLayeringIntelligence: vi.fn(), saveLayerStack: vi.fn(), logLayerStackWear: vi.fn(), rateLayerStackWear: vi.fn() }));
 vi.mock("@/lib/server/layering-actions", () => layering);
 
 const names = ["Cedar Drift", "Amber Hour", "Silver Mist", "Night Fig"];
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   layering.evaluateLayerStack.mockImplementation(async (ids: string[]) => reading(ids));
+  layering.tuneLayerStack.mockImplementation(async (ids: string[]) => ({ suggestion: reading(ids), swaps: [], best_swap: null, alternatives: [] }));
 });
 
 describe("BlendStudio", () => {
@@ -59,10 +60,10 @@ describe("BlendStudio", () => {
     expect(screen.getByRole("heading", { name: "Now choose a second" })).toBeInTheDocument();
   });
 
-  it("keeps the flask's tilt and mode controls reachable by name", async () => {
+  it("keeps the preset and mode controls reachable by name", async () => {
     const user = userEvent.setup();
     render(<BlendStudio owned={owned} saved={[]} start={initialBlend({ ids: [owned[0].fragrance.id, owned[1].fragrance.id] })} />);
-    const tilt = screen.getAllByRole("group", { name: "Tilt it" })[0];
+    const tilt = screen.getAllByRole("group", { name: "Make it" })[0];
     await user.click(within(tilt).getByRole("button", { name: "Warmer" }));
     expect(within(tilt).getByRole("button", { name: "Warmer" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(tilt).getByRole("button", { name: "Warmer" }));
@@ -135,7 +136,7 @@ describe("BlendStudio saving and wearing", () => {
 });
 
 describe("BlendStudio blends with zones, pairings and a seeded Surprise me", () => {
-  it("lists where to spray, researched pairings and what the tilt did in Why it works", async () => {
+  it("lists where to spray, researched pairings and what the preset did for a blend saved before scores were explained", async () => {
     const user = userEvent.setup();
     layering.evaluateLayerStack.mockImplementation(async (ids: string[]) => {
       const base = reading(ids);
@@ -193,12 +194,12 @@ describe("BlendStudio replacing, pending readings and the spray preview", () => 
     render(<BlendStudio owned={owned} saved={[]} start={initialBlend({ ids: [id(0), id(1)] })} />);
     await screen.findByText("Strong fit", undefined, { timeout: 2000 });
     let answer: (value: LayeringStackSuggestion) => void = () => {};
-    layering.evaluateLayerStack.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-    await user.click(within(screen.getAllByRole("group", { name: "Tilt it" })[0]).getByRole("button", { name: "Warmer" }));
+    layering.tuneLayerStack.mockImplementationOnce(() => new Promise((resolve) => { answer = (suggestion) => resolve({ suggestion, swaps: [], best_swap: null, alternatives: [] }); }));
+    await user.click(within(screen.getAllByRole("group", { name: "Make it" })[0]).getByRole("button", { name: "Warmer" }));
     expect(screen.queryByText("Strong fit")).toBeNull();
     expect(screen.queryByText(/2 sprays/)).toBeNull();
     expect(screen.getByText(/The split shown is provisional/)).toBeInTheDocument();
-    await waitFor(() => expect(layering.evaluateLayerStack).toHaveBeenLastCalledWith([id(0), id(1)], "balanced", "warmer"));
+    await waitFor(() => expect(layering.tuneLayerStack).toHaveBeenLastCalledWith([id(0), id(1)], "balanced", "warmer", []));
     await act(async () => answer({ ...reading([id(0), id(1)]), verdict: "Promising blend" }));
     expect(screen.getByText("Promising blend")).toBeInTheDocument();
   });
@@ -266,5 +267,50 @@ describe("BlendStudio replacing, pending readings and the spray preview", () => 
     await user.click(screen.getByRole("button", { name: "Add Cedar Drift" }));
     expect(button).toBeEnabled();
     expect(button).toHaveAttribute("data-status", "idle");
+  });
+});
+
+describe("BlendStudio presets", () => {
+  const id = (index: number) => owned[index].fragrance.id;
+  const recipe = () => within(screen.getByRole("list", { name: "Recipe, in application order" })).getAllByRole("listitem").map((step) => step.querySelector("strong")?.textContent);
+  const preset = (name: string) => within(screen.getAllByRole("group", { name: "Make it" })[0]).getByRole("button", { name });
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it("swaps a bottle for the preset, says so, tries another, and undoes every step", async () => {
+    const user = userEvent.setup();
+    layering.tuneLayerStack.mockResolvedValue({ suggestion: reading([id(0), id(2)]), swaps: [], best_swap: null, alternatives: [reading([id(0), id(3)])] });
+    render(<BlendStudio owned={owned} saved={[]} start={initialBlend({ ids: [id(0), id(1)] })} />);
+    await screen.findByText("Strong fit", undefined, { timeout: 2000 });
+    expect(screen.getAllByText(/Presets keep Cedar Drift and swap the rest/).length).toBeGreaterThan(0);
+    await user.click(preset("Fresher"));
+    expect(await screen.findByText("Swapped Amber Hour for Silver Mist.", undefined, { timeout: 2000 })).toBeInTheDocument();
+    expect(recipe()).toEqual(["Cedar Drift", "Silver Mist"]);
+    await user.click(screen.getByRole("button", { name: "Try another" }));
+    expect(recipe()).toEqual(["Cedar Drift", "Night Fig"]);
+    expect(screen.getByText("Swapped Amber Hour for Night Fig.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(recipe()).toEqual(["Cedar Drift", "Silver Mist"]);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(recipe()).toEqual(["Cedar Drift", "Amber Hour"]);
+    expect(preset("Fresher")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    // Undoing brought both readings back without asking again.
+    expect(layering.evaluateLayerStack).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps locked bottles, and offers the best single swap when all are locked", async () => {
+    const user = userEvent.setup();
+    layering.tuneLayerStack.mockResolvedValue({ suggestion: reading([id(0), id(1)]), swaps: [], alternatives: [], best_swap: { removed: owned[1].fragrance, added: owned[2].fragrance, score_percent: 91 } });
+    render(<BlendStudio owned={owned} saved={[]} start={initialBlend({ ids: [id(0), id(1)] })} />);
+    await screen.findByText("Strong fit", undefined, { timeout: 2000 });
+    for (const name of ["Cedar Drift", "Amber Hour"]) await user.click(screen.getByRole("button", { name: `Lock ${name}` }));
+    expect(screen.getByRole("button", { name: "Lock Amber Hour" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(preset("Warmer"));
+    expect(await screen.findByText("Every bottle is locked, so only the sprays and placement can change.", undefined, { timeout: 2000 })).toBeInTheDocument();
+    expect(layering.tuneLayerStack).toHaveBeenCalledWith([id(0), id(1)], "balanced", "warmer", [id(0), id(1)]);
+    expect(screen.getByText("Swapping Amber Hour for Silver Mist would score 91%.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make this swap" }));
+    expect(recipe()).toEqual(["Cedar Drift", "Silver Mist"]);
+    expect(screen.getByRole("button", { name: "Lock Silver Mist" })).toHaveAttribute("aria-pressed", "true");
   });
 });

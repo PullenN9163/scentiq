@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LayeringStackSuggestion } from "@/types/layering";
 
-import { blendReducer, initialBlend, sameBlend, suggestionMatches, type BlendState } from "./blend-state";
+import { UNDO_STEPS, arrange, blendReducer, initialBlend, lockedIn, sameBlend, suggestionMatches, type BlendState } from "./blend-state";
 
 function reading(ids: string[]): LayeringStackSuggestion {
   return {
@@ -51,11 +51,82 @@ describe("blendReducer", () => {
     expect(blendReducer(state, { type: "toggle", id: "z" }).ids).toEqual(["a", "b", "z"]);
   });
 
-  it("tapping the selected tilt clears it", () => {
+  it("tapping the selected preset clears it", () => {
     const warm = blendReducer(start(["a", "b"]), { type: "goal", goal: "warmer" });
     expect(warm.goal).toBe("warmer");
     expect(blendReducer(warm, { type: "goal", goal: "warmer" }).goal).toBeNull();
     expect(blendReducer(warm, { type: "goal", goal: "darker" }).goal).toBe("darker");
+  });
+
+  it("asks for a new blend when a preset is chosen, and only a reading when it is cleared", () => {
+    const warm = blendReducer(start(["a", "b"]), { type: "goal", goal: "warmer" });
+    expect(warm.intent).toBe("tune");
+    expect(blendReducer(warm, { type: "goal", goal: "warmer" }).intent).toBe("read");
+    expect(blendReducer(start(["a", "b"]), { type: "mode", mode: "safe" }).intent).toBe("tune");
+    // One bottle has nothing to swap.
+    expect(blendReducer(start(["a"]), { type: "goal", goal: "warmer" }).intent).toBe("read");
+  });
+
+  const tuned = (state: BlendState, ids: string[], alternatives: string[][] = []) => {
+    const chosen = blendReducer(state, { type: "goal", goal: "warmer" });
+    return blendReducer(chosen, { type: "tuned", request: chosen.request, readFor: { ids: chosen.ids, mode: chosen.mode, goal: chosen.goal }, response: { suggestion: reading(ids), swaps: [], best_swap: null, alternatives: alternatives.map(reading) } });
+  };
+
+  it("puts a preset's bottles in place, and one undo takes back the preset and its swaps", () => {
+    const before = initialBlend({ ids: ["a", "b"], suggestion: reading(["a", "b"]), savedId: "saved" });
+    // The server lists them in the order they go on; the first bottle is still the first.
+    const after = tuned(before, ["x", "a"]);
+    expect(after).toMatchObject({ ids: ["a", "x"], goal: "warmer", lastAdded: "x", intent: "read", tuning: { from: ["a", "b"] } });
+    expect(suggestionMatches(after)).toBe(true);
+    const undone = blendReducer(after, { type: "undo" });
+    expect(undone).toMatchObject({ ids: ["a", "b"], goal: null, savedId: "saved", tuning: null, history: [] });
+    // The saved blend's own score comes back with it.
+    expect(undone.suggestion).toBe(before.suggestion);
+    expect(suggestionMatches(undone)).toBe(true);
+  });
+
+  it("ignores a preset's answer once something else has changed", () => {
+    const chosen = blendReducer(start(["a", "b"]), { type: "goal", goal: "warmer" });
+    const moved = blendReducer(chosen, { type: "add", id: "c" });
+    expect(blendReducer(moved, { type: "tuned", request: chosen.request, readFor: { ids: ["a", "b"], mode: "balanced", goal: "warmer" }, response: { suggestion: reading(["a", "x"]), swaps: [], best_swap: null, alternatives: [] } })).toBe(moved);
+  });
+
+  it("goes round the other blends for the preset", () => {
+    const first = tuned(start(["a", "b"]), ["a", "x"], [["a", "y"], ["a", "z"]]);
+    const seen = [first];
+    for (let turn = 0; turn < 3; turn += 1) seen.push(blendReducer(seen[seen.length - 1], { type: "another" }));
+    expect(seen.map((state) => state.ids)).toEqual([["a", "x"], ["a", "y"], ["a", "z"], ["a", "x"]]);
+    expect(seen.every(suggestionMatches)).toBe(true);
+    expect(blendReducer(seen[1], { type: "undo" }).ids).toEqual(["a", "x"]);
+    expect(blendReducer(start(["a", "b"]), { type: "another" }).ids).toEqual(["a", "b"]);
+  });
+
+  it("locks bottles, moves a lock with a swap and drops it with its bottle", () => {
+    const locked = blendReducer(blendReducer(start(["a", "b"]), { type: "lock", id: "b" }), { type: "lock", id: "z" });
+    expect(lockedIn(locked)).toEqual(["b"]);
+    expect(lockedIn(blendReducer(locked, { type: "lock", id: "b" }))).toEqual([]);
+    const swapped = blendReducer(locked, { type: "swap", removed: "b", added: "c" });
+    expect(swapped.ids).toEqual(["a", "c"]);
+    expect(lockedIn(swapped)).toEqual(["c"]);
+    const removed = blendReducer(locked, { type: "remove", id: "b" });
+    expect(lockedIn(blendReducer(removed, { type: "add", id: "b" }))).toEqual([]);
+    expect(lockedIn(blendReducer(removed, { type: "undo" }))).toEqual(["b"]);
+  });
+
+  it("keeps a bounded history and counts a pour as one step", () => {
+    let state = start(["a", "b"]);
+    for (let turn = 0; turn < UNDO_STEPS + 5; turn += 1) state = blendReducer(state, { type: "mode", mode: turn % 2 ? "safe" : "contrast" });
+    expect(state.history).toHaveLength(UNDO_STEPS);
+    let poured = blendReducer(start(["a", "b"]), { type: "load", ids: ["c"] });
+    poured = blendReducer(poured, { type: "add", id: "d", quiet: true });
+    expect(poured.ids).toEqual(["c", "d"]);
+    expect(blendReducer(poured, { type: "undo" }).ids).toEqual(["a", "b"]);
+  });
+
+  it("keeps bottles in place when some change", () => {
+    expect(arrange(["a", "b", "c"], ["c", "x", "a"])).toEqual(["a", "x", "c"]);
+    expect(arrange(["a", "b"], ["y", "b"])).toEqual(["y", "b"]);
+    expect(arrange(["a"], ["b", "a"])).toEqual(["a", "b"]);
   });
 
   it("undoes the last change in one step", () => {

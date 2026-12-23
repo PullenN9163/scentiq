@@ -160,7 +160,7 @@ function Answer({ turn, last, busy, onRetry, onAsk }: { turn: AskTurn; last: boo
         {turn.error ? <p className={styles.error} role="alert">{turn.error}</p> : null}
         {turn.status === "stopped" && !turn.error ? <p className="at-caption">This answer was stopped.</p> : null}
         {turn.status === "fallback" ? <p className="at-caption">{turn.fallback ?? "The AI was unavailable, so this came straight from ScentIQ's own engine."}</p> : null}
-        {turn.status === "complete" && !turn.grounded ? <p className="at-caption">General knowledge, not from your shelf or the catalog.</p> : null}
+        {turn.status === "complete" && !turn.grounded ? <p className="at-caption">Answered without checking your shelf or the catalog.</p> : null}
         {!live ? (
           <div className={styles.tools}>
             {turn.text ? <CopyButton text={plainText(turn.text)} /> : null}

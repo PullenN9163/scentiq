@@ -4,7 +4,7 @@ import { fragranceMatcher } from "@/lib/fragrance-match";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { animate, motion, useMotionValue, type PanInfo } from "motion/react";
-import { ChevronLeft, Search, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ChevronLeft, Search, Shuffle, SlidersHorizontal, Sparkles, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -25,19 +25,18 @@ import type { LayeringGoal, LayeringStackSuggestion, SavedLayeringStack, StackMo
 import { RatingSheet, ReplaceSheet, SaveSheet, VaultSheet } from "./blend-sheets";
 import { GOAL_LABELS, MODES, MORE_GOALS, PRIMARY_GOALS, scoreOf } from "./blend-copy";
 import { snapshotOfSaved } from "./blend-start";
-import { blendReducer, initialBlend, sameBlend, suggestionMatches, type BlendStart } from "./blend-state";
+import { blendReducer, initialBlend, lockedIn, sameBlend, suggestionMatches, type BlendStart } from "./blend-state";
 import { suggestedTitle } from "./blend-title";
+import { lockText, tuningText } from "./blend-tuning";
 import { CologneBottle } from "./cologne-bottle";
 import { type FlaskLayer } from "./flask";
 import { Recipe } from "./recipe";
 import { SprayButton } from "./spray-button";
 import { SprayController, type SprayStatus } from "./spray-control";
-import { SprayZones } from "./spray-zones";
 import { useEffectsReduced } from "./use-effects-reduced";
 import { useBlendEvaluation } from "./use-blend-evaluation";
+import { WhyItWorks } from "./why-it-works";
 import styles from "./blend.module.css";
-
-const UNDO_MS = 6000;
 
 type SaveMode = "save" | "wear";
 
@@ -49,7 +48,7 @@ type SaveMode = "save" | "wear";
 export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: CollectionItem[]; saved: SavedLayeringStack[]; supportedGoals?: LayeringGoal[]; start: BlendStart }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(blendReducer, start, (value) => initialBlend(value));
-  const { retry } = useBlendEvaluation(state, dispatch, Boolean(start.suggestion));
+  const { retry } = useBlendEvaluation(state, dispatch);
   const [moreGoals, setMoreGoals] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -58,12 +57,10 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const [saveError, setSaveError] = useState<string | null>(null);
   const [rating, setRating] = useState<{ stackId: string; wearId: string } | null>(null);
   const [pulse, setPulse] = useState(0);
-  const [undoVisible, setUndoVisible] = useState(false);
   const [query, setQuery] = useState("");
   const [surprising, startSurprise] = useTransition();
   const [committing, startCommit] = useTransition();
   const [ratingPending, startRating] = useTransition();
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSurprise = useRef<string | null>(null);
   const pourTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const flaskRef = useRef<HTMLDivElement>(null);
@@ -80,24 +77,16 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const carriedY = useMotionValue(0);
 
   const byId = useMemo(() => new Map<string, FragranceSummary>(owned.map((item) => [item.fragrance.id, item.fragrance])), [owned]);
-  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); pourTimers.current.forEach(clearTimeout); }, []);
+  useEffect(() => () => pourTimers.current.forEach(clearTimeout), []);
 
-  function changed() {
-    setUndoVisible(true);
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-    undoTimer.current = setTimeout(() => setUndoVisible(false), UNDO_MS);
-  }
-  const toggle = (id: string) => { dispatch({ type: "toggle", id }); changed(); };
-  const remove = (id: string) => { dispatch({ type: "remove", id }); changed(); };
-  const replace = (id: string) => { dispatch({ type: "replace", id }); changed(); };
+  const toggle = (id: string) => dispatch({ type: "toggle", id });
+  const undo = () => { pourTimers.current.forEach(clearTimeout); dispatch({ type: "undo" }); };
   const setGoal = (goal: LayeringGoal) => {
     dispatch({ type: "goal", goal });
-    changed();
     void recordEvents([{ event_type: "filter_select", subject_type: "ui", context: { goal: state.goal === goal ? "none" : goal, mode: state.mode } }]);
   };
   const setMode = (mode: StackMode) => {
     dispatch({ type: "mode", mode });
-    changed();
     void recordEvents([{ event_type: "filter_select", subject_type: "ui", context: { mode, goal: state.goal ?? "none" } }]);
   };
 
@@ -106,7 +95,7 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
     const box = flaskRef.current?.getBoundingClientRect();
     if (!box || state.ids.includes(id)) return;
     const inside = point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
-    if (inside) { dispatch({ type: "add", id }); changed(); }
+    if (inside) dispatch({ type: "add", id });
   }
 
   function surprise() {
@@ -114,18 +103,18 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
       try {
         void recordEvents([{ event_type: "surprise_click", subject_type: "ui", context: { mode: state.mode, goal: state.goal ?? "none" } }]);
         // A fresh seed each time picks a different anchor and a weighted pick among the best blends.
-        const page = await getLayeringIntelligence({ anchorId: undefined, mode: state.mode, goal: state.goal, surpriseSeed: Math.floor(Math.random() * 2_147_483_647) });
-        const options = page.suggestions.filter((suggestion) => suggestion.items.every((item) => byId.has(item.fragrance.id)));
+        const held = lockedIn(state);
+        const page = await getLayeringIntelligence({ anchorId: held[0], mode: state.mode, goal: state.goal, surpriseSeed: Math.floor(Math.random() * 2_147_483_647) });
+        const options = page.suggestions.filter((suggestion) => suggestion.items.every((item) => byId.has(item.fragrance.id)) && held.every((id) => suggestion.items.some((item) => item.fragrance.id === id)));
         const key = (suggestion: LayeringStackSuggestion) => suggestion.items.map((item) => item.fragrance.id).sort().join();
         const pick = options.find((suggestion) => key(suggestion) !== lastSurprise.current && key(suggestion) !== [...state.ids].sort().join()) ?? options.find((suggestion) => key(suggestion) !== lastSurprise.current);
-        if (!pick) { toast("No new combination to suggest. Try another tilt."); return; }
+        if (!pick) { toast("No new combination to suggest. Try another preset or unlock a bottle."); return; }
         lastSurprise.current = key(pick);
         void recordEvents([{ event_type: "surprise_shown", subject_type: "stack", fragrance_ids: pick.items.map((item) => item.fragrance.id), context: { mode: pick.mode, goal: pick.goal ?? "none" } }]);
         const ids = [...pick.items].sort((a, b) => a.application_order - b.application_order).map((item) => item.fragrance.id);
         pourTimers.current.forEach(clearTimeout);
         dispatch({ type: "load", ids: [ids[0]], mode: pick.mode, goal: pick.goal ?? null });
-        pourTimers.current = ids.slice(1).map((id, index) => setTimeout(() => dispatch({ type: "add", id }), 300 * (index + 1)));
-        changed();
+        pourTimers.current = ids.slice(1).map((id, index) => setTimeout(() => dispatch({ type: "add", id, quiet: true }), 300 * (index + 1)));
       } catch {
         toast.error("Could not find a combination right now. Try again.");
       }
@@ -148,13 +137,15 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
   const reading = state.ids.length >= 2 && !suggestion && state.status !== "error";
   const notes = suggestion ? [...new Set([...suggestion.shared_notes, ...suggestion.bridge_signals])].slice(0, 3) : [];
   const goals = [...PRIMARY_GOALS, ...(moreGoals ? MORE_GOALS : [])].filter((goal) => !supportedGoals || supportedGoals.includes(goal));
-  const lastName = state.lastAdded ? byId.get(state.lastAdded)?.name : null;
-  const announcement = suggestion && lastName ? `Added ${lastName}. Score ${scoreOf(suggestion.score)}, ${suggestion.verdict}.` : "";
+  const nameOf = (id: string) => byId.get(id)?.name;
+  const lastName = state.lastAdded ? nameOf(state.lastAdded) : null;
+  const tuned = suggestion ? tuningText(state, nameOf) : null;
+  const announcement = suggestion && tuned ? `${tuned} Score ${scoreOf(suggestion.score)}, ${suggestion.verdict}.` : suggestion && lastName ? `Added ${lastName}. Score ${scoreOf(suggestion.score)}, ${suggestion.verdict}.` : "";
   const matchesQuery = fragranceMatcher(query);
   const shelf = owned.filter((item) => matchesQuery(item.fragrance));
   const waiting = state.waiting ? byId.get(state.waiting) : undefined;
 
-  // The saved blend this flask matches, if any (by bottles, mode and tilt).
+  // The saved blend this flask matches, if any (by bottles, mode and preset).
   const savedMatch = useMemo(() => saved.find((entry) => sameBlend(snapshotOfSaved(entry), state)) ?? null, [saved, state]);
   const savedId = savedMatch?.id ?? (state.savedId && saved.some((entry) => entry.id === state.savedId) ? state.savedId : null);
   const existing = savedMatch;
@@ -272,10 +263,27 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
     });
   }
 
+  const locks = lockText(state, nameOf);
+  const alternatives = state.tuning?.alternatives.length ?? 0;
+  const swapIdea = suggestion ? state.tuning?.bestSwap : null;
+  const result = tuned ? (
+    <div className={styles.tuned}>
+      <p>{tuned}</p>
+      {swapIdea ? <p>Swapping {swapIdea.removed.name} for {swapIdea.added.name} would score {swapIdea.score_percent}%.</p> : null}
+    </div>
+  ) : null;
+  const followUps = (
+    <>
+      {swapIdea ? <Button variant="soft" size="sm" onClick={() => dispatch({ type: "swap", removed: swapIdea.removed.id, added: swapIdea.added.id })}>Make this swap</Button> : null}
+      {suggestion && alternatives ? <Button variant="soft" size="sm" onClick={() => dispatch({ type: "another" })}><Shuffle aria-hidden="true" />Try another</Button> : null}
+      {state.history.length > 0 ? <Button variant="text" size="sm" onClick={undo}><Undo2 aria-hidden="true" />Undo</Button> : null}
+    </>
+  );
   const controls = (
     <div className={styles.controls}>
-      <div className={styles.controlGroup} role="group" aria-label="Tilt it">
-        <span className={styles.controlLabel}>Tilt it</span>
+      {locks ? <p className={styles.locks}>{locks}</p> : null}
+      <div className={styles.controlGroup} role="group" aria-label="Make it">
+        <span className={styles.controlLabel}>Make it</span>
         <div className={styles.chips}>
           {goals.map((goal) => <Chip key={goal} variant="choice" pressed={state.goal === goal} onClick={() => setGoal(goal)}>{GOAL_LABELS[goal]}</Chip>)}
           {!moreGoals ? <Chip variant="choice" pressed={false} onClick={() => setMoreGoals(true)}>More</Chip> : null}
@@ -336,7 +344,7 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
                 <Button variant="text" size="sm" onClick={() => setWhyOpen(true)}>Why it works</Button>
               </p>
             ) : reading ? (
-              <p className={styles.match} aria-busy="true">Reading the blend. The split shown is provisional.</p>
+              <p className={styles.match} aria-busy="true">{state.intent === "tune" ? "Finding the best blend on your shelf." : "Reading the blend."} The split shown is provisional.</p>
             ) : state.ids.length === 0 ? (
               <p className={styles.match}>Tap one on your shelf, or drag it to the bottle.</p>
             ) : state.ids.length === 1 ? (
@@ -345,12 +353,13 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
             {state.status === "error" ? (
               <p className={styles.error} role="alert">Could not read this blend. <Button variant="text" size="sm" onClick={retry}>Try again</Button></p>
             ) : null}
-            {chosen.length ? <Recipe fragrances={chosen} items={items} onRemove={remove} /> : null}
-            {notes.length ? <p className={styles.notes}><span>In common</span> {notes.join(", ")}</p> : null}
+            {chosen.length ? <Recipe fragrances={chosen} items={items} locked={state.locked} onLock={(id) => dispatch({ type: "lock", id })} onRemove={(id) => dispatch({ type: "remove", id })} /> : null}
+            {result}
+            {notes.length && !result ? <p className={styles.notes}><span>In common</span> {notes.join(", ")}</p> : null}
             <div className={styles.actions}>
               {suggestion ? <Button ref={wearRef} variant="outline" size="sm" disabled={committing} onClick={onWear}>{savedId ? "Wear this blend" : "Save and wear"}</Button> : null}
               {state.ids.length ? <Button variant="soft" size="sm" className={styles.tune} onClick={() => setTuneOpen(true)}><SlidersHorizontal aria-hidden="true" />Tune</Button> : null}
-              {undoVisible && state.history.length > 0 ? <Button variant="text" size="sm" onClick={() => { dispatch({ type: "undo" }); setUndoVisible(false); }}>Undo</Button> : null}
+              {followUps}
             </div>
           </section>
           <div className={styles.inlineControls}>{controls}</div>
@@ -420,24 +429,21 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
 
       <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
 
-      <Sheet open={tuneOpen} onOpenChange={setTuneOpen} title="Tune" theme="dark">{controls}</Sheet>
-      <Sheet open={whyOpen} onOpenChange={setWhyOpen} title="Why it works" theme="dark">
-        {suggestion ? (
-          <div className={styles.why}>
-            <WhyList title="Why they fit" items={suggestion.explanation.why_they_fit} />
-            <WhyList title="What changes" items={suggestion.explanation.what_changes} />
-            {suggestion.items.some((item) => (item.zones ?? []).length > 0) ? (
-              <section>
-                <h3 className="at-subtitle">Where to spray</h3>
-                <SprayZones stack={suggestion} />
-              </section>
-            ) : null}
-            <WhyList title="Known pairings" items={suggestion.pairing_evidence ?? []} />
-            <WhyList title="How your tilt shaped it" items={suggestion.filter_effects ?? []} />
-            <WhyList title="Watch out for" items={[...suggestion.explanation.watch_out_for, ...suggestion.warnings]} />
-            <p className="at-caption">{suggestion.evidence_summary}</p>
+      <Sheet open={tuneOpen} onOpenChange={setTuneOpen} title="Tune" theme="dark">
+        <div className={styles.sheetBody}>
+          <div className={styles.outcome} aria-busy={reading}>
+            <p className={styles.outcomeNames}>{chosen.map((fragrance) => fragrance.name).join(" + ")}</p>
+            <p className={styles.match}>
+              {suggestion ? <><span className={styles.matchValue}>{scoreOf(suggestion.score)}% match</span><span>{suggestion.verdict}</span></> : reading ? <span>{state.intent === "tune" ? "Finding the best blend on your shelf." : "Reading the blend."}</span> : null}
+            </p>
+            {result}
+            <div className={styles.actions}>{followUps}</div>
           </div>
-        ) : null}
+          {controls}
+        </div>
+      </Sheet>
+      <Sheet open={whyOpen} onOpenChange={setWhyOpen} title="Why it works" theme="dark">
+        {suggestion ? <WhyItWorks suggestion={suggestion} /> : null}
       </Sheet>
       <SaveSheet
         open={saveMode !== null}
@@ -451,19 +457,9 @@ export function BlendStudio({ owned, saved, supportedGoals, start }: { owned: Co
         onSubmit={(name, note) => saveBlend(name, note, saveMode === "wear")}
         onOpenExisting={(id) => { setSaveMode(null); router.push(`/layering?saved=${id}`); }}
       />
-      <ReplaceSheet incoming={waiting ?? null} current={(items ? items.flatMap((item) => byId.get(item.fragrance.id) ?? []) : chosen)} onReplace={replace} onKeep={() => dispatch({ type: "keep" })} />
+      <ReplaceSheet incoming={waiting ?? null} current={(items ? items.flatMap((item) => byId.get(item.fragrance.id) ?? []) : chosen)} onReplace={(id) => dispatch({ type: "replace", id })} onKeep={() => dispatch({ type: "keep" })} />
       <RatingSheet open={rating !== null} onOpenChange={(open) => { if (!open) setRating(null); }} pending={ratingPending} onRate={rate} />
       <VaultSheet open={vaultOpen} onOpenChange={setVaultOpen} saved={saved} />
     </div>
-  );
-}
-
-function WhyList({ title, items }: { title: string; items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <section>
-      <h3 className="at-subtitle">{title}</h3>
-      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
-    </section>
   );
 }

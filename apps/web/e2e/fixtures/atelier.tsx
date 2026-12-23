@@ -28,7 +28,7 @@ import {TodaySkeleton, TodayView} from "@/features/today/today-view";
 import {WeekGlance} from "@/features/today/week-glance";
 import {BlendStudio} from "@/features/blend/blend-studio";
 import {blendStartFromQuery, shelfOrder, type BlendQuery} from "@/features/blend/blend-start";
-import type {LayeringGoal, StackMode} from "@/types/layering";
+import type {BlendAnalysis, LayeringGoal, LayeringTuneResponse, StackMode} from "@/types/layering";
 
 declare global {
   // Answers for the layering server actions the Blend studio calls; set by the blend fixture view.
@@ -282,6 +282,53 @@ function tasteFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   return <TasteView insights={insights} collection={owned}/>;
 }
 
+/** The numbers behind a reading, shaped like the engine's own for a fresh preset on two woody scents. */
+function stubAnalysis(bottles: FragranceSummary[], goal: LayeringGoal | null, before = "another scent"): BlendAnalysis {
+  const [first, second, third] = bottles;
+  const share = (bottle: FragranceSummary, percent: number, brings: string[], only: string[]) => ({fragrance_id: bottle.id, name: bottle.name, percent, brings, only_here: only});
+  const pair = {first_name: first?.name ?? "", second_name: second?.name ?? ""};
+  return {
+    formulas: 127748,
+    character: [{label: "sea salt", percent: 20}, {label: "water notes", percent: 14}, {label: "herbs", percent: 9}],
+    shares: [first && share(first, third ? 30 : 34, ["oud", "bright spice", "woods", "vanilla"], ["oud", "woods", "vanilla"]), second && share(second, third ? 45 : 66, ["sea salt", "water notes", "citrus", "herbs"], ["sea salt", "water notes", "citrus"]), third && share(third, 25, ["smoke", "burnt sugar"], ["smoke"])].filter(entry => entry !== undefined),
+    timeline: [
+      {phase: "opening", traits: [{label: "water notes", percent: 31}, {label: "bright spice", percent: 23}, {label: "citrus", percent: 20}]},
+      {phase: "heart", traits: [{label: "herbs", percent: 24}, {label: "pine", percent: 12}, {label: "sea salt", percent: 9}]},
+      {phase: "drydown", traits: [{label: "sea salt", percent: 49}, {label: "woods", percent: 10}, {label: "oud", percent: 8}]},
+    ],
+    connections: [{kind: "shared", first: "herbs", second: "herbs", ...pair, ratio: null}, {kind: "paired", first: "bright spice", second: "herbs", ...pair, ratio: 1.3}, {kind: "paired", first: "earthy vetiver", second: "herbs", ...pair, ratio: 1.5}],
+    clashes: [{kind: "clash", first: "oud", second: "water notes", ...pair, ratio: 3.4}],
+    goal_effect: goal ? {goal, before_percent: 13, after_percent: 84, changes: [`${first?.name}: 1 spray instead of 3.`, `${second?.name} replaces ${before}, with 3 sprays.`]} : null,
+    measures: [
+      {key: "harmony", label: "Fits together", percent: 62, detail: "How often perfumers combine these kinds of scent, ranked against random pairs."},
+      {key: "likeness", label: "In common", percent: 30, detail: "How much the scents share, ranked against random pairs."},
+      {key: "wear", label: "Same seasons", percent: 43, detail: "How closely the seasons people wear them in agree."},
+      {key: "balance", label: "Even strength", percent: 100, detail: "Whether one scent is likely to drown out the other."},
+      ...(goal ? [{key: "goal", label: "Matches your preset", percent: 84, detail: "How far the blend leans your way, ranked against the catalog."}] : []),
+    ],
+    sources: [{title: "Example layering guide", url: "https://example.com/layering", kind: "editorial"}],
+    confidence: {label: "Medium", percent: 80, missing: [`${second?.name} has no recorded longevity.`], own_ratings: 0},
+  };
+}
+
+/** A preset's answer: every unlocked bottle after the first changes for the next one on the shelf. */
+function stubTuning(shelf: FragranceSummary[], ids: string[], mode: StackMode, goal: LayeringGoal | null, locked: string[]): LayeringTuneResponse {
+  const held = locked.length ? locked : ids.slice(0, 1);
+  const spare = shelf.filter(entry => !ids.includes(entry.id));
+  const blend = (offset: number) => ids.map((id, index) => (held.includes(id) ? id : spare[(offset + index) % spare.length].id));
+  const everything = held.length === ids.length;
+  const by = (id: string) => shelf.find(entry => entry.id === id)!;
+  const next = blend(0);
+  const suggestion = stubSuggestion(shelf, next, mode, goal);
+  const swapped = ids.findIndex(id => !next.includes(id));
+  return {
+    suggestion: {...suggestion, analysis: stubAnalysis(next.map(by), goal, swapped < 0 ? undefined : by(ids[swapped]).name)},
+    swaps: ids.flatMap((id, index) => (next[index] === id ? [] : [{removed: by(id), added: by(next[index])}])),
+    best_swap: everything ? {removed: by(ids[ids.length - 1]), added: spare[1], score_percent: 91} : null,
+    alternatives: everything ? [] : [1, 2].map(offset => ({...stubSuggestion(shelf, blend(offset), mode, goal), score: .74 - offset / 50})),
+  };
+}
+
 /** A reading for the flask: the first bottle anchors, later ones add spray share. */
 function stubSuggestion(shelf: FragranceSummary[], ids: string[], mode: StackMode, goal: LayeringGoal | null): LayeringStackSuggestion {
   const sprays = [2, 1, 1];
@@ -290,12 +337,12 @@ function stubSuggestion(shelf: FragranceSummary[], ids: string[], mode: StackMod
     return fragrance ? [{fragrance, role: index === 0 ? "anchor" : "accent", application_order: index + 1, suggested_sprays: sprays[index]}] : [];
   });
   const total = items.reduce((sum, item) => sum + item.suggested_sprays, 0);
-  return {items, mode, goal, score: .78, verdict: "Strong fit", evidence_label: "partial", evidence_summary: "Some information missing", evidence_coverage: .8, generation_mode: "baseline", algorithm_version: "layering-v3", total_sprays: total, shared_notes: ["Cedar"], shared_accords: ["Woody"], bridge_signals: ["Cedar"], complementary_signals: ["Tea"], best_contexts: ["fall"], reasons: [], warnings: [], score_components: {bridge: .7, complement: .6, season_context: .8, projection_balance: .8, longevity_balance: .7, novelty: .5, user_affinity: .6, redundancy_penalty: .1, overload_penalty: 0}, explanation: {why_they_fit: ["These fragrances connect through cedar and woody notes."], what_changes: ["The second bottle adds a softer accent."], watch_out_for: ["Start light and adjust after it settles."]}} as unknown as LayeringStackSuggestion;
+  return {items, mode, goal, score: .78, verdict: "Strong fit", evidence_label: "partial", evidence_summary: "Some information missing", evidence_coverage: .8, generation_mode: "baseline", algorithm_version: "layering-v5", score_percent: 78, analysis: stubAnalysis(ids.flatMap(id => shelf.find(entry => entry.id === id) ?? []), goal), pairing_evidence: [], filter_effects: [], total_sprays: total, shared_notes: ["Cedar"], shared_accords: ["Woody"], bridge_signals: ["Cedar"], complementary_signals: ["Tea"], best_contexts: ["fall"], reasons: [], warnings: [], score_components: {bridge: .7, complement: .6, season_context: .8, projection_balance: .8, longevity_balance: .7, novelty: .5, user_affinity: .6, redundancy_penalty: .1, overload_penalty: 0}, explanation: {why_they_fit: [`Example layering guide recommends ${items[0]?.fragrance.name} with ${items[1]?.fragrance.name}.`], what_changes: ["The second bottle adds a softer accent."], watch_out_for: ["Start light and adjust after it settles."]}} as unknown as LayeringStackSuggestion;
 }
 
 /** A saved blend for the cabinet fixture. */
 function savedFixture(shelf: FragranceSummary[], id: string, name: string, ids: string[], wears: number, rating: number | null, mode: StackMode = "balanced", goal: LayeringGoal | null = null): SavedLayeringStack {
-  return {id, name, notes: null, wear_count: wears, average_rating: rating, last_worn_at: wears ? "2026-11-10T12:00:00Z" : null, created_at: "2026-11-01T00:00:00Z", suggestion: stubSuggestion(shelf, ids, mode, goal)};
+  return {id, name, notes: null, wear_count: wears, average_rating: rating, last_worn_at: wears ? "2026-11-10T12:00:00Z" : null, created_at: "2026-11-01T00:00:00Z", suggestion: {...stubSuggestion(shelf, ids, mode, goal), algorithm_version: "layering-v3", analysis: null, explanation: {why_they_fit: ["These fragrances connect through cedar and woody notes."], what_changes: ["The second bottle adds a softer accent."], watch_out_for: ["Start light and adjust after it settles."]}}};
 }
 
 /** The Blend studio with a stubbed shelf, reading and query. Options: few, empty, error. */
@@ -312,6 +359,11 @@ function blendFixture(shelf: FragranceSummary[], params: URLSearchParams) {
       if (params.has("error")) throw new Error("Fixture unavailable");
       const [ids, mode, goal] = args as [string[], StackMode, LayeringGoal | null];
       return stubSuggestion(shelf, ids, mode, goal);
+    },
+    tuneLayerStack: async (...args: unknown[]) => {
+      if (params.has("error")) throw new Error("Fixture unavailable");
+      const [ids, mode, goal, locked] = args as [string[], StackMode, LayeringGoal | null, string[]];
+      return stubTuning(shelf, ids, mode, goal, locked);
     },
     getLayeringIntelligence: async () => ({suggestions: [], saved, supported_goals: []}),
     saveLayerStack: async (...args: unknown[]) => {

@@ -34,6 +34,7 @@ Shared Atelier components live in `apps/web/components/atelier/`. Import them fr
 - `FragranceCard` and `FragranceRow` present a fragrance in a grid or a list. Every fragrance in the interface uses one of these two.
 - `Button`, `Chip`, `SegmentedControl`, `Field`, `TextInput`, `Select`, `Stepper`, `Switch` and `TextArea` are the controls.
 - `Sheet` is the one bottom sheet, dialog or side panel. It moves between a bottom sheet on phones, a centered sheet on tablets and a side panel on desktop. It traps focus, closes on Escape and returns focus to the element that opened it.
+- The Blend studio's presets re-make the blend through `tuneLayerStack`. Each recipe row has a lock, and "Why it works" draws only numbers the score used (see `docs/architecture/layering-intelligence.md`).
 - `Vial` shows a saved blend and is reused by the Collection and the Blend studio.
 - `AccordStrip` shows the accord mix of a fragrance or collection.
 - `AtelierEmpty`, `AtelierError` and `AtelierUnavailable` are the empty, error and unavailable states.

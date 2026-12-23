@@ -258,8 +258,7 @@ def compact_wear_result(name: str, value: BaseModel) -> dict[str, Any]:
             result["gaps"].append("Additional event contexts are available on Today or My Week.")
         if trimmed_alternatives:
             result["gaps"].append(
-                "The Agent shows a shortlist of alternatives; "
-                "open Today or My Week for all options."
+                "This is a shortlist of alternatives; open Today or My Week for all options."
             )
     # If unusually rich metadata still approaches the boundary, remove optional
     # alternatives before rejecting a useful plan. A saved selected candidate is
