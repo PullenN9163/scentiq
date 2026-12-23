@@ -47,3 +47,7 @@ The subtle “AI explanation unavailable” state is expected when configuration
 Stop cancels the browser request, propagates cancellation through the BFF, and closes the provider stream. A tool operation already running may finish its bounded calculation in its own session. No model-initiated collection/calendar writes are available.
 
 Official references: [Azure OpenAI Responses API](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses), [v1 API lifecycle](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), and [stable account resource schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts).
+
+## Release check
+
+Each deployment runs `apps/web/e2e/atelier-journey.spec.ts` with the deployment test account. It opens every page, asks Scentinel two short questions, reloads the saved chat and deletes it. The answers and their times are printed in the workflow log. The two questions use a little of the monthly AI allowance on every deployment. A fallback answer passes the check, so read the log after changing the model, its settings or its access.
