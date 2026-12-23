@@ -6,6 +6,7 @@ import {demoSummaries, demoView} from "./demo";
 import {toast} from "sonner";
 import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
+import {BottleReplicasProvider} from "@/components/bottle-replicas";
 import {FragranceContent} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
 import {FragranceListProvider} from "@/features/fragrance/fragrance-list-context";
@@ -100,13 +101,15 @@ function PrimitivesView({fragrances}: {fragrances: FragranceSummary[]}) {
 
 export function atelierView(view: string, fragrances: FragranceSummary[], params: URLSearchParams = new URLSearchParams()): ReactNode | null {
   if (params.has("demo") && !["blend", "agent-atelier", "ask"].includes(view)) return demoView(view, fragrances[0]);
-  const shelf = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
+  const known = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
+  // `bottle` gives the first fragrance a modeled bottle by code; `nophoto` takes its photo away.
+  const shelf = known.map((fragrance, index) => index ? fragrance : {...fragrance, bottle_code: params.get("bottle"), ...(params.has("nophoto") && {image_url: null})});
   switch (view) {
     case "primitives": return <PrimitivesView fragrances={shelf}/>;
     case "today-atelier": return todayFixture(shelf, params);
     case "today-loading": return <TodaySkeleton/>;
     case "sheet": return <>{todayFixture(shelf, params)}<FragranceListProvider><FragranceSheetFrame id={shelf[0].id} title={shelf[0].name} fullHref={`/collection/${shelf[0].id}`}>{fragranceFixture(shelf, params, "sheet")}</FragranceSheetFrame></FragranceListProvider></>;
-    case "fragrance": return <div className="at-page">{fragranceFixture(shelf, params, "page")}</div>;
+    case "fragrance": return <BottleReplicasProvider enabled={params.has("bottle")}><div className="at-page">{fragranceFixture(shelf, params, "page")}</div></BottleReplicasProvider>;
     case "ask": stubAdvisor(shelf); return <>{todayFixture(shelf, params)}<OpenAskOnMount/></>;
     case "agent-atelier": stubAdvisor(shelf); return <AskPage chatId={params.has("chat") ? "cccccccc-0000-4000-8000-000000000000" : null}/>;
     case "blend": return blendFixture(shelf, params);

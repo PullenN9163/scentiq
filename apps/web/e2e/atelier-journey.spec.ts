@@ -71,6 +71,11 @@ test("a Blend Studio preset re-makes the blend, explains it, and undoes", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/layering");
   const shelf = page.getByRole("list", { name: "Your shelf" }).getByRole("button");
+  if (!(await shelf.first().waitFor({ timeout: 15_000 }).then(() => true, () => false))) {
+    // Seen once: the API refused a token that ran out while the page was loading. Say so rather than hide it.
+    console.log(`::warning title=Blend Studio::The shelf did not load the first time. The page said: ${(await page.locator("main").innerText()).slice(0, 200)}`);
+    await page.reload();
+  }
   await expect(shelf.first()).toBeVisible({ timeout: 30_000 });
   const owned = await shelf.count();
   test.skip(owned < 3, `The test account has ${owned} bottles on its shelf; a preset needs three to swap one.`);

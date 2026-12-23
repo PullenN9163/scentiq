@@ -39,6 +39,8 @@ export interface FragranceSummary {
   release_year: number | null;
   image_blob_path: string | null;
   image_url: string | null;
+  /** The real bottle it is sold in, when ScentIQ has modeled it. */
+  bottle_code?: string | null;
   gender: "male" | "female" | "unisex" | null;
   olfactory_family: string | null;
   rating_average: number | null;

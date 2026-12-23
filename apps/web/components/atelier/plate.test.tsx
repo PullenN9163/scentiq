@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { BottleReplicasProvider } from "@/components/bottle-replicas";
 import { RemoteImagesProvider } from "@/components/catalog-image";
 
 import { Plate } from "./plate";
@@ -22,9 +23,11 @@ describe("Plate", () => {
     expect(screen.getByRole("img", { name: "Another 13 by Le Labo" })).toBeInTheDocument();
   });
 
-  it("shows the house name, not a drawn bottle, when there is no photo", () => {
+  it("shows an unbranded bottle with the name on its label when there is no picture", () => {
     render(<Plate fragrance={{ ...fragrance, imageUrl: null }} accord="neutral" />);
-    expect(screen.getByTestId("plate-fallback")).toHaveTextContent("Le Labo");
+    const fallback = screen.getByTestId("plate-fallback");
+    expect(fallback).toHaveTextContent("Another 13 by Le Labo");
+    expect(fallback.querySelector("img")?.getAttribute("src")).toMatch(/^\/bottles\/[a-z]+-neutral\.webp$/);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
@@ -49,6 +52,23 @@ describe("Plate", () => {
     expect(screen.getByRole("img")).toBeInTheDocument();
   });
 
+  it("prefers the modeled bottle, and only while replicas are switched on", () => {
+    const modeled = { ...fragrance, bottleCode: "another-13-1a2b3c4d" };
+    const { rerender } = render(<BottleReplicasProvider enabled><Plate fragrance={modeled} accord="woody" /></BottleReplicasProvider>);
+    const still = screen.getByRole("img", { name: "Another 13 by Le Labo" });
+    expect(still).toHaveAttribute("src", "/api/bottles/another-13-1a2b3c4d/480");
+    expect(still.getAttribute("srcset")).toContain("/api/bottles/another-13-1a2b3c4d/600 600w");
+    fireEvent.error(still);
+    expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining("fimgs.net"));
+    rerender(<BottleReplicasProvider enabled={false}><Plate fragrance={modeled} accord="woody" /></BottleReplicasProvider>);
+    expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining("fimgs.net"));
+  });
+
+  it("keeps a member's own photo over the modeled bottle", () => {
+    render(<BottleReplicasProvider enabled><Plate fragrance={{ ...fragrance, bottleCode: "another-13-1a2b3c4d", imageUrl: "/api/fragrances/1/image" }} accord="woody" /></BottleReplicasProvider>);
+    expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining("/api/fragrances/1/image"));
+  });
+
   it("uses an empty alt when the name is printed beside it", () => {
     render(<Plate fragrance={fragrance} accord="woody" decorative />);
     expect(screen.getByRole("presentation")).toHaveAttribute("alt", "");
@@ -57,6 +77,6 @@ describe("Plate", () => {
   it("shapes catalog fragrances", () => {
     expect(
       plateFragrance({ id: "1", name: "A", brand: { name: "B" }, image_url: null }),
-    ).toEqual({ id: "1", name: "A", brand: "B", imageUrl: null });
+    ).toEqual({ id: "1", name: "A", brand: "B", imageUrl: null, bottleCode: null });
   });
 });

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -12,11 +13,11 @@ from alembic.config import Config
 from auth_harness import auth_headers, resolver, settings
 from domain_fixtures import make_brand, make_collection_item, make_fragrance, make_user
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from scentiq_api.main import create_app
-from scentiq_api.models import LayeringLog, User, WearLog
+from scentiq_api.models import Fragrance, LayeringLog, User, WearLog
 from scentiq_api.models.layer_stacks import LayerStack, LayerStackItem, LayerStackWear
 
 pytestmark = pytest.mark.integration
@@ -143,14 +144,24 @@ def test_legacy_pair_wear_rating_and_notes_survive_upgrade_and_roundtrip() -> No
         with Session(engine) as session:
             user = make_user(session, email="legacy-layer@example.test")
             brand = make_brand(session, name="Legacy layer")
-            first = make_fragrance(session, brand=brand, name="Legacy first")
-            second = make_fragrance(session, brand=brand, name="Legacy second")
+            # Named columns only: this schema predates the newest ones on the model.
+            first_id, second_id = uuid4(), uuid4()
+            for fragrance_id, name in ((first_id, "Legacy first"), (second_id, "Legacy second")):
+                session.execute(
+                    insert(Fragrance).values(
+                        id=fragrance_id,
+                        brand_id=brand.id,
+                        name=name,
+                        concentration="edp",
+                        search_text=name.lower(),
+                    )
+                )
             worn_at = datetime(2026, 9, 10, 12, tzinfo=UTC)
             session.add(
                 LayeringLog(
                     user_id=user.id,
-                    primary_fragrance_id=first.id,
-                    secondary_fragrance_id=second.id,
+                    primary_fragrance_id=first_id,
+                    secondary_fragrance_id=second_id,
                     worn_at=worn_at,
                     rating=4,
                     notes="Original private note",

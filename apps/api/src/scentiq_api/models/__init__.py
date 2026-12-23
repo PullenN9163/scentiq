@@ -1,6 +1,7 @@
 from scentiq_api.models.agent_threads import AgentMessage, AgentThread
 from scentiq_api.models.ai_usage import AIRankingCache, AIUsageMonth, AIUsageReservation
 from scentiq_api.models.base import Base
+from scentiq_api.models.bottles import FragranceBottle
 from scentiq_api.models.catalog import (
     Accord,
     Brand,
@@ -64,6 +65,7 @@ __all__ = [
     "CatalogImportRun",
     "Fragrance",
     "FragranceAccord",
+    "FragranceBottle",
     "FragranceCommunityStats",
     "FragranceNote",
     "FragranceOccasion",

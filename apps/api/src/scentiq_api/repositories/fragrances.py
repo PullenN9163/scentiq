@@ -57,6 +57,7 @@ def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
             Fragrance.release_year,
             Fragrance.image_blob_path,
             Fragrance.image_url,
+            Fragrance.bottle_code,
             Fragrance.gender,
             Fragrance.olfactory_family,
             Fragrance.rating_average,

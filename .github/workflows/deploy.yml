@@ -132,6 +132,7 @@ jobs:
           AI_RANKING_DISCOVERY_ENABLED: ${{ vars.AI_RANKING_DISCOVERY_ENABLED }}
           AI_RANKING_LAYERING_ENABLED: ${{ vars.AI_RANKING_LAYERING_ENABLED }}
           AI_RANKING_ADVISOR_ENABLED: ${{ vars.AI_RANKING_ADVISOR_ENABLED }}
+          BOTTLE_REPLICAS_ENABLED: ${{ vars.BOTTLE_REPLICAS_ENABLED }}
         run: >-
           az deployment sub create
           --name "scentiq-apps-${GITHUB_SHA::8}"
@@ -163,6 +164,7 @@ jobs:
           aiRankingDiscoveryEnabled="${AI_RANKING_DISCOVERY_ENABLED:-false}"
           aiRankingLayeringEnabled="${AI_RANKING_LAYERING_ENABLED:-false}"
           aiRankingAdvisorEnabled="${AI_RANKING_ADVISOR_ENABLED:-false}"
+          bottleReplicasEnabled="${BOTTLE_REPLICAS_ENABLED:-false}"
           alertEmails="$ALERT_EMAILS"
           --only-show-errors
 

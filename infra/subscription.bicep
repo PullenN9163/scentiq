@@ -82,6 +82,8 @@ param aiRankingWeekEnabled bool = false
 param aiRankingDiscoveryEnabled bool = false
 param aiRankingLayeringEnabled bool = false
 param aiRankingAdvisorEnabled bool = false
+@description('Show members the modeled replicas of real bottles, logos included. Off, every page falls back to photos and unbranded bottles.')
+param bottleReplicasEnabled bool = false
 @minValue(0)
 @maxValue(5)
 param aiMonthlyBudgetUsd int = 5
@@ -252,6 +254,7 @@ module platform 'main.bicep' = {
     aiRankingDiscoveryEnabled: aiRankingDiscoveryEnabled
     aiRankingLayeringEnabled: aiRankingLayeringEnabled
     aiRankingAdvisorEnabled: aiRankingAdvisorEnabled
+    bottleReplicasEnabled: bottleReplicasEnabled
     aiMonthlyBudgetUsd: aiMonthlyBudgetUsd
     apiImage: apiImage
     webImage: webImage

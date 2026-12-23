@@ -115,6 +115,11 @@ class Fragrance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "ix_fragrances_popularity_score_desc", text("popularity_score DESC NULLS LAST")
         ).ddl_if(dialect="postgresql"),
         Index(
+            "ix_fragrances_bottle_code",
+            "bottle_code",
+            postgresql_where=text("bottle_code IS NOT NULL"),
+        ),
+        Index(
             "ix_fragrances_search_text_trgm",
             "search_text",
             postgresql_using="gin",
@@ -132,6 +137,9 @@ class Fragrance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[str | None]
     image_blob_path: Mapped[str | None] = mapped_column(String(512))
     image_url: Mapped[str | None] = mapped_column(String(512))
+    bottle_code: Mapped[str | None] = mapped_column(
+        String(90), ForeignKey("fragrance_bottles.code", ondelete="SET NULL")
+    )
     gender: Mapped[str | None] = mapped_column(String(10))
     olfactory_family: Mapped[str | None] = mapped_column(String(60))
     product_line: Mapped[str | None] = mapped_column(String(160))

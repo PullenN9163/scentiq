@@ -35,8 +35,9 @@ resource job 'Microsoft.App/jobs@2025-01-01' = {
       containers: [{
         name: 'migration'
         image: image
-        command: ['.venv/bin/alembic']
-        args: ['upgrade', 'head']
+        // The schema first, then the bottle designs that ship with this image. Both are safe to repeat.
+        command: ['/bin/sh', '-c']
+        args: ['.venv/bin/alembic upgrade head && .venv/bin/python -m scentiq_api.load_bottles']
         env: [
           { name: 'SCENTIQ_ENV', value: 'development' }
           { name: 'CORS_ORIGINS', value: 'https://localhost.invalid' }

@@ -9,6 +9,7 @@ MAX_EVIDENCE_CHARS = 9000
 _NOISE = {
     "image_blob_path",
     "image_url",
+    "bottle_code",
     "slug",
     "is_custom",
     "algorithm_version",
