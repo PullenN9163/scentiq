@@ -14,8 +14,8 @@ ROSE = [("pink-pepper", "top", 0.4), ("rose", "middle", 1.0), ("patchouli", "bas
 SWEET = [("raspberry", "top", 0.8), ("caramel", "middle", 1.0), ("vanilla", "base", 0.7)]
 
 
-def scent(name: str, notes: list[tuple[str, str, float]], **facts: float) -> model.Scent:
-    return model.make_scent(name, build_profile(notes, []), projection=0.55, **facts)
+def scent(name: str, notes: list[tuple[str, str, float]]) -> model.Scent:
+    return model.make_scent(name, build_profile(notes, []), projection=0.55)
 
 
 SHELF = [

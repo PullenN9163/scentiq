@@ -71,7 +71,9 @@ test("a Blend Studio preset re-makes the blend, explains it, and undoes", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/layering");
   const shelf = page.getByRole("list", { name: "Your shelf" }).getByRole("button");
-  test.skip((await shelf.count()) < 3, "The test account needs three bottles for a preset to swap one.");
+  await expect(shelf.first()).toBeVisible({ timeout: 30_000 });
+  const owned = await shelf.count();
+  test.skip(owned < 3, `The test account has ${owned} bottles on its shelf; a preset needs three to swap one.`);
   const recipe = page.getByRole("list", { name: "Recipe, in application order" });
   const why = page.getByRole("button", { name: "Why it works" });
   for (const index of [0, 1]) await shelf.nth(index).click();
