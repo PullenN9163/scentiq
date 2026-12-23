@@ -35,9 +35,9 @@ resource job 'Microsoft.App/jobs@2025-01-01' = {
       containers: [{
         name: 'migration'
         image: image
-        // The schema first, then a list of owned fragrances without a bottle. Both are safe to repeat.
+        // The schema first, then a list of owned fragrances without a picture. Both are safe to repeat.
         command: ['/bin/sh', '-c']
-        args: ['.venv/bin/alembic upgrade head && .venv/bin/python -m scentiq_api.load_bottles']
+        args: ['.venv/bin/alembic upgrade head && .venv/bin/python -m scentiq_api.load_cutouts']
         env: [
           { name: 'SCENTIQ_ENV', value: 'development' }
           { name: 'CORS_ORIGINS', value: 'https://localhost.invalid' }

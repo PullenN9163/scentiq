@@ -48,7 +48,8 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
             if item.owner_user_id is not None and item.image_blob_path
             else item.image_url
         ),
-        bottle_code=item.bottle_code,
+        cutout_code=item.cutout_code,
+        cutout_foot=item.cutout_foot,
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,

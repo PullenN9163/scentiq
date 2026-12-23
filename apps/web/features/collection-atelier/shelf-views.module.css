@@ -14,6 +14,9 @@
 .meter { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
 .meter i { display: block; height: 100%; border-radius: 2px; background: var(--ink); transform: scaleX(var(--level)); transform-origin: 0 50%; }
 .meter[data-low="true"] i { background: var(--warning); }
+/* On the shelf the line is as short as a bottle is wide, so neighbors' lines never meet. */
+.standing .level { justify-items: center; }
+.standing .meter { width: min(100% - 32px, 104px); }
 
 .list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .row {

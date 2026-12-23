@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { artMesh, cavityMesh, frontAt, liquidMesh, type Mesh, pieces, rings, solidMesh } from "./solid";
-import type { BottleSpec, Paint, Solid } from "./spec";
+import { artMesh, cavityMesh, frontAt, liquidMesh, type Mesh, pieces, rings, solidMesh } from "./solid.ts";
+import type { BottleSpec, Paint, Solid } from "./spec.ts";
 
 const paint: Paint = { color: "#ffffff", finish: "glass", depth: 0 };
 const star = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => {

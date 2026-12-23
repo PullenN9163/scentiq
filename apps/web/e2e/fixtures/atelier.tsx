@@ -1,4 +1,5 @@
 // Atelier fixture views. Rendered by main.tsx with deterministic stub data.
+import {CUTOUTS} from "./cutouts";
 import {useEffect, useState, type ReactNode} from "react";
 import {Button, Chip, FragranceCard, FragranceRow, Plate, Sheet} from "@/components/atelier";
 import {accordFor} from "@/lib/accord";
@@ -6,7 +7,6 @@ import {demoSummaries, demoView} from "./demo";
 import {toast} from "sonner";
 import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
-import {BottleReplicasProvider} from "@/components/bottle-replicas";
 import {FragranceContent, FragranceSkeleton} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
 import {FragranceListProvider} from "@/features/fragrance/fragrance-list-context";
@@ -49,6 +49,7 @@ export function bottlePhoto(glass = "#e9e2d8", cap = "#2b2622") {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 500"><rect width="375" height="500" fill="#ffffff"/><rect x="157" y="92" width="61" height="58" rx="6" fill="${cap}"/><rect x="171" y="146" width="33" height="22" fill="#b9b1a6"/><rect x="112" y="166" width="151" height="250" rx="18" fill="${glass}" stroke="#b9b1a6" stroke-width="3"/><rect x="134" y="250" width="107" height="70" rx="4" fill="#ffffff" opacity=".85"/></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+
 
 /** A varied shelf for Atelier views: different accords, some without photos. */
 export function atelierFragrances(base: FragranceSummary[]): FragranceSummary[] {
@@ -116,8 +117,8 @@ function PrimitivesView({fragrances}: {fragrances: FragranceSummary[]}) {
 export function atelierView(view: string, fragrances: FragranceSummary[], params: URLSearchParams = new URLSearchParams()): ReactNode | null {
   if (params.has("demo") && !["blend", "agent-atelier", "ask"].includes(view)) return demoView(view, fragrances[0]);
   const known = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
-  // `bottle` gives the first fragrance a modeled bottle by code; `nophoto` takes its photo away.
-  const shelf = known.map((fragrance, index) => index ? fragrance : {...fragrance, bottle_code: params.get("bottle"), ...(params.has("nophoto") && {image_url: null})});
+  // `cutouts` gives every fragrance a catalog photo, and so its cut-out; `nophoto` takes the first one's photo away.
+  const shelf = known.map((fragrance, index) => ({...fragrance, ...(params.has("cutouts") && CUTOUTS[index % CUTOUTS.length]), ...(!index && params.has("nophoto") && {image_url: null, cutout_foot: null})}));
   if (params.has("unavailable")) return <AtelierUnavailable retry={<Button variant="outline">Try again</Button>}/>;
   if (params.has("nothing")) return <AtelierEmptyPage title="Your shelf starts here" action={<Button variant="outline">Add fragrance</Button>}>Add what you own and ScentIQ can describe your taste.</AtelierEmptyPage>;
   switch (view) {
@@ -125,7 +126,7 @@ export function atelierView(view: string, fragrances: FragranceSummary[], params
     case "today-atelier": return todayFixture(shelf, params);
     case "today-loading": return <TodaySkeleton/>;
     case "sheet": return <>{todayFixture(shelf, params)}<FragranceListProvider><FragranceSheetFrame id={shelf[0].id} title={shelf[0].name} fullHref={`/collection/${shelf[0].id}`}>{fragranceFixture(shelf, params, "sheet")}</FragranceSheetFrame></FragranceListProvider></>;
-    case "fragrance": return <BottleReplicasProvider enabled={params.has("bottle")}>{fragranceFixture(shelf, params, "page")}</BottleReplicasProvider>;
+    case "fragrance": return fragranceFixture(shelf, params, "page");
     case "fragrance-loading": return <FragranceSkeleton variant="page"/>;
     case "ask": stubAdvisor(shelf); return <>{todayFixture(shelf, params)}<OpenAskOnMount/></>;
     case "agent-atelier": stubAdvisor(shelf); return <AskPage chatId={params.has("chat") ? "cccccccc-0000-4000-8000-000000000000" : null}/>;

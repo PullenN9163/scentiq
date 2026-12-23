@@ -4,11 +4,10 @@ import Image from "next/image";
 import { motion } from "motion/react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
-import { useBottleReplicas } from "@/components/bottle-replicas";
 import { useRemoteImagesEnabled } from "@/components/catalog-image";
-import { houseLabel, houseStill } from "@/features/bottle/generated";
+import { houseLabel, houseStand, houseStill } from "@/features/bottle/house";
 import { accordVars, type AccordKey } from "@/lib/accord";
-import { BOTTLE_WIDTHS, bottleUrl } from "@/lib/bottle-replicas";
+import { cutoutOf } from "@/lib/cutout";
 import { cn } from "@/lib/utils";
 
 import type { PlateFragrance } from "./plate-fragrance";
@@ -19,8 +18,8 @@ export type { PlateFragrance };
 
 /**
  * The tinted plate a bottle sits on. In order of preference it shows the member's own photo, the
- * modeled bottle, the catalog photo (blended with multiply so its white background takes the
- * accord color), and last an unbranded bottle in the house's glass with the name on its label.
+ * bottle cut out of its background, the catalog photo (blended with multiply so its white background
+ * takes the accord color), and last an unbranded bottle with the name on its label.
  */
 export function Plate({
   fragrance,
@@ -50,13 +49,14 @@ export function Plate({
 }) {
   const [failed, setFailed] = useState<readonly string[]>([]);
   const remoteEnabled = useRemoteImagesEnabled();
-  const replicas = useBottleReplicas();
-  const { imageUrl, bottleCode } = fragrance;
+  const { imageUrl } = fragrance;
   const privateImage = imageUrl?.startsWith("/api/fragrances/") ?? false;
-  const still = replicas && bottleCode && !privateImage ? bottleUrl(bottleCode, "480") : null;
-  const shows = still && !failed.includes(still) ? "still" : imageUrl && (remoteEnabled || privateImage) && !failed.includes(imageUrl) ? "photo" : "house";
+  const cutout = remoteEnabled && !privateImage ? cutoutOf(fragrance) : null;
+  const shows = cutout && !failed.includes(cutout.src) ? "cutout" : imageUrl && (remoteEnabled || privateImage) && !failed.includes(imageUrl) ? "photo" : "house";
   const fail = (url: string) => setFailed((before) => (before.includes(url) ? before : [...before, url]));
   const alt = decorative ? "" : `${fragrance.name} by ${fragrance.brand}`;
+  // How far down its frame the bottle's base is, for a plate that has a floor to stand it on.
+  const foot = shows === "cutout" && cutout ? cutout.foot : houseStand(fragrance.brand).foot / 100;
   const fits = sizes ?? "(max-width: 700px) 45vw, (max-width: 1100px) 24vw, 240px";
   return (
     <motion.div
@@ -65,24 +65,24 @@ export function Plate({
       data-accord={accord}
       data-photo={shows === "photo" ? "true" : "false"}
       data-shows={shows}
-      style={{ ...accordVars(accord), ...style }}
+      style={{ ...accordVars(accord), "--foot": foot, ...style } as CSSProperties}
     >
-      {shows === "still" && bottleCode && still ? (
-        // Served in fixed widths by our own route, so the image component has nothing to add.
+      {shows === "cutout" && cutout ? (
+        // Already served in the two widths there are, so the image component has nothing to add.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           className={styles.bottle}
-          src={still}
-          srcSet={BOTTLE_WIDTHS.map((width) => `${bottleUrl(bottleCode, `${width}`)} ${width}w`).join(", ")}
+          src={cutout.src}
+          srcSet={cutout.srcSet}
           sizes={fits}
           alt={alt}
-          width={480}
-          height={640}
+          width={375}
+          height={500}
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}
           decoding="async"
           draggable={false}
-          onError={() => fail(still)}
+          onError={() => fail(cutout.src)}
         />
       ) : shows === "photo" && imageUrl ? (
         <Image

@@ -30,13 +30,14 @@ Components use the tokens by name, for example `var(--ink)`, `var(--surface)` an
 
 Shared Atelier components live in `apps/web/components/atelier/`. Import them from `@/components/atelier`:
 
-- `Plate` shows a bottle photo on a light plate tinted with the fragrance's accord color. The photo uses multiply blending, so it reads the same in both appearances. Without a photo, the plate shows the house name.
+- `Plate` stands the real bottle, cut out of its background, on a light plate tinted with the fragrance's accord color. Where only a photo with a background exists, multiply blending makes its white take the plate's color. Without either, the plate shows an unbranded bottle with the name on its label. See `scripts/cutouts/README.md`.
 - `FragranceCard` and `FragranceRow` present a fragrance in a grid or a list. Every fragrance in the interface uses one of these two.
 - `Button`, `Chip`, `SegmentedControl`, `Field`, `TextInput`, `Select`, `Stepper`, `Switch` and `TextArea` are the controls.
 - `Sheet` is the one bottom sheet, dialog or side panel. It moves between a bottom sheet on phones, a centered sheet on tablets and a side panel on desktop. It traps focus, closes on Escape and returns focus to the element that opened it.
 - The Blend studio's presets re-make the blend through `tuneLayerStack`. Each recipe row has a lock, and "Why it works" draws only numbers the score used (see `docs/architecture/layering-intelligence.md`).
 - `Vial` shows a saved blend and is reused by the Collection and the Blend studio.
 - `AccordStrip` shows the accord mix of a fragrance or collection.
+- `StandingBottle` is the same picture without a plate, with its foot on whatever is under it.
 - `Ledge` is the stone shelf bottles stand on, with `LedgeSpot`, `LedgeBottle`, `LedgeStand` and `LedgeSign` for each place. `days` keeps it to one row that scrolls sideways on narrow pages. Collection, Today, Week and Your taste use it. A spot must not create a stacking context, or its stone covers the bottles beside it.
 - `Rail` is a titled row of cards that runs off the page.
 - `AtelierEmpty` and `AtelierError` are the states inside a page. `AtelierEmptyPage`, `AtelierErrorPage` and `AtelierUnavailable` fill one. Pass `art` to `AtelierEmpty` to stand an empty bottle beside the words.

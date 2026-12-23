@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { PageScene } from "@/components/atmosphere/page-scene";
-import { houseEmpty } from "@/features/bottle/generated";
+import { houseEmpty } from "@/features/bottle/house";
 import { cn } from "@/lib/utils";
 
 import styles from "./states.module.css";

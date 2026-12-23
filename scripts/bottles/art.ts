@@ -1,4 +1,4 @@
-import type { Art, BottleSpec, LettersFont } from "./spec";
+import type { Art, BottleSpec, LettersFont } from "./spec.ts";
 
 /** Families to draw each kind of lettering with. Stills use open lookalikes; the app uses its own fonts. */
 export type ArtFonts = Record<LettersFont, string>;

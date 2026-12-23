@@ -39,7 +39,7 @@ from scentiq_api.logging import (
     diagnostic_logger,
     format_runtime_event,
 )
-from scentiq_api.services.bottles import load_stored
+from scentiq_api.services.cutouts import load_stored
 from scentiq_api.services.shelves import keep_warm
 from scentiq_api.storage.images import image_storage
 
@@ -75,8 +75,8 @@ def create_app(
     def warming_failed() -> None:
         diagnostic_logger.error(format_runtime_event("shelves_refresh_failed", "ERROR"))
 
-    def load_bottles() -> None:
-        """The stored bottles stay as they are when this fails; the next start tries again."""
+    def load_cutouts() -> None:
+        """The stored pictures stay as they are when this fails; the next start tries again."""
         try:
             with session_factory() as session:
                 summary = load_stored(session, image_storage(resolved_settings))
@@ -84,14 +84,14 @@ def create_app(
             return  # No image storage is set up, as on a developer's machine.
         except (AzureError, OSError, SQLAlchemyError, ValueError) as error:
             diagnostic_logger.error(
-                format_runtime_event("bottles_load_failed", "ERROR", error=type(error).__name__)
+                format_runtime_event("cutouts_load_failed", "ERROR", error=type(error).__name__)
             )
             return
-        diagnostic_logger.info(format_runtime_event("bottles_loaded", "INFO", **(summary or {})))
+        diagnostic_logger.info(format_runtime_event("cutouts_loaded", "INFO", **(summary or {})))
 
     def prepare(stop: Event) -> None:
-        # Bottles first, so the shared shelves are built with them.
-        load_bottles()
+        # Pictures first, so the shared shelves are built with them.
+        load_cutouts()
         keep_warm(session_factory, stop, warming_failed)
 
     @asynccontextmanager

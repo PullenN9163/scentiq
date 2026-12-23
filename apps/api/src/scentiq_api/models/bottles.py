@@ -1,4 +1,4 @@
-"""The shape of a real bottle, shared by every fragrance sold in it."""
+"""The shape of a modeled bottle. No longer read; dropped once no running release uses it."""
 
 from datetime import datetime
 from typing import Any

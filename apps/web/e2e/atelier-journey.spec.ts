@@ -129,12 +129,10 @@ test("Collection, a fragrance and Discover show real bottles, facts and shelves"
   // is chosen by its accords, so what stands on that shelf always has a character to show.
   const mood = page.getByRole("region", { name: "Cozy nights in" }).getByTestId("fragrance-card").first();
   await mood.scrollIntoViewIfNeeded();
-  if (process.env.BOTTLE_REPLICAS_ENABLED === "true") {
-    // From private storage, through the API and the site, to the page. A picture that fails is taken off the page.
-    const drawn = () => page.locator("img[src^='/api/bottles/']").evaluateAll((all) => all.filter((image) => (image as HTMLImageElement).naturalWidth > 0).length);
-    await expect.poll(drawn, { timeout: 30_000 }).toBeGreaterThan(2);
-    console.log(`${await drawn()} matched bottles drawn on Discover`);
-  }
+  // A cut-out that fails to load is taken off the page.
+  const drawn = () => page.locator("img[src*='/perfume-thumbs/'], img[src^='/api/cutouts/']").evaluateAll((all) => all.filter((image) => (image as HTMLImageElement).naturalWidth > 0).length);
+  await expect.poll(drawn, { timeout: 30_000 }).toBeGreaterThan(2);
+  console.log(`${await drawn()} cut-out bottles drawn on Discover`);
   await mood.getByRole("link").filter({ has: page.locator(".at-card-title") }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Character" })).toBeVisible({ timeout: 30_000 });
 });

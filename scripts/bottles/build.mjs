@@ -1,9 +1,9 @@
 /**
- * Turns bottle designs into triangles and label art for `render.py`.
+ * Turns the unbranded house bottles into triangles and label art for `render.py`.
  *
- *   node scripts/bottles/build.mjs OUT FONTS [--houses] [slug ...]
+ *   node scripts/bottles/build.mjs OUT FONTS [slug ...]
  *
- * With `--houses` it builds the unbranded bottles every other fragrance gets, with blank labels.
+ * Also prints the measurements that apps/web/features/bottle/house.ts keeps of each picture.
  *
  * FONTS holds one .ttf for each kind of lettering in `spec.ts`, named after it. See README.md.
  * Needs Node 24 or later and the Playwright browser that the web app's tests use.
@@ -11,28 +11,26 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
-import { pieces } from "../../apps/web/features/bottle/solid.ts";
-import { HOUSE_SHAPES, LIQUIDS, houseBottle } from "../../apps/web/features/bottle/generated.ts";
+import { LIQUIDS } from "../../apps/web/features/bottle/house.ts";
+import { HOUSE_SHAPES, houseBottle, measure } from "./house.ts";
+import { pieces } from "./solid.ts";
 import { slugOf } from "./slug.ts";
 
-const houses = process.argv.includes("--houses");
-const [out, fonts, ...wanted] = process.argv.slice(2).filter((argument) => argument !== "--houses");
+const [out, fonts, ...wanted] = process.argv.slice(2);
 if (!out || !fonts) throw new Error("Usage: build.mjs OUT FONTS [slug ...]");
 mkdirSync(out, { recursive: true });
-const DESIGNS = houses
-  ? Object.fromEntries(HOUSE_SHAPES.flatMap((shape) => [
-      ...Object.keys(LIQUIDS).map((accord) => [`${shape} ${accord}`, houseBottle(shape, accord)]),
-      // The glass alone, which shows above the liquid in a bottle that has been used.
-      [`${shape} empty`, { ...houseBottle(shape, "neutral"), liquid: undefined }],
-    ]))
-  : (await import("./designs/index.ts")).DESIGNS;
+const DESIGNS = Object.fromEntries(HOUSE_SHAPES.flatMap((shape) => [
+  ...Object.entries(LIQUIDS).map(([accord, color]) => [`${shape} ${accord}`, houseBottle(shape, color)]),
+  // The glass alone, which stands beside the words on an empty page.
+  [`${shape} empty`, { ...houseBottle(shape, LIQUIDS.neutral), liquid: undefined }],
+]));
 
 const FAMILIES = ["serif", "didone", "sans", "wide", "condensed", "bold", "script", "slab", "type", "arabic"];
 const WEIGHTS = { wide: 600 };
 const { chromium } = createRequire(new URL("../../apps/web/package.json", import.meta.url))("@playwright/test");
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
 const page = await browser.newPage();
-const source = stripTypeScriptTypes(readFileSync(new URL("../../apps/web/features/bottle/art.ts", import.meta.url), "utf8"));
+const source = stripTypeScriptTypes(readFileSync(new URL("./art.ts", import.meta.url), "utf8"));
 await page.setContent("<canvas></canvas>");
 await page.addScriptTag({ type: "module", content: `${source}\nwindow.drawArt = drawArt;` });
 await page.evaluate(async (faces) => {
@@ -65,3 +63,4 @@ for (const name of names) {
 }
 await browser.close();
 console.log(`${names.length} bottles`);
+for (const shape of HOUSE_SHAPES) console.log(shape, JSON.stringify(measure(shape)));

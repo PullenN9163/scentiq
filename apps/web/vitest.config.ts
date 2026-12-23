@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // The tools that draw the unbranded bottles have their tests beside them.
+    include: ["**/*.{test,spec}.{ts,tsx}", "../../scripts/bottles/*.test.ts"],
     exclude: ["e2e/**", "node_modules/**", ".next/**"],
     setupFiles: ["./vitest.setup.ts"],
   },

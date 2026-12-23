@@ -18,7 +18,7 @@
   object-fit: contain;
   mix-blend-mode: multiply;
 }
-/* Modeled bottles are cut out, so they stand on the plate with a shadow of their own. */
+/* Cut-out bottles stand on the plate with a shadow of their own. */
 .bottle,
 .house {
   position: absolute;

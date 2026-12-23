@@ -1,4 +1,4 @@
-import type { BottleSpec, Front, OutlinePoint, Paint, Part, PathPoint, Solid } from "./spec";
+import type { BottleSpec, Front, OutlinePoint, Paint, Part, PathPoint, Solid } from "./spec.ts";
 
 /** Plain triangles, so the same shapes can go to the browser, the renderer and the tests. */
 export type Mesh = { positions: number[]; indices: number[] };
