@@ -57,16 +57,22 @@ export function bottleDescription(
 
 let webgl: boolean | null = null;
 
+/** Drivers that draw on the processor. Some browsers use one without saying it will be slow. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
 /**
  * Whether this browser can draw the 3D bottle. Asked once and remembered: every test makes a
  * graphics context, and browsers drop the oldest one (the bottle's own) when there are too many.
+ * A browser that would draw it on the processor counts as unable: one frame can take seconds, and
+ * the whole page waits for it.
  */
 export function webglAvailable(): boolean {
   if (typeof document === "undefined") return false;
   if (webgl !== null) return webgl;
   try {
-    const context = document.createElement("canvas").getContext("webgl2");
-    webgl = Boolean(context);
+    const context = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    const driver = context?.getExtension("WEBGL_debug_renderer_info");
+    webgl = Boolean(context) && !(driver && SOFTWARE.test(String(context?.getParameter(driver.UNMASKED_RENDERER_WEBGL))));
     context?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
     webgl = false;

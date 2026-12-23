@@ -29,24 +29,33 @@ export function startingQuality(device: { cores?: number; memory?: number; coars
 /**
  * Watches the frames of real interaction and says when to step down. It asks for a sustained run
  * of slow frames, so one hitch (a shader compiling, a page loading) never lowers the picture.
+ * Frames so long that they look like pauses count once several come in a row.
  */
 export class FrameWatch {
   private average = 1 / 60;
   private slow = 0;
   private seen = 0;
+  private stalled = 0;
 
   constructor(private readonly budget = 1 / 38, private readonly patience = 50) {}
 
   /** Feed one frame's length in seconds. True once, when the current level is too heavy. */
   frame(delta: number): boolean {
     this.seen += 1;
+    this.stalled = delta > 0.25 ? this.stalled + 1 : 0;
+    if (this.stalled >= 5) return this.stepDown();
     // Warm-up frames compile shaders, and very long ones are pauses, not load.
     if (this.seen < 20 || delta <= 0 || delta > 0.25) return false;
     this.average += (delta - this.average) * 0.1;
     this.slow = this.average > this.budget ? this.slow + 1 : 0;
     if (this.slow < this.patience) return false;
+    return this.stepDown();
+  }
+
+  private stepDown(): true {
     this.slow = 0;
     this.seen = 0;
+    this.stalled = 0;
     this.average = 1 / 60;
     return true;
   }

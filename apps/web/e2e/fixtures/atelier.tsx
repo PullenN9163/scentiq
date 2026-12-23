@@ -65,6 +65,18 @@ export function atelierFragrances(base: FragranceSummary[]): FragranceSummary[] 
   ].map(fragrance => ({...fragrance, olfactory_family: fragrance.top_accords[0] ?? null}));
 }
 
+/** Test machines draw 3D on the processor, which the app declines; `&software` keeps its answer. */
+export function allowSoftware3d() {
+  const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, options?: object) => unknown;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+    return real.call(this, kind, kind.startsWith("webgl") ? {...options, failIfMajorPerformanceCaveat: false} : options);
+  } as typeof HTMLCanvasElement.prototype.getContext;
+  const extension = WebGL2RenderingContext.prototype.getExtension as (this: WebGL2RenderingContext, name: string) => unknown;
+  WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+    return name === "WEBGL_debug_renderer_info" ? null : extension.call(this, name);
+  } as typeof WebGL2RenderingContext.prototype.getExtension;
+}
+
 /** Mirrors the root layout: tokens on, and the two type faces from Google Fonts. */
 export function enableAtelier() {
   document.documentElement.dataset.atelier = "true";
