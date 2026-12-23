@@ -2,12 +2,23 @@
 
 import json
 from collections.abc import AsyncIterator
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 from azure.identity.aio import DefaultAzureCredential
 
 from scentiq_api.agent.policy import AGENT_INSTRUCTIONS
+
+ToolChoice = Literal["auto", "required", "none"]
+
+# A reasoning model spends part of this thinking before the first visible word.
+MAX_OUTPUT_TOKENS = 2400
+# Several compact tool results fit; the monthly allowance is still reserved per request.
+MAX_INPUT_BYTES = 64000
+
+
+class BudgetExhausted(RuntimeError):
+    """This month's inference allowance is used up."""
 
 
 class AgentProvider(Protocol):
@@ -17,7 +28,7 @@ class AgentProvider(Protocol):
         tools: list[dict[str, Any]],
         safety_identifier: str,
         *,
-        require_tool: bool,
+        tool_choice: ToolChoice,
     ) -> AsyncIterator[dict[str, Any]]: ...
 
 
@@ -29,6 +40,7 @@ class AzureResponsesProvider:
         *,
         api_key: str | None = None,
         client_id: str | None = None,
+        reasoning_effort: str | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         base = endpoint.rstrip("/")
@@ -36,6 +48,7 @@ class AzureResponsesProvider:
         self.deployment = deployment
         self.api_key = api_key
         self.client_id = client_id
+        self.reasoning_effort = reasoning_effort
         self.client = client
 
     async def stream(
@@ -44,7 +57,7 @@ class AzureResponsesProvider:
         tools: list[dict[str, Any]],
         safety_identifier: str,
         *,
-        require_tool: bool = False,
+        tool_choice: ToolChoice = "auto",
     ) -> AsyncIterator[dict[str, Any]]:
         headers: dict[str, str] = {}
         if self.api_key:
@@ -55,23 +68,26 @@ class AzureResponsesProvider:
             ) as credential:
                 token = await credential.get_token("https://ai.azure.com/.default")
                 headers["Authorization"] = "Bearer " + token.token
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.deployment,
             "instructions": AGENT_INSTRUCTIONS,
             "input": messages,
             "tools": tools,
             "store": False,
             "stream": True,
-            "tool_choice": "required" if require_tool else "auto",
+            "tool_choice": tool_choice,
             "parallel_tool_calls": False,
-            "max_output_tokens": 1200,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
             "safety_identifier": safety_identifier,
         }
+        if self.reasoning_effort:
+            payload["reasoning"] = {"effort": self.reasoning_effort}
+            payload["text"] = {"verbosity": "low"}
         if self.client is not None:
             async for event in self._request(self.client, headers, payload):
                 yield event
         else:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
                 async for event in self._request(client, headers, payload):
                     yield event
 
@@ -97,7 +113,8 @@ class AzureResponsesProvider:
                             "arguments": item["arguments"],
                             "call_id": item["call_id"],
                         }
-                elif kind == "response.completed":
+                elif kind in {"response.completed", "response.incomplete"}:
+                    # An answer cut off at the token limit was still billed, so report its usage.
                     completed = True
                     usage = raw.get("response", {}).get("usage", {})
                     yield {
@@ -105,7 +122,9 @@ class AzureResponsesProvider:
                         "input_tokens": usage.get("input_tokens"),
                         "output_tokens": usage.get("output_tokens"),
                     }
-                elif kind in {"error", "response.failed", "response.incomplete"}:
+                    if kind == "response.incomplete":
+                        raise RuntimeError("Agent answer was cut off")
+                elif kind in {"error", "response.failed"}:
                     raise RuntimeError("Agent provider could not complete")
             if not completed:
                 raise RuntimeError("Agent provider stream ended early")
@@ -126,7 +145,7 @@ class BudgetedProvider:
         tools: list[dict[str, Any]],
         safety_identifier: str,
         *,
-        require_tool: bool,
+        tool_choice: ToolChoice,
     ) -> AsyncIterator[dict[str, Any]]:
         from scentiq_api.services.ai_ranking import request_cost, reserve_budget, settle_budget
 
@@ -137,18 +156,18 @@ class BudgetedProvider:
                 ensure_ascii=False,
             ).encode("utf-8")
         )
-        if input_bytes > self.settings.ai_max_input_bytes:
+        if input_bytes > MAX_INPUT_BYTES:
             raise RuntimeError("Advisor input exceeds inference limit")
         reservation = reserve_budget(
             self.bind,
             self.settings,
-            request_cost(self.settings, self.settings.ai_max_input_bytes + 4096, 1200),
+            request_cost(self.settings, input_bytes + 4096, MAX_OUTPUT_TOKENS),
         )
         if reservation is None:
-            raise RuntimeError("Inference budget exhausted")
+            raise BudgetExhausted("Inference budget exhausted")
         settled = False
         async for event in self.provider.stream(
-            messages, tools, safety_identifier, require_tool=require_tool
+            messages, tools, safety_identifier, tool_choice=tool_choice
         ):
             if event.get("type") == "usage" and not settled:
                 input_tokens, output_tokens = event.get("input_tokens"), event.get("output_tokens")

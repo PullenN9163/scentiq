@@ -50,9 +50,27 @@ The landing page lives in `features/landing/`. It is a server component; the her
 - **The sample shelf is one generated file**, `demo-shelf-data.ts`. Notes, accords, ratings and votes are real catalog data. Wear history is invented, and the page says so. To feature a different collection, follow `scripts/renders/README.md`.
 - **Images** are served from `apps/web/public/landing/`. Use WebP or PNG: other file types may be sent to sign-in by `proxy.ts`.
 
-Shared effects live in `components/atmosphere/`: `MistCanvas` is the drifting mist, and `GlintField` draws light along the edge of any element marked `data-glint`.
+Shared effects live in `components/atmosphere/`:
+
+- `Scene` is the room behind a page: two photographs of a plaster wall whose leaf shadows sway, washed with an accord's color, with mist in front. Put it first inside a positioned parent. `quiet` steps it back for pages being read.
+- `MistCanvas` is the drifting mist, and `GlintField` draws light along the edge of any element marked `data-glint`.
+- `Reveal` brings content in with a short rise. `Tilt` leans a card towards a mouse.
+
+Use one background canvas and one other canvas at most on a screen. The rooms, the orb and the shelf are rendered by `scripts/renders/`.
 
 The assistant is called **Scentinel** wherever members see it. Routes, event names and the `agent` and `ask` folders keep their original names.
+
+## Scentinel
+
+`features/ask/` holds one conversation, used by the side panel and by the full page at `/agent`. `AskProvider` keeps it, so it survives closing the panel and moving between pages.
+
+- `use-ask-thread.ts` sends questions, reads the stream, and opens, renames and deletes saved chats. Trying again or editing a question replaces that message and everything after it.
+- `markdown.tsx` builds elements from the few marks Scentinel writes. It never renders HTML, and shows links as plain words.
+- `ask-results.tsx` turns tool results into cards. The first fragrance shown also colors the room.
+- `orb.tsx` is the glass sphere: a photograph whose liquid a small shader moves. Without WebGL, or with reduced effects, the photograph is shown as it is.
+- The address holds the open chat (`/agent?chat=<id>`), so a reload returns to it.
+
+Answers drawn from member or catalog data show "What I checked". Answers with no lookup say they are general knowledge. What is stored, and for how long, is in `docs/architecture/fragrance-advisor.md`.
 
 ## Accord mapping
 
@@ -70,8 +88,8 @@ Motion follows a small set of rules:
 
 - Single-element states, such as hover, pressed and focus, use CSS transitions.
 - Exit animations, shared-element transitions, drags and springs use Motion. Motion tokens live in `apps/web/lib/motion.ts`.
-- Signature motion in the signed-in app appears in three places only: the Blend studio (mist, liquid and bloom), the moment a wear is logged, and the new pick on Today. The Today bloom opens the accord color outward from the bottle over about 600 milliseconds. It plays once when the day's first pick appears and again whenever "Not today" or "Not for me" brings a new pick.
-- The public pages have their own signature: the relit shelf, mist behind the hero, Scentinel and sign-in, and the edge glint. These stop when they leave the screen. Do not add them to signed-in pages.
+- Signature motion in the signed-in app belongs to the Blend studio (mist, liquid and bloom), Scentinel (the room and the orb), the moment a wear is logged, and the new pick on Today. The Today bloom opens the accord color outward from the bottle over about 600 milliseconds. It plays once when the day's first pick appears and again whenever "Not today" or "Not for me" brings a new pick.
+- The public pages have the relit shelf, mist behind the hero, Scentinel and sign-in, and the edge glint. Every canvas stops when it leaves the screen.
 - Reduced motion is honored everywhere. With the system setting for reduced motion, or with the "Reduce effects" setting turned on in Settings, movement, mist, liquid and bloom are removed and content appears in place. `effectsReduced()` in `components/atelier/mist.ts` checks both.
 
 ## Layout
@@ -104,11 +122,12 @@ It serves `http://127.0.0.1:3100/?view=<name>&theme=<light|dark>`. Atelier views
 | `settings-atelier` | Settings |
 | `fragrance` | The fragrance sheet and full page |
 | `sheet` | Sheet primitives |
-| `ask` | Ask |
+| `ask` | Scentinel in the side panel. Takes the options below. |
+| `agent-atelier` | Scentinel at full size. Options: `chat=1`, `chats=none`, `fast`, `error`, `general`, `down` |
 | `blend` | Blend studio. Options: `few`, `empty`, `error`, `nosaved`, `a=`, `stack=`, `saved=`, `mode=`, `goal=` |
 | `primitives` | Component gallery |
 
-Add `demo=1` to `collection-atelier`, `week-atelier`, `insights-atelier`, `discover-atelier` or `blend` to fill it with the public page's sample shelf.
+Add `demo=1` to `collection-atelier`, `week-atelier`, `insights-atelier`, `discover-atelier`, `agent-atelier`, `ask` or `blend` to fill it with the public page's sample shelf.
 
 Add `shell=atelier` to any page view to render it inside the Atelier shell.
 

@@ -1,0 +1,29 @@
+.orb { position: relative; width: var(--orb, 148px); aspect-ratio: 1; }
+.orb img, .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The canvas repaints the same photograph, so it can take over without a visible change. */
+.orb canvas { opacity: 0; transition: opacity 600ms ease-out; }
+.orb canvas[data-live="true"] { opacity: 1; }
+
+/* Its shadow, and the light the liquid throws. */
+.pool {
+  position: absolute;
+  right: -34%;
+  bottom: -9%;
+  left: -34%;
+  height: 26%;
+  border-radius: 50%;
+  background:
+    radial-gradient(28% 34% at 50% 38%, color-mix(in srgb, var(--accord-woody-deep) 62%, transparent), transparent),
+    radial-gradient(50% 50% at 54% 50%, color-mix(in srgb, var(--chart-spicy) 46%, transparent), transparent);
+}
+
+.mark { position: relative; display: block; width: 28px; height: 28px; flex: none; border-radius: 50%; }
+.mark img { display: block; width: 100%; height: 100%; }
+.mark::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--accent); opacity: 0; }
+.mark[data-thinking="true"]::after { animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0.15; transform: scale(0.92); } 50% { opacity: 0.8; transform: scale(1.04); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-thinking="true"]::after { animation: none; opacity: 0.6; }
+}
+:global(html[data-effects="reduced"]) .mark[data-thinking="true"]::after { animation: none; opacity: 0.6; }

@@ -1,3 +1,4 @@
+from scentiq_api.models.agent_threads import AgentMessage, AgentThread
 from scentiq_api.models.ai_usage import AIRankingCache, AIUsageMonth, AIUsageReservation
 from scentiq_api.models.base import Base
 from scentiq_api.models.catalog import (
@@ -52,6 +53,8 @@ __all__ = [
     "AIUsageMonth",
     "AIUsageReservation",
     "Accord",
+    "AgentMessage",
+    "AgentThread",
     "AsyncJob",
     "Base",
     "Brand",

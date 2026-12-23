@@ -25,7 +25,8 @@ export async function POST(request: Request): Promise<Response> {
     } finally { reader.releaseLock(); }
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return Response.json({ message: "Invalid advisor request." }, { status: 400 }); }
-    const upstream = await apiClient.stream("/api/v1/agent/chat", body, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
+    // Longer than the service's own deadline, so its plain answer always arrives.
+    const upstream = await apiClient.stream("/api/v1/agent/chat", body, AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]));
     if (!upstream.body) return Response.json({ message: "The advisor is unavailable." }, { status: 503 });
     return new Response(upstream.body, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
   } catch (error) {

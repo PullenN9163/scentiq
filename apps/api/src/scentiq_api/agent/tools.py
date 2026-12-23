@@ -16,6 +16,7 @@ from scentiq_api.repositories import (
     FragranceRepository,
     InsightsRepository,
     LayeringRepository,
+    UserRepository,
     WearLogRepository,
 )
 from scentiq_api.schemas.layering import LayeringGoal
@@ -25,6 +26,7 @@ from scentiq_api.services.fragrances import FragranceService
 from scentiq_api.services.insights import InsightsService
 from scentiq_api.services.layering import LayeringService
 from scentiq_api.services.wear import WearLogService
+from scentiq_api.services.weather import zone_for
 
 
 class ToolRejected(ValueError):
@@ -39,12 +41,18 @@ class CollectionArgs(EmptyArgs):
     status: Literal["owned", "wishlist"] | None = None
     brand: str | None = Field(default=None, max_length=100)
     query: str | None = Field(default=None, max_length=120)
+    accord: str | None = Field(default=None, max_length=60)
     fragrance_id: UUID | None = None
     limit: int = Field(default=20, ge=1, le=30)
 
 
 class RecentArgs(EmptyArgs):
     limit: int = Field(default=10, ge=1, le=30)
+
+
+class SearchArgs(EmptyArgs):
+    query: str = Field(min_length=2, max_length=120)
+    limit: int = Field(default=5, ge=1, le=10)
 
 
 class DetailArgs(EmptyArgs):
@@ -97,6 +105,7 @@ TOOL_ARGS: dict[str, type[BaseModel]] = {
     "get_layering_suggestions": LayerArgs,
     "evaluate_layering_stack": EvaluateArgs,
     "get_fragrance_detail": DetailArgs,
+    "search_catalog": SearchArgs,
     "preview_recommendation": PreviewArgs,
 }
 
@@ -111,6 +120,7 @@ TOOL_KINDS = {
     "get_layering_suggestions": "layering",
     "evaluate_layering_stack": "layering",
     "get_fragrance_detail": "fragrance",
+    "search_catalog": "discover",
     "preview_recommendation": "recommendation",
 }
 
@@ -122,10 +132,57 @@ TOOL_LABELS = {
     "get_recent_wears": "Checking recent wears…",
     "get_neglected_fragrances": "Comparing your rotation…",
     "get_discover_recommendations": "Looking for collection gaps…",
-    "get_layering_suggestions": "Comparing owned layering options…",
-    "evaluate_layering_stack": "Evaluating your stack…",
-    "get_fragrance_detail": "Checking source-backed fragrance details…",
+    "get_layering_suggestions": "Comparing blends from your shelf…",
+    "evaluate_layering_stack": "Scoring that blend…",
+    "get_fragrance_detail": "Reading its notes and ratings…",
+    "search_catalog": "Searching the catalog…",
     "preview_recommendation": "Matching your occasion…",
+}
+
+# What the model reads when choosing. The labels above are what the member reads.
+TOOL_DESCRIPTIONS = {
+    "get_today_recommendations": (
+        "What to wear today, from the member's own bottles, given weather, calendar and recent "
+        "wears. Includes reasons, sprays and alternatives."
+    ),
+    "get_week_plan": "One pick for each of the next seven days, with its weather and occasion.",
+    "get_collection": (
+        "List or look up bottles the member owns or wants. Filter by query (name or house), "
+        "brand, accord or status. Use it to resolve a name to a fragrance_id."
+    ),
+    "get_collection_insights": (
+        "Totals and patterns: accords, seasons, most and least worn, spend, overlaps."
+    ),
+    "get_recent_wears": "The member's latest logged wears, newest first.",
+    "get_neglected_fragrances": "Owned bottles that have gone longest without being worn.",
+    "get_discover_recommendations": (
+        "Fragrances the member does not own, chosen to balance the shelf, match their taste, "
+        "explore, or suit a season."
+    ),
+    "get_layering_suggestions": (
+        "The best blends of two or three owned bottles, optionally around one anchor, for a goal, "
+        "season or occasion. Includes order, sprays, score and reasons."
+    ),
+    "evaluate_layering_stack": "Score one specific blend of two or three owned fragrance_ids.",
+    "get_fragrance_detail": (
+        "Notes, accords, performance and ratings for one fragrance_id, owned or not."
+    ),
+    "search_catalog": (
+        "Find any fragrance in the full catalog by name or house, owned or not, to get its "
+        "fragrance_id, accords and rating."
+    ),
+    "preview_recommendation": (
+        "What to wear for a given moment: a date and time, occasion, setting, formality, time of "
+        "day or temperature."
+    ),
+}
+
+# These find things out on the way to an answer. Their cards show only when nothing better does.
+LOOKUP_TOOLS = {
+    "get_collection",
+    "get_fragrance_detail",
+    "get_recent_wears",
+    "search_catalog",
 }
 
 
@@ -134,7 +191,7 @@ def definitions() -> list[dict[str, Any]]:
         {
             "type": "function",
             "name": name,
-            "description": TOOL_LABELS[name],
+            "description": TOOL_DESCRIPTIONS[name],
             "parameters": cls.model_json_schema(),
             "strict": False,
         }
@@ -252,6 +309,17 @@ class AgentTools:
         self.user_id = user_id
         self.refresh_context = refresh_context
 
+    def moment(self) -> str:
+        """The member's date and units, so "tomorrow" and "warm" mean what they mean."""
+        preferences = UserRepository(self.session).get_preferences(self.user_id)
+        zone = zone_for(preferences.timezone if preferences else None)
+        now = datetime.now(zone)
+        unit = (preferences.temperature_unit if preferences else None) or "celsius"
+        return (
+            f"It is {now:%A, %d %B %Y, %H:%M} for the member ({zone.key}). "
+            f"Give temperatures in degrees {unit}."
+        )
+
     def execute(self, name: str, arguments: str) -> Any:
         cls = TOOL_ARGS.get(name)
         if cls is None or len(arguments) > 4000:
@@ -316,6 +384,13 @@ class AgentTools:
                     or args.brand.casefold() in item.fragrance.brand.name.casefold()
                 )
                 and (
+                    args.accord is None
+                    or any(
+                        args.accord.casefold() in accord.casefold()
+                        for accord in item.fragrance.top_accords
+                    )
+                )
+                and (
                     args.query is None
                     or args.query.casefold()
                     in (item.fragrance.name + " " + item.fragrance.brand.name).casefold()
@@ -324,6 +399,12 @@ class AgentTools:
         if name == "get_fragrance_detail":
             assert isinstance(args, DetailArgs)
             return FragranceService(FragranceRepository(session)).get(user_id, args.fragrance_id)
+        if name == "search_catalog":
+            assert isinstance(args, SearchArgs)
+            found = FragranceService(FragranceRepository(session)).search(
+                user_id, query=args.query, limit=args.limit
+            )
+            return [{"fragrance": item.model_dump(mode="json"), "reasons": []} for item in found]
         if name in {"get_collection_insights", "get_neglected_fragrances"}:
             insights = InsightsService(InsightsRepository(session)).for_user(user_id)
             if name == "get_neglected_fragrances":

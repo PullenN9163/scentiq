@@ -251,8 +251,8 @@ export function SettingsView({
               <h2>Your account</h2>
             </div>
             <p className="muted">
-              Your collection, wear history, preferences and custom fragrances are stored against
-              your account. Deleting it removes all of them.
+              Your collection, wear history, preferences, custom fragrances and Scentinel chats are
+              stored against your account. Deleting it removes all of them.
             </p>
             <DeleteAccountPanel />
           </CardContent>

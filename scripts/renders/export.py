@@ -41,7 +41,21 @@ for path in source.glob("screen-*.png"):
     save(Image.open(path), f"{path.stem}.webp", 86)
 
 if (source / "scentinel-orb.png").exists():
-    save(Image.open(source / "scentinel-orb.png"), "scentinel.webp", 82)
+    orb = Image.open(source / "scentinel-orb.png").convert("RGB")
+    save(orb, "scentinel.webp", 82)
+    # The sphere cut out of its photograph, for the assistant itself: centre and radius in pixels.
+    x, y, radius = 571, 437, 247
+    sphere = orb.crop((x - radius, y - radius, x + radius, y + radius))
+    grid = np.hypot(*np.mgrid[-1 : 1 : radius * 2j, -1 : 1 : radius * 2j])
+    edge = np.clip((0.985 - grid) * radius / 2, 0, 1)
+    sphere.putalpha(Image.fromarray((edge * 255).astype("uint8")))
+    for name, size in (("scentinel-orb", 512), ("scentinel-mark", 64)):
+        sphere.resize((size, size), Image.LANCZOS).save(target / f"{name}.webp", quality=88, method=6)
+
+# Soft light on plaster compresses well, and sits behind text, so it is kept small.
+for path in source.glob("room-*.png"):
+    save(Image.open(path), f"{path.stem}.webp", 72, 1920)
+    save(Image.open(path), f"{path.stem}-960.webp", 70, 960)
 
 STILLS = {
     "hero": {"still": [0.05, 1, 0.25, 0, 0], "lit": [0.8, 0.9, 0.8, 0.9, 0.8]},

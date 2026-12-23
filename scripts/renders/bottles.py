@@ -7,7 +7,7 @@ Needs Blender's Python module, which is not a project dependency:
     .venv-renders/bin/python scripts/renders/bottles.py OUT_DIR set:tobacco-vanille
 
 Targets: hero:<light 0-5>, hero-phone:<light 0-5>, set:<slug>, pack:<slug>,
-auth:sign-in, auth:sign-up, scentinel:orb. Options: --scale 0.25, --samples 64.
+auth:sign-in, auth:sign-up, scentinel:orb, room:<day or night>-<a or b>. Options: --scale 0.25, --samples 64.
 See scripts/renders/README.md for the conversion to WebP.
 """
 
@@ -440,8 +440,8 @@ def sun(at, target, power, colour, angle):
     return obj
 
 
-def gobo(kind: str, source: Vector, target: Vector, seed: int):
-    """Shapes between the sun and the set, so the light falls like a real room's."""
+def gobo(kind: str, source: Vector, target: Vector, seed: int, sway: float = 0.0):
+    """Shapes between the sun and the set, so the light falls like a real room's. `sway` bends the leaves."""
     mat = material("Gobo", Base_Color=(0, 0, 0, 1), Roughness=1)
     facing = (target - source).normalized()
     centre = target - facing * 5.2
@@ -466,6 +466,12 @@ def gobo(kind: str, source: Vector, target: Vector, seed: int):
     elif kind == "window":
         strip(0.86, 0, 0.13, 12), strip(0, 1.02, 12, 0.13), strip(0, -1.02, 12, 0.13)
         strip(-2.9, 0, 3.2, 12), strip(3.7, 0, 3.0, 12), strip(0, 3.9, 12, 3)
+    elif kind == "room":
+        # One tall window, and palms reaching in from its corners. The middle stays clear for text.
+        strip(1.1, 0, 0.16, 20), strip(0, 0.5, 20, 0.16)
+        strip(-7.2, 0, 6.0, 20), strip(8.6, 0, 6.0, 20)
+        for x, y, spin, size in ((5.6, 3.2, -2.05, 1.7), (5.9, 0.6, -1.65, 1.5), (4.6, 4.4, -2.75, 1.5), (-4.6, -3.4, 0.62, 1.5), (-4.9, -1.6, 1.0, 1.1)):
+            frond(x, y, spin + sway * (1 + 0.1 * x), size, rng, lambda pts: blade(pts, centre, turn, mat))
     else:
         for x, y, spin, size in ((-1.5, 0.2, 0.75, 1.5), (0.9, 1.5, -2.3, 1.35), (1.7, -1.1, 1.2, 1.2), (-0.6, -1.9, 0.3, 1.0), (-2.6, 1.9, -0.7, 1.4)):
             frond(x + rng.uniform(-0.2, 0.2), y + rng.uniform(-0.2, 0.2), spin + rng.uniform(-0.2, 0.2), size, rng, lambda pts: blade(pts, centre, turn, mat))
@@ -690,6 +696,28 @@ def scene_scentinel(scene, size=(2000, 1400)):
     scene.view_settings.look = "AgX - Medium High Contrast"
 
 
+def scene_room(scene, which: str, size=(2400, 1500)):
+    """An empty plaster room behind the app's own pages. The a and b frames differ only in how
+    the leaves hang, so fading between them moves the shadows."""
+    time, _, frame = which.partition("-")
+    sway = 0.0 if frame == "a" else 0.09
+    target = Vector((0.6, 1.2, 2.4))
+    if time == "day":
+        sweep(mottled("Plaster", srgb("#d8cfc2"), srgb("#ece5da"), 0.8, 0.95, 0.10))
+        direction = Vector((-5.2, -5.0, 5.4))
+        sun(direction * 2, target, 6.0, (1.0, 0.88, 0.72), math.radians(1.7))
+        area("Sky", (4.5, -5.0, 6.0), target, 7, 560, (1.0, 0.96, 0.92))
+        scene.view_settings.exposure = 0.45
+    else:
+        sweep(mottled("Plaster", srgb("#2b221b"), srgb("#41342a"), 0.8, 0.9, 0.14))
+        direction = Vector((-5.4, -4.6, 4.4))
+        sun(direction * 2, target, 3.4, (1.0, 0.62, 0.34), math.radians(1.8))
+        area("Moon", (5.0, -5.0, 5.0), target, 7, 420, (0.86, 0.80, 0.78))
+        scene.view_settings.exposure = 0.1
+    gobo("room", direction * 2, target, 7, sway)
+    camera(scene, (0, -8.2, 2.1), (0, 0, 2.05), 34, size)
+
+
 def main() -> None:
     global FONT
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -713,6 +741,8 @@ def main() -> None:
             scene_auth(scene, name)
         elif kind == "scentinel":
             scene_scentinel(scene)
+        elif kind == "room":
+            scene_room(scene, name)
         scene.render.resolution_percentage = int(scale * 100)
         scene.render.filepath = str(out / (target.replace(":", "-") + ".png"))
         bpy.ops.render.render(write_still=True)

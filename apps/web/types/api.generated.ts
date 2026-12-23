@@ -21,6 +21,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Starters
+         * @description Opening questions drawn from the member's shelf, weather and week.
+         */
+        get: operations["list_starters_api_v1_agent_starters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Threads */
+        get: operations["list_threads_api_v1_agent_threads_get"];
+        put?: never;
+        post?: never;
+        /** Delete Threads */
+        delete: operations["delete_threads_api_v1_agent_threads_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/threads/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Thread */
+        get: operations["get_thread_api_v1_agent_threads__thread_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Thread */
+        delete: operations["delete_thread_api_v1_agent_threads__thread_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Thread */
+        patch: operations["rename_thread_api_v1_agent_threads__thread_id__patch"];
+        trace?: never;
+    };
     "/api/v1/calendar/connections": {
         parameters: {
             query?: never;
@@ -960,12 +1017,120 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** AgentCard */
+        AgentCard: {
+            /** Data */
+            data: unknown;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "recommendation" | "week" | "collection" | "insights" | "wears" | "discover" | "layering" | "fragrance";
+        };
         /** AgentChatRequest */
         AgentChatRequest: {
             /** History */
             history?: components["schemas"]["AgentTurn"][];
             /** Message */
             message: string;
+            /** Replace Message Id */
+            replace_message_id?: string | null;
+            /**
+             * Save
+             * @default false
+             */
+            save: boolean;
+            /** Thread Id */
+            thread_id?: string | null;
+        };
+        /** AgentMessageResponse */
+        AgentMessageResponse: {
+            /** Cards */
+            cards: components["schemas"]["AgentCard"][];
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Grounded */
+            grounded: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "complete" | "stopped" | "fallback";
+            /** Steps */
+            steps: components["schemas"]["AgentStep"][];
+            /** Suggestions */
+            suggestions: string[];
+        };
+        /** AgentStarter */
+        AgentStarter: {
+            /** Label */
+            label: string;
+            /** Question */
+            question: string;
+        };
+        /**
+         * AgentStep
+         * @description One thing Scentinel looked at, for the "what I checked" trail.
+         */
+        AgentStep: {
+            /** Detail */
+            detail?: string | null;
+            /** Label */
+            label: string;
+            /** Tool */
+            tool: string;
+        };
+        /** AgentThreadDetail */
+        AgentThreadDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Messages */
+            messages: components["schemas"]["AgentMessageResponse"][];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AgentThreadRenameRequest */
+        AgentThreadRenameRequest: {
+            /** Title */
+            title: string;
+        };
+        /** AgentThreadSummary */
+        AgentThreadSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** AgentTurn */
         AgentTurn: {
@@ -2675,7 +2840,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description NDJSON events: status, tool_started, tool_finished, text_delta, card, fallback, done */
+            /** @description NDJSON events: thread, status, tool_started, tool_finished, text_delta, card, suggestions, fallback, done */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2683,6 +2848,198 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "application/x-ndjson": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_starters_api_v1_agent_starters_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStarter"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_threads_api_v1_agent_threads_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentThreadSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_threads_api_v1_agent_threads_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_thread_api_v1_agent_threads__thread_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentThreadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_thread_api_v1_agent_threads__thread_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_thread_api_v1_agent_threads__thread_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentThreadRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentThreadSummary"];
                 };
             };
             /** @description Validation Error */

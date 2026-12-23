@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * The signed-in Atelier app against a real deployment and the deployment test account.
+ * It asks Scentinel two short questions, so each run uses a little of the shared AI allowance.
+ */
+test.skip(!process.env.E2E_CLERK_EMAIL, "Set E2E_CLERK_EMAIL to run the signed-in journey");
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/dashboard");
+  test.skip((await page.locator("html").getAttribute("data-atelier")) !== "true", "This deployment uses the previous interface.");
+});
+
+for (const width of [390, 820, 1440]) {
+  test(`every page opens and fits at ${width}px`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of ["/dashboard", "/week", "/layering", "/collection", "/discover", "/insights", "/settings", "/agent"]) {
+      await page.goto(route);
+      await expect(page.locator("main")).toBeVisible();
+      await expect(page.getByText("Service unavailable")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), route).toBeLessThanOrEqual(1);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test("Scentinel answers, remembers, and forgets when asked", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/agent");
+  const field = page.getByLabel("Ask Scentinel", { exact: true });
+  const answers = page.getByRole("article", { name: "Scentinel's answer" });
+  const ask = async (question: string, count: number) => {
+    await field.fill(question);
+    const started = Date.now();
+    await page.keyboard.press("Enter");
+    await expect(answers).toHaveCount(count);
+    await expect(answers.last().getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 75_000 });
+    await expect(answers.last().getByRole("alert")).toHaveCount(0);
+    // The test account's own answer, so a release can be judged on what was actually said.
+    console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${question}\n${await answers.last().innerText()}\n`);
+  };
+  await expect(page.getByRole("group", { name: "Suggested questions" }).getByRole("button").first()).toBeVisible();
+  await ask("What should I wear today?", 1);
+  await expect(answers.last().getByText("What I checked")).toBeVisible();
+  await ask("Why that one? One sentence.", 2);
+
+  // A reload comes back to the same saved chat.
+  await expect(page).toHaveURL(/chat=/);
+  await page.reload();
+  await expect(answers).toHaveCount(2);
+
+  const chats = page.getByRole("complementary", { name: "Chats" });
+  const open = chats.locator("[aria-current='true']");
+  const title = await open.innerText();
+  await open.locator("xpath=..").getByRole("button", { name: `Options for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await chats.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What should we decide?" })).toBeVisible();
+  await expect(page).not.toHaveURL(/chat=/);
+});

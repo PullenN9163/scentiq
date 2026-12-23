@@ -11,16 +11,26 @@ Only FastAPI receives provider configuration. The browser and Next.js workload r
 | `AZURE_OPENAI_DEPLOYMENT` | Existing deployment name supporting Responses and function tools. Blank uses fallback. |
 | `AZURE_CLIENT_ID` | Existing API managed identity client ID in Azure. |
 | `AZURE_OPENAI_API_KEY` | Optional local-development credential. Ignored when a managed identity client ID is configured or in production. |
-| `AGENT_PROMPT_VERSION` | Reviewed application policy version; currently `scentiq-agent-v2`. |
+| `AGENT_PROMPT_VERSION` | Reviewed application policy version; currently `scentiq-agent-v3`. The API refuses to start with any other, so change it in `infra/main.bicep` in the same release. |
 | `AGENT_MAX_TOOL_CALLS` | Default and maximum six total calls, including fallback. |
 | `AGENT_MAX_TURNS` | Default and maximum four provider turns. |
-| `AGENT_TIMEOUT_SECONDS` | Default and maximum 25 seconds, including fallback. |
+| `AGENT_TIMEOUT_SECONDS` | Default and maximum 45 seconds, including fallback. The web route waits longer than this. |
+| `AGENT_REASONING_EFFORT` | `none`, `low` or `medium` for a reasoning model. Leave blank for other models, which reject the setting. |
+| `AI_INPUT_USD_PER_MILLION`, `AI_OUTPUT_USD_PER_MILLION` | List price of the deployed model, used to charge the monthly allowance. |
 
 Host development can use an Entra development credential through `DefaultAzureCredential` or the optional key. Keep actual values in a private environment file or secret manager. The Docker Compose example forwards provider settings only to `api`; a developer using a key should leave `AZURE_CLIENT_ID` blank. Leave endpoint and deployment blank to develop with deterministic responses.
 
 ## Azure prerequisite and IaC
 
 An operator selects an existing Azure OpenAI or Foundry account and creates a model deployment in a region with Responses support and sufficient quota. Model provisioning is intentionally separate: regional model availability, deployment type, capacity, and quota must be chosen for the environment.
+
+`infra/inference.bicep` creates that account and one deployment. An operator runs it by hand; the regular release never creates or changes a model:
+
+```powershell
+az deployment group create --resource-group <group> --template-file infra/inference.bicep --parameters accountName=<name>
+```
+
+It uses a data-zone deployment, so requests are processed in the United States, and turns off key access. Automatic model upgrades are off: when the model nears retirement, change its version here, check the prices in `infra/main.bicep`, and run the smoke check.
 
 Set the subscription deployment parameters `foundryAccountName`, `foundryResourceGroupName`, optional `foundryProjectName`, `azureOpenAIEndpoint`, and `azureOpenAIDeployment`. The default development parameters remain empty until an account is selected. `agentEnabled` provides the deployment-level switch.
 
@@ -37,3 +47,7 @@ The subtle “AI explanation unavailable” state is expected when configuration
 Stop cancels the browser request, propagates cancellation through the BFF, and closes the provider stream. A tool operation already running may finish its bounded calculation in its own session. No model-initiated collection/calendar writes are available.
 
 Official references: [Azure OpenAI Responses API](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses), [v1 API lifecycle](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), and [stable account resource schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts).
+
+## Release check
+
+Each deployment runs `apps/web/e2e/atelier-journey.spec.ts` with the deployment test account. It opens every page, asks Scentinel two short questions, reloads the saved chat and deletes it. The answers and their times are printed in the workflow log. The two questions use a little of the monthly AI allowance on every deployment. A fallback answer passes the check, so read the log after changing the model, its settings or its access.

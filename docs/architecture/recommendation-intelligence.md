@@ -34,7 +34,7 @@ The five surface flags and shadow mode default off. The ranker submits at most 1
 
 Inference has a ten-second ranking HTTP timeout. A durable member-scoped cache claims an input before dispatch, preventing concurrent identical inference. Failed or ambiguous calls retain their maximum reserved charge and return the baseline. The cache key includes candidate inputs, context, profile, prompt, deployment, and surface configuration.
 
-All inference, including advisor turns and optional title interpretation, shares an atomic monthly UTC ledger capped at $25. Integer microdollar reservations precede dispatch; complete usage settles them exactly once. Conservative configurable token price ceilings must cover the deployed model’s actual rates. Application accounting does not cap unrelated Azure consumption or replace Azure billing controls.
+All inference, including advisor turns and optional title interpretation, shares an atomic monthly UTC ledger capped at $5. Integer microdollar reservations precede dispatch; complete usage settles them exactly once. Conservative configurable token price ceilings must cover the deployed model’s actual rates. Application accounting does not cap unrelated Azure consumption or replace Azure billing controls.
 
 See the [Azure deployment runbook](../runbooks/azure-deployment.md) for configuration, the budgeted synthetic smoke test, shadow rollout, and alerts. Model availability, quota, and managed-identity access must be verified before activation. Quality activation additionally requires a reviewed comparison against the baseline; passing deterministic tests alone does not establish AI preference quality.
 

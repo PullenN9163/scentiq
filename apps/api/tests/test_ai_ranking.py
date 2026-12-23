@@ -90,7 +90,7 @@ def test_advisor_budget_failure_prevents_provider_call(session: Session) -> None
     provider = BudgetedProvider(Provider(), session.get_bind(), Settings(AI_MONTHLY_BUDGET_USD=0))
 
     async def run() -> list[dict[str, Any]]:
-        return [item async for item in provider.stream([], [], "member", require_tool=False)]
+        return [item async for item in provider.stream([], [], "member", tool_choice="auto")]
 
     import pytest
 

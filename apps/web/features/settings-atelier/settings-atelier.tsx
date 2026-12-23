@@ -283,7 +283,7 @@ function AccountSection({ me }: { me: Me }) {
   return (
     <div className={styles.form}>
       <div className={styles.readOnly}><span className={styles.fieldLabel}>Email</span><span>{me.email}</span></div>
-      <p className="at-caption">Your collection, wear history, preferences and custom fragrances are stored against your account. Deleting it removes all of them.</p>
+      <p className="at-caption">Your collection, wear history, preferences, custom fragrances and Scentinel chats are stored against your account. Deleting it removes all of them.</p>
       <div><Button variant="text" className={styles.danger} onClick={() => setOpen(true)}>Delete my account</Button></div>
       <Sheet open={open} onOpenChange={setOpen} title="Delete your account?">
         <div className="atelier-legacy-form"><DeleteAccountPanel startConfirming onCancel={() => setOpen(false)} /></div>
