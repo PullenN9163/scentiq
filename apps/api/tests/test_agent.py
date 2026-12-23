@@ -430,6 +430,38 @@ def test_timeout_and_cancellation(session: Session) -> None:
     asyncio.run(cancel())
 
 
+def test_provider_signs_in_with_the_managed_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Uses the real sign-in class: only the token request itself is replaced."""
+    from types import SimpleNamespace
+
+    from azure.identity import DefaultAzureCredential
+
+    from scentiq_api.agent.provider import AzureResponsesProvider
+
+    scopes: list[str] = []
+
+    def get_token(self: DefaultAzureCredential, *requested: str, **_: Any) -> SimpleNamespace:
+        scopes.extend(requested)
+        return SimpleNamespace(token="signed-in")
+
+    monkeypatch.setattr(DefaultAzureCredential, "get_token", get_token)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer signed-in"
+        assert "api-key" not in request.headers
+        return httpx.Response(200, text='data: {"type": "response.completed", "response": {}}\n\n')
+
+    async def run() -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = AzureResponsesProvider(
+                "https://example.openai.azure.com", "model", client_id="identity", client=client
+            )
+            return [event async for event in provider.stream([], [], "member")]
+
+    assert asyncio.run(run())[-1]["type"] == "usage"
+    assert scopes == ["https://ai.azure.com/.default"]
+
+
 def test_provider_v1_stream_uses_minimized_ephemeral_input() -> None:
     from scentiq_api.agent.provider import AzureResponsesProvider
 

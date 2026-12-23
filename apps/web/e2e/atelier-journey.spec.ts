@@ -41,7 +41,10 @@ test("Scentinel answers, remembers, and forgets when asked", async ({ page }) =>
     await expect(answers.last().getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 75_000 });
     await expect(answers.last().getByRole("alert")).toHaveCount(0);
     // The test account's own answer, so a release can be judged on what was actually said.
-    console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${question}\n${await answers.last().innerText()}\n`);
+    const answer = await answers.last().innerText();
+    console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${question}\n${answer}\n`);
+    // The built-in answer is a working page but not a working model, so flag it on the run.
+    if (answer.includes("AI is unavailable")) console.log("::warning title=Scentinel::The AI did not answer. Check model_error in the API's agent_request log.");
   };
   await expect(page.getByRole("group", { name: "Suggested questions" }).getByRole("button").first()).toBeVisible();
   await ask("What should I wear today?", 1);

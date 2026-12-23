@@ -1,11 +1,13 @@
 """Azure OpenAI v1 Responses REST stream; credentials never leave the API."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from functools import lru_cache
 from typing import Any, Literal, Protocol
 
 import httpx
-from azure.identity.aio import DefaultAzureCredential
+from azure.identity import DefaultAzureCredential
 
 from scentiq_api.agent.policy import AGENT_INSTRUCTIONS
 
@@ -15,6 +17,15 @@ ToolChoice = Literal["auto", "required", "none"]
 MAX_OUTPUT_TOKENS = 2400
 # Several compact tool results fit; the monthly allowance is still reserved per request.
 MAX_INPUT_BYTES = 64000
+
+
+TOKEN_SCOPE = "https://ai.azure.com/.default"
+
+
+@lru_cache(maxsize=4)
+def _credential(client_id: str | None) -> DefaultAzureCredential:
+    """One sign-in per identity. It keeps its token until that is close to expiring."""
+    return DefaultAzureCredential(managed_identity_client_id=client_id)
 
 
 class BudgetExhausted(RuntimeError):
@@ -63,11 +74,9 @@ class AzureResponsesProvider:
         if self.api_key:
             headers["api-key"] = self.api_key
         else:
-            async with DefaultAzureCredential(
-                managed_identity_client_id=self.client_id
-            ) as credential:
-                token = await credential.get_token("https://ai.azure.com/.default")
-                headers["Authorization"] = "Bearer " + token.token
+            # The async Azure sign-in needs aiohttp, which the API does not ship.
+            token = await asyncio.to_thread(_credential(self.client_id).get_token, TOKEN_SCOPE)
+            headers["Authorization"] = "Bearer " + token.token
         payload: dict[str, Any] = {
             "model": self.deployment,
             "instructions": AGENT_INSTRUCTIONS,
