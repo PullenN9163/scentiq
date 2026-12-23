@@ -106,6 +106,18 @@ test.describe("Blend Studio spray", () => {
     expect(seen).toEqual([]);
   });
 
+  test("draws the bottle flat, and answers quickly, on a computer without a graphics chip", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter = function (name) { return name === 0x9246 ? "ANGLE (Google, SwiftShader driver)" : real.call(this, name); };
+    });
+    await open(page, "&software");
+    await expect(page.locator("canvas")).toHaveCount(0);
+    const shelf = page.getByRole("list", { name: "Your shelf" }).getByRole("button");
+    for (const index of [0, 1]) await shelf.nth(index).click();
+    await expect(page.getByRole("button", { name: "Why it works" })).toBeVisible({ timeout: 3_000 });
+  });
+
   test("works without WebGL, as a drawing with the same recipe and button", async ({ page }) => {
     await page.addInitScript(() => {
       const real = HTMLCanvasElement.prototype.getContext;

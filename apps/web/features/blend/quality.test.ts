@@ -20,4 +20,11 @@ describe("quality", () => {
     expect(at).toBeGreaterThan(40);
     expect(at).toBeLessThan(150);
   });
+
+  it("steps down when every frame is as long as a pause, but not for a pause now and then", () => {
+    const stuck = new FrameWatch();
+    expect(Array.from({ length: 12 }, () => stuck.frame(1.2)).indexOf(true)).toBe(4);
+    const paused = new FrameWatch();
+    expect(Array.from({ length: 300 }, (_, frame) => paused.frame(frame % 10 === 0 ? 3 : 1 / 60)).some(Boolean)).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bottleDescription, bottleSegments, webglAvailable, wholePercents } from "./bottle-model";
+import { bottleDescription, bottleSegments, wholePercents } from "./bottle-model";
 
 const layers = [
   { id: "a", accord: "woody", sprays: 2 },
@@ -35,11 +35,27 @@ describe("bottle model", () => {
     expect(bottleDescription(stack, layers)).toContain("Anchor 50%");
     expect(bottleDescription(null, layers)).toBe("Cologne bottle");
   });
-  it("tests for WebGL once, and gives the test's context back", () => {
+  /** Asks a fresh copy, since the answer is remembered. */
+  async function ask(driver: string) {
+    vi.resetModules();
+    const { webglAvailable } = await import("./bottle-model");
     const loseContext = vi.fn();
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ getExtension: () => ({ loseContext }) } as never);
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ getExtension: () => ({ loseContext }), getParameter: () => driver } as never);
+    return { webglAvailable, loseContext, getContext };
+  }
+  it("declines a driver that draws on the processor", async () => {
+    for (const driver of ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", "llvmpipe (LLVM 15.0.7, 256 bits)", "Microsoft Basic Render Driver"]) {
+      const { webglAvailable, getContext } = await ask(driver);
+      expect(webglAvailable()).toBe(false);
+      getContext.mockRestore();
+    }
+  });
+  it("tests for WebGL once, and gives the test's context back", async () => {
+    const { webglAvailable, loseContext, getContext } = await ask("ANGLE (Intel, Intel(R) UHD Graphics 630, D3D11)");
     for (let ask = 0; ask < 20; ask += 1) expect(webglAvailable()).toBe(true);
     expect(getContext).toHaveBeenCalledTimes(1);
+    // A browser that would draw on the processor must say no.
+    expect(getContext).toHaveBeenCalledWith("webgl2", { failIfMajorPerformanceCaveat: true });
     expect(loseContext).toHaveBeenCalledTimes(1);
     getContext.mockRestore();
   });

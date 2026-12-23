@@ -22,7 +22,7 @@ Atelier tokens are defined in two files under `apps/web/app/`:
 - `atelier.css` holds the color, shadow, spacing, radius and font-family tokens. Light values sit on `html[data-atelier]`. Dark values apply to `html[data-atelier][data-theme="dark"]` and to any nested element with `data-theme="dark"`. The Blend studio and the dark sections of the public pages use the nested form to stay dark in either appearance.
 - `atelier-base.css` holds the base page styles, the type scale (`at-display-xl`, `at-title`, `at-body`, `at-overline` and the other `at-` classes), the page gutter, focus rings and the reduced-motion rules.
 
-The two type faces, Fraunces for display and Figtree for text, load through `next/font` in the root layout with `display: swap`. Only the weights the type scale uses are loaded.
+The two type faces, Fraunces for display and Figtree for text, are variable files in `apps/web/app/fonts`, loaded through `next/font/local` in the root layout with `display: swap`. A build never asks Google Fonts for them. The extended files, for accented letters beyond Western Europe's, are fetched only when a page shows one.
 
 Components use the tokens by name, for example `var(--ink)`, `var(--surface)` and `var(--accord-woody-field)`. Do not hard-code colors in Atelier components.
 

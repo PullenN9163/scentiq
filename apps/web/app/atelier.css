@@ -1,3 +1,7 @@
+/* Stand-ins with the real faces' measurements, so nothing moves when the fonts arrive. */
+@font-face { font-family: "Fraunces Fallback"; src: local("Times New Roman"); ascent-override: 84.71%; descent-override: 22.09%; line-gap-override: 0%; size-adjust: 115.45%; }
+@font-face { font-family: "Figtree Fallback"; src: local("Arial"); ascent-override: 94.32%; descent-override: 24.82%; line-gap-override: 0%; size-adjust: 100.72%; }
+
 /* ScentIQ Atelier tokens. Generated from reference/tokens.json; the values are the contract.
    Scope: html[data-atelier] (set in app/layout.tsx when the Atelier flag is on).
    Dark applies to html[data-theme="dark"] AND to any nested element with data-theme="dark" (the Blend studio). */
@@ -69,8 +73,8 @@ html[data-atelier] {
   --radius-md: 22px;
   --radius-lg: 28px;
   --radius-pill: 999px;
-  --font-serif: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-figtree), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: var(--font-fraunces-extended, "Fraunces"), var(--font-fraunces), "Fraunces Fallback", Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-figtree-extended, "Figtree"), var(--font-figtree), "Figtree Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 html[data-atelier][data-theme="dark"],
 html[data-atelier] [data-theme="dark"] {

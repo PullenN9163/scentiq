@@ -103,7 +103,8 @@ describe("DiscoverAtelier", () => {
     expect(await screen.findByRole("heading", { name: "Because you own My Bottle" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Blanket" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clean and airy" }));
-    expect(await screen.findByRole("link", { name: "Raindrop" })).toBeInTheDocument();
+    // The old shelf fades out first, which takes longer than the usual second on a busy machine.
+    expect(await screen.findByRole("link", { name: "Raindrop" }, { timeout: 4_000 })).toBeInTheDocument();
   });
 
   it("browses one house, orders it, and comes back", async () => {

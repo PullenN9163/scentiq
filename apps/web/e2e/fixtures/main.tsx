@@ -25,7 +25,7 @@ import {fragranceDetail,fragranceSummary,collectionInsights,discoveryResult} fro
 import type {CollectionItem,Me} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
 import type {WearPlan,WearRecommendation} from "@/types/wear-intelligence";
-import {ATELIER_PAGE_VIEWS,ATELIER_VIEWS,atelierView,enableAtelier} from "./atelier";
+import {ATELIER_PAGE_VIEWS,ATELIER_VIEWS,allowSoftware3d,atelierView,enableAtelier} from "./atelier";
 import "@/app/globals.css";
 
 const params=new URLSearchParams(location.search);
@@ -68,4 +68,5 @@ const publicPage=["landing","sign-in","sign-up","landing-atelier","sign-in-ateli
 const atelierShell=params.get("shell")==="atelier"||ATELIER_PAGE_VIEWS.has(view);
 const atelier=ATELIER_VIEWS.has(view)||atelierShell;
 if(atelier) enableAtelier();
+if(!params.has("software")) allowSoftware3d();
 createRoot(document.getElementById("root")!).render(<ThemeProvider initialPreference={preference}><MotionProvider atelier={atelier}>{publicPage?content:atelierShell?<AtelierShell>{content}</AtelierShell>:atelier?content:<AppShell>{content}</AppShell>}</MotionProvider></ThemeProvider>);
