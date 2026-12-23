@@ -29,11 +29,15 @@ const serviceDoubles={
     return names.map(name=>`export async function ${name}(...args) { ${hooked.has(name)?`return (globalThis.__scentiqFixtures?.${name} ?? (async()=>{throw new Error('Fixture unavailable');}))(...args);`:name==='searchCatalogPage'?'throw new Error("Fixture pagination unavailable");':name==='getWearFeedback'?'return null;':name==='wearRecommendation'?'return {ok:true,data:{id:"fixture-wear"}};':name==='decideRecommendation'?'return {ok:true,data:{}};':name.startsWith('search') || name.startsWith('get')?'return [];':'return {status:"error",message:"Fixture save failed. Your values are preserved.",values:Object.fromEntries(args.find(value=>value instanceof FormData)??[])};'} }`).join('\n');
   },
 };
+// FIXTURE_PORT runs a second copy beside one that is already up, with its own dependency cache.
+const port=Number(process.env.FIXTURE_PORT)||3100;
 const server=await createServer({
-  configFile:false, root:dir, publicDir:path.join(root,'public'), cacheDir:path.join(root,'node_modules/.vite-visual'),
+  configFile:false, root:dir, publicDir:path.join(root,'public'), cacheDir:path.join(root,port===3100?'node_modules/.vite-visual':`node_modules/.vite-visual-${port}`),
+  // Pages read server settings at run time; here they are all unset.
+  define:{'process.env':'({})'},
   plugins:[serviceDoubles,react()],
   resolve:{alias:{'@':root,'next/link':path.join(dir,'next-link.tsx'),'next/image':path.join(dir,'next-image.tsx'),'next/navigation':path.join(dir,'next-navigation.ts'),'@clerk/nextjs':path.join(dir,'clerk.tsx')}},
-  server:{host:'127.0.0.1',port:3100,strictPort:true,fs:{allow:[root]}},
+  server:{host:'127.0.0.1',port,strictPort:true,fs:{allow:[root]}},
 });
 await server.listen();
-console.log('ScentIQ browser fixtures: http://127.0.0.1:3100');
+console.log(`ScentIQ browser fixtures: http://127.0.0.1:${port}`);

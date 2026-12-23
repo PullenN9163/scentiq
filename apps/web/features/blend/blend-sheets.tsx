@@ -132,7 +132,7 @@ export function RatingSheet({ open, onOpenChange, pending, onRate }: { open: boo
   );
 }
 
-/** The cabinet: saved blends as vials. Opening one loads it in the flask. */
+/** The cabinet: saved blends as bottles. Opening one loads it in the flask. */
 export function VaultSheet({ open, onOpenChange, saved }: { open: boolean; onOpenChange: (open: boolean) => void; saved: SavedLayeringStack[] }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Blends" theme="dark">

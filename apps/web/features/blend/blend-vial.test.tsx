@@ -36,6 +36,15 @@ describe("BlendVial vault actions", () => {
     expect(screen.getByText(/Last worn/)).toBeInTheDocument();
   });
 
+  it("draws the studio's bottle with the blend's name on its label", () => {
+    render(<BlendVial stack={stack} />);
+    const bottle = screen.getByTestId("blend-bottle");
+    expect(bottle).toHaveAttribute("aria-hidden", "true");
+    expect(within(bottle).getAllByTestId("flask-liquid")).toHaveLength(1);
+    const lines = [...within(bottle).getByTestId("flask-label").querySelectorAll("text")].map((line) => line.textContent);
+    expect(lines.join(" ")).toBe("Amber Dusk");
+  });
+
   it("renames through renameLayerStack with the trimmed name", async () => {
     const user = userEvent.setup();
     render(<BlendVial stack={stack} />);

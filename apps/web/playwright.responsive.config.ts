@@ -4,6 +4,9 @@ import path from "node:path";
 const artifactRoot = process.env.SCENTIQ_VISUAL_ARTIFACTS
   ?? path.resolve(import.meta.dirname, "../../../artifacts/responsive-apple-devices");
 
+// FIXTURE_PORT moves the fixtures off a busy port.
+const origin = `http://127.0.0.1:${process.env.FIXTURE_PORT || 3100}`;
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "responsive.spec.ts",
@@ -12,12 +15,12 @@ export default defineConfig({
   outputDir: path.join(artifactRoot, "results"),
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3100",
+    baseURL: origin,
     trace: "retain-on-failure",
   },
   webServer: {
     command: "node e2e/fixtures/server.mjs",
-    url: "http://127.0.0.1:3100",
+    url: origin,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },

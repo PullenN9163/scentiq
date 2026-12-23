@@ -1,0 +1,5 @@
+/* Clear glass takes its edge from the ink around it, so it reads on light and dark plates. */
+.glass { fill: var(--glass-fill, color-mix(in srgb, var(--ink) 5%, transparent)); }
+.edge { fill: none; stroke: var(--glass-edge, color-mix(in srgb, var(--ink) 42%, transparent)); stroke-width: 1.25px; }
+.tube { fill: var(--glass-edge, color-mix(in srgb, var(--ink) 42%, transparent)); opacity: 0.45; }
+.name { font-family: var(--font-serif); }

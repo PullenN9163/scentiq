@@ -41,6 +41,24 @@ export const BOTTLE = {
   shoulderPower: 2.4,
 } as const;
 
+/** How far a press pushes the atomizer's head down. */
+export const ACTUATOR_TRAVEL = 0.06;
+
+const COLLAR_TOP = BOTTLE.lipTop + 0.045;
+const HEAD_BOTTOM = COLLAR_TOP + 0.034 + ACTUATOR_TRAVEL + 0.014;
+
+/** The atomizer: a crimped metal collar over the lip, a telescoping stem and a press-button head. */
+export const ATOMIZER = {
+  collarBottom: BOTTLE.lipStart - 0.025,
+  collarTop: COLLAR_TOP,
+  collarRadius: BOTTLE.lipRadius + 0.018,
+  headBottom: HEAD_BOTTOM,
+  headTop: HEAD_BOTTOM + 0.21,
+  headRadius: 0.17,
+  /** The spray's opening, on the side of the head. */
+  nozzle: HEAD_BOTTOM + 0.115,
+} as const;
+
 /** Liquid never rises past this height (just into the shoulder), however full the blend is. */
 export const MAX_LIQUID_Y = BOTTLE.shoulder + 0.1;
 

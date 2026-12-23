@@ -68,7 +68,8 @@ test.describe("Atelier baseline screenshots", () => {
         await expect(page.locator("html")).toHaveAttribute("data-atelier", "true");
         // The 3D bottle takes a moment to appear; a picture without it would prove nothing.
         if (view === "blend") await expect(page.locator("[data-bottle='ready']")).toBeVisible({ timeout: 30000 });
-        await expect(page).toHaveScreenshot(`atelier-${view}-dark-${width}.png`, { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.005 });
+        // The home page is over 9,000 pixels tall, so comparing it takes longer than the default 5 seconds.
+        await expect(page).toHaveScreenshot(`atelier-${view}-dark-${width}.png`, { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.005, timeout: 20000 });
       });
     }
   }

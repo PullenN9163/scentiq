@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/atelier/button";
 import { FragranceRow } from "@/components/atelier/fragrance-row";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
-import { Vial } from "@/components/atelier/vial";
 import type { AgentCard } from "@/features/agent/stream";
+import { BlendBottle } from "@/features/blend/blend-bottle";
 import { accordFor } from "@/lib/accord";
 import { occasionLabel } from "@/lib/calendar";
 import { wearRecommendation } from "@/lib/server/recommendation-actions";
@@ -89,7 +89,7 @@ export function AskResult({ card }: { card: AgentCard }) {
           const score = number(stack.score);
           return (
             <section key={index} className={styles.stack}>
-              <Vial size="sm" layers={members.map(({ item, scent }) => ({ id: scent.id, accord: accordFor(scent), sprays: number(item.suggested_sprays) ?? 1 }))} />
+              <BlendBottle className={styles.stackBottle} layers={members.map(({ item, scent }) => ({ id: scent.id, accord: accordFor(scent), sprays: number(item.suggested_sprays) ?? 1 }))} />
               <div className={styles.stackText}>
                 <span className="at-card-title">{members.map((entry) => entry.scent.name).join(" + ")}</span>
                 <span className="at-caption">
