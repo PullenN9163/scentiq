@@ -146,10 +146,11 @@ describe("Ask result cards", () => {
     expect(screen.getByRole("link", { name: "Open Week" })).toHaveAttribute("href", "/week");
   });
 
-  it("renders layering stacks as a vial with Open in Blend", () => {
+  it("renders layering stacks as a blend bottle with Open in Blend", () => {
     const stack = { mode: "balanced", goal: "warmer", score: 0.78, verdict: "Strong fit", items: [{ fragrance: fragranceSummary({ id: "a", name: "Alpha" }), application_order: 1, suggested_sprays: 2, role: "anchor" }, { fragrance: fragranceSummary({ id: "b", name: "Beta" }), application_order: 2, suggested_sprays: 1, role: "accent" }] };
     render(<AskResult card={{ kind: "layering", data: [stack] }} />);
     expect(screen.getByText("Alpha + Beta")).toBeInTheDocument();
+    expect(screen.getByTestId("blend-bottle")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open in Blend" })).toHaveAttribute("href", "/layering?stack=a%2Cb&mode=balanced&goal=warmer");
   });
 

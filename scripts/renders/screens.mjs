@@ -1,6 +1,7 @@
 // Captures the app screens on the public page from the browser fixtures.
 // Start the fixtures first: node e2e/fixtures/server.mjs (in apps/web). Then, from apps/web:
-//   node ../../scripts/renders/screens.mjs <output folder for PNGs>
+//   node ../../scripts/renders/screens.mjs <output folder for PNGs> [screen names, or "share"]
+// With no names it captures everything. Set BROWSER_CHANNEL=chrome to use an installed Chrome.
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -8,6 +9,9 @@ const require = createRequire(path.join(process.cwd(), "package.json"));
 const { chromium } = require("@playwright/test");
 const out = process.argv[2];
 if (!out) throw new Error("Name an output folder");
+const origin = `http://127.0.0.1:${process.env.FIXTURE_PORT || 3100}`;
+const only = process.argv.slice(3);
+const wanted = (name) => only.length === 0 || only.includes(name);
 
 const SCREENS = {
   collection: "view=collection-atelier",
@@ -20,29 +24,43 @@ const SCREENS = {
 // Phones get their own crop, scrolled to the part worth seeing.
 const PHONE = { blend: { width: 600 }, collection: { scroll: 330 }, discover: { scroll: 250 } };
 
-const browser = await chromium.launch();
+// Desktop shots are all 1600 pixels wide. The studio needs a larger window to show its controls.
+const DESKTOP = { blend: 1440 };
+
+// Photos have loaded and, in the studio, the liquid has poured in and come to rest.
+async function settled(page, name, pause) {
+  await page.waitForFunction(() => [...document.images].every((image) => image.loading === "lazy" || image.complete));
+  if (name === "blend") await page.waitForSelector('[data-bottle="ready"]', { timeout: 30_000 });
+  await page.waitForTimeout(name === "blend" ? 7000 : pause);
+}
+
+const screens = Object.entries(SCREENS).filter(([name]) => wanted(name));
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
 await Promise.all(["light", "dark"].map(async (theme) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 832 }, deviceScaleFactor: 1.25, colorScheme: theme });
-  for (const [name, query] of Object.entries(SCREENS)) {
-    await page.goto(`http://127.0.0.1:3100/?${query}&demo=1&theme=${theme}`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(1800);
+  for (const [name, query] of screens) {
+    const wide = DESKTOP[name] ?? 1280;
+    const page = await browser.newPage({ viewport: { width: wide, height: Math.round(wide * 0.65) }, deviceScaleFactor: 1600 / wide, colorScheme: theme });
+    await page.goto(`${origin}/?${query}&demo=1&theme=${theme}`, { waitUntil: "networkidle" });
+    await settled(page, name, 1800);
     await page.screenshot({ path: path.join(out, `screen-${name}-${theme}.png`) });
+    await page.close();
   }
-  await page.close();
-  for (const [name, query] of Object.entries(SCREENS)) {
+  for (const [name, query] of screens) {
     const { width = 390, scroll = 0 } = PHONE[name] ?? {};
     const phone = await browser.newPage({ viewport: { width, height: Math.round(width * 540 / 390) }, deviceScaleFactor: 780 / width, colorScheme: theme });
-    await phone.goto(`http://127.0.0.1:3100/?${query}&demo=1&theme=${theme}`, { waitUntil: "networkidle" });
+    await phone.goto(`${origin}/?${query}&demo=1&theme=${theme}`, { waitUntil: "networkidle" });
     await phone.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), scroll);
-    await phone.waitForTimeout(1500);
+    await settled(phone, name, 1500);
     await phone.screenshot({ path: path.join(out, `screen-${name}-${theme}-phone.png`) });
     await phone.close();
   }
 }));
 
 // The link preview is the top of the page itself, without its buttons.
-const share = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
-await share.goto("http://127.0.0.1:3100/?view=landing-atelier&theme=dark", { waitUntil: "networkidle" });
-await share.addStyleTag({ content: "header nav, header a:not(:first-child), section:first-of-type a, [data-still] { visibility: hidden !important }" });
-await share.screenshot({ path: path.join(out, "share.png") });
+if (wanted("share")) {
+  const share = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
+  await share.goto(`${origin}/?view=landing-atelier&theme=dark`, { waitUntil: "networkidle" });
+  await share.addStyleTag({ content: "header nav, header a:not(:first-child), section:first-of-type a, [data-still] { visibility: hidden !important }" });
+  await share.screenshot({ path: path.join(out, "share.png") });
+}
 await browser.close();

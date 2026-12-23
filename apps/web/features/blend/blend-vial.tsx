@@ -10,12 +10,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/atelier/button";
 import { Field, TextInput } from "@/components/atelier/field";
 import { Sheet } from "@/components/atelier/sheet";
-import { Vial } from "@/components/atelier/vial";
 import { accordFor } from "@/lib/accord";
 import { cn } from "@/lib/utils";
 import { deleteLayerStack, getLayerStackHistory, logLayerStackWear, renameLayerStack } from "@/lib/server/layering-actions";
 import type { LayeringStackWear, SavedLayeringStack } from "@/types/layering";
 
+import { BlendBottle } from "./blend-bottle";
 import styles from "./blend-vial.module.css";
 
 /** The fragrances of a saved blend, in application order. */
@@ -35,8 +35,8 @@ export function formatWearDate(value: string): string {
 }
 
 /**
- * A saved blend as a vial: stripes follow the spray split, colors follow each
- * fragrance's accord. Opens the blend in the studio; the menu renames,
+ * A saved blend in the studio's bottle, its name on the label and its liquid mixed
+ * from the fragrances by their share of the sprays. Opens the blend in the studio; the menu renames,
  * deletes (with a confirm step), shows the wear history or logs a wear.
  */
 export function BlendVial({ stack, onChanged, onOpen, className }: { stack: SavedLayeringStack; onChanged?: () => void; onOpen?: () => void; className?: string }) {
@@ -83,7 +83,7 @@ export function BlendVial({ stack, onChanged, onOpen, className }: { stack: Save
     <article className={cn(styles.vial, className)} data-testid="blend-vial">
       <Link href={`/layering?saved=${stack.id}`} className={styles.open} onClick={onOpen}>
         <span className={styles.vialArea}>
-          <Vial size="lg" layers={members.map((item) => ({ id: item.fragrance.id, accord: accordFor(item.fragrance), sprays: item.suggested_sprays }))} />
+          <BlendBottle className={styles.bottle} name={stack.name} layers={members.map((item) => ({ id: item.fragrance.id, accord: accordFor(item.fragrance), sprays: item.suggested_sprays }))} />
         </span>
         <span className={cn("at-card-title", styles.name)}>{stack.name}</span>
       </Link>

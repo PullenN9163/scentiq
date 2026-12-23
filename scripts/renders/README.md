@@ -36,6 +36,8 @@ Keep `.venv-renders` and the PNG output out of the repository. Only the WebP fil
    node ../../scripts/renders/screens.mjs OUT
    ```
 
+   Name screens after `OUT` to capture only those, for example `screens.mjs OUT blend`. Set `BROWSER_CHANNEL=chrome` to use an installed Chrome, and `FIXTURE_PORT` on both commands if port 3100 is taken.
+
    Then run the export again.
 
 ## What each image is

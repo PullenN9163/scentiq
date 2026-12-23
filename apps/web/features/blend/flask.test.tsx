@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Flask, mixedColor, surfaceTop, type FlaskLayer } from "./flask";
+import { mixedColor, surfaceTop } from "./blend-bottle";
+import { Flask, type FlaskLayer } from "./flask";
 
 const layers: FlaskLayer[] = [
   { id: "a", accord: "woody", sprays: 2 },

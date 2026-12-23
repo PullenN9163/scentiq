@@ -22,6 +22,7 @@
 .resultLink { justify-self: start; color: var(--accent); font: 500 14px/1.2 var(--font-sans); text-decoration: underline; text-underline-offset: 4px; }
 .resultLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .stack { display: flex; align-items: center; gap: var(--space-3); }
+.stackBottle { width: 28px; height: 56px; flex: none; }
 .stackText { display: grid; min-width: 0; flex: 1; gap: 2px; }
 .list { display: grid; margin: 0; padding: 0; list-style: none; }
 .list li, .plainRow { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; border-bottom: 1px solid var(--line); padding: 8px 0; }

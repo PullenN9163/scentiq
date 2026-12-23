@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 
 import { blendDensity } from "./blend-tint";
-import { BOTTLE, liquidLevel, volumeTable } from "./bottle-geometry";
-import { ACTUATOR_TRAVEL, BottleRig, Conductor, LiquidSim, MistDriver } from "./cologne-engine";
+import { ACTUATOR_TRAVEL, BOTTLE, liquidLevel, volumeTable } from "./bottle-geometry";
+import { BottleRig, Conductor, LiquidSim, MistDriver } from "./cologne-engine";
 import { SprayController } from "./spray-control";
 import { DEFAULT_MIST, MIST_CAPACITY, MistSystem } from "./spray-mist";
 import { seeded } from "./test-random";

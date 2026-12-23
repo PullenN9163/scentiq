@@ -7,9 +7,9 @@ import * as THREE from "three";
 import type { AccordKey } from "@/lib/accord";
 import { blendDensity, throughDepth } from "./blend-tint";
 import { bottleSegments, type BottleLayer, type BottleSegment } from "./bottle-model";
-import { BOTTLE, glassProfile, liquidLevel, liquidProfile, volumeTable, type ProfilePoint } from "./bottle-geometry";
+import { ATOMIZER, BOTTLE, glassProfile, liquidLevel, liquidProfile, volumeTable, type ProfilePoint } from "./bottle-geometry";
 import { drawLabel, LABEL_ARC, LABEL_HEIGHT, LABEL_RADIUS, LABEL_TALL, LABEL_WIDTH, LABEL_Y, type LabelFonts } from "./cologne-label";
-import { ACTUATOR_TRAVEL, BottleRig, Conductor, LiquidSim, MistDriver, NOZZLE_TURN } from "./cologne-engine";
+import { BottleRig, Conductor, LiquidSim, MistDriver, NOZZLE_TURN } from "./cologne-engine";
 import { DIP_TUBE_RADIUS, createLiquidMaterial } from "./liquid-material";
 import { FrameWatch, QUALITY, startingQuality, type Quality } from "./quality";
 import type { SprayController } from "./spray-control";
@@ -19,15 +19,15 @@ const SEGMENTS = 192;
 /** Lift so the whole flacon, pump included, is centred on the origin. */
 const CENTRE = -0.075;
 const FLOOR_Y = BOTTLE.base + CENTRE;
-/** The atomizer: a crimped metal collar over the lip, a telescoping stem and a press-button head. */
-const COLLAR_BOTTOM = BOTTLE.lipStart - 0.025;
-const COLLAR_TOP = BOTTLE.lipTop + 0.045;
-const COLLAR_RADIUS = BOTTLE.lipRadius + 0.018;
-const ACTUATOR_BOTTOM = COLLAR_TOP + 0.034 + ACTUATOR_TRAVEL + 0.014;
-const ACTUATOR_TOP = ACTUATOR_BOTTOM + 0.21;
-const ACTUATOR_RADIUS = 0.17;
-/** The spray's opening, on the side of the head. */
-const NOZZLE_Y = ACTUATOR_BOTTOM + 0.115;
+const {
+  collarBottom: COLLAR_BOTTOM,
+  collarTop: COLLAR_TOP,
+  collarRadius: COLLAR_RADIUS,
+  headBottom: ACTUATOR_BOTTOM,
+  headTop: ACTUATOR_TOP,
+  headRadius: ACTUATOR_RADIUS,
+  nozzle: NOZZLE_Y,
+} = ATOMIZER;
 /** Camera: the height it keeps in view, and how far it looks to the side the mist flies. */
 const VIEW = { fov: 26, height: 3.34, width: 2.5, lift: 0.62, aside: 0.26, narrowAside: 0.5 } as const;
 

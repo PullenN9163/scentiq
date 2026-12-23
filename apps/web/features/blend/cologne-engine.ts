@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { colorDensity, type Density } from "./blend-tint";
-import { BOTTLE, GRAVITY, TiltedCavity, cavityRadiusAt, innerProfile, sloshFrequency } from "./bottle-geometry";
+import { ACTUATOR_TRAVEL, BOTTLE, GRAVITY, TiltedCavity, cavityRadiusAt, innerProfile, sloshFrequency } from "./bottle-geometry";
 import { BUBBLES, PLUMES, createLiquidUniforms, type LiquidUniforms } from "./liquid-material";
 import { WaterSurface, springTo } from "./liquid-physics";
 import type { SprayController } from "./spray-control";
@@ -13,8 +13,6 @@ import { MistSystem } from "./spray-mist";
 
 /** Where the nozzle points, as a turn about the bottle's axis from straight at the viewer. */
 export const NOZZLE_TURN = 0.95;
-/** How far a press pushes the actuator down. */
-export const ACTUATOR_TRAVEL = 0.06;
 /** How quickly the water's motion dies away (1/s): it rocks a few times, then settles. */
 const WATER_DAMPING = 0.6;
 /** Scales the bottle's measured acceleration so a flick reads clearly on a phone-sized bottle. */

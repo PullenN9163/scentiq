@@ -4,7 +4,6 @@
   --ground: #131211;
   --glass-fill: #ffffff0a;
   --glass-edge: #fbf3e680;
-  --glass-cap: #c9cacdcc;
   position: relative;
   display: flex;
   height: 100dvh;
@@ -45,8 +44,6 @@
   mask-composite: intersect;
 }
 .flask { position: absolute; inset: 6% 0 8%; width: 100%; height: 86%; }
-.flaskLiquid { opacity: 0.78; }
-.flaskLabel { font-family: var(--font-serif); }
 .flaskPump { transition: transform 90ms ease-out; }
 .flask[data-spraying="tap"] .flaskPump,
 .flask[data-spraying="hold"] .flaskPump { transform: translateY(4px); }
