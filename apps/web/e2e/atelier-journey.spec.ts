@@ -117,7 +117,6 @@ test("Collection, a fragrance and Discover show real bottles, facts and shelves"
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("bottle-stage")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Notes" })).toBeVisible();
 
   await page.goto("/discover");
   await expect(page.getByTestId("discover-hero")).toBeVisible({ timeout: 45_000 });
@@ -125,4 +124,11 @@ test("Collection, a fragrance and Discover show real bottles, facts and shelves"
   const shelf = page.getByRole("button", { name: "Scroll on" }).first();
   await expect(shelf).toBeVisible({ timeout: 45_000 });
   console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] Discover's first shelf after its lead pick`);
+
+  // A bottle on the member's shelf may have no recorded notes, so its page leaves them out. A mood
+  // is chosen by its accords, so what stands on that shelf always has a character to show.
+  const mood = page.getByRole("region", { name: "Cozy nights in" }).getByTestId("fragrance-card").first();
+  await mood.scrollIntoViewIfNeeded();
+  await mood.getByRole("link").filter({ has: page.locator(".at-card-title") }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Character" })).toBeVisible({ timeout: 30_000 });
 });

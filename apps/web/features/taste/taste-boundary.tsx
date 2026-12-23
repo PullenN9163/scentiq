@@ -1,4 +1,4 @@
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { RetryButton } from "@/features/fragrance/retry-button";
 import { ApiError } from "@/lib/server/api-client";
 import { getCollection, getInsights } from "@/lib/server/queries";
@@ -17,7 +17,7 @@ export async function TasteBoundary() {
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") return <AtelierUnavailable retry={<RetryButton />} />;
-    if (error instanceof ApiError) return <div className="at-page"><AtelierError title="Your taste did not load" message={error.message} retry={<RetryButton />} /></div>;
+    if (error instanceof ApiError) return <AtelierErrorPage title="Your taste did not load" message={error.message} retry={<RetryButton />} />;
     throw error;
   }
   return <TasteView insights={insights} collection={collection} />;

@@ -1,4 +1,4 @@
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { RetryButton } from "@/features/fragrance/retry-button";
 import { ApiError, apiClient } from "@/lib/server/api-client";
 import { safeTimeZone } from "@/lib/calendar";
@@ -48,7 +48,7 @@ export async function WeekBoundary() {
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unauthorized") throw error;
     if (error instanceof ApiError && error.kind === "unavailable") return <AtelierUnavailable retry={<RetryButton />} />;
-    if (error instanceof ApiError) return <div className="at-page"><AtelierError title="Your week did not load" message={error.message} retry={<RetryButton />} /></div>;
+    if (error instanceof ApiError) return <AtelierErrorPage title="Your week did not load" message={error.message} retry={<RetryButton />} />;
     throw error;
   }
   const timeZone = safeTimeZone(plan.timezone || me.preferences.timezone);

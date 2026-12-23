@@ -22,7 +22,7 @@ const SCREENS = {
 };
 
 // Phones get their own crop, scrolled to the part worth seeing.
-const PHONE = { blend: { width: 600 }, collection: { scroll: 330 }, discover: { scroll: 250 } };
+const PHONE = { blend: { width: 600 }, collection: { scroll: 330 }, discover: { scroll: 250 }, taste: { scroll: 290 } };
 
 // Desktop shots are all 1600 pixels wide. The studio needs a larger window to show its controls.
 const DESKTOP = { blend: 1440 };

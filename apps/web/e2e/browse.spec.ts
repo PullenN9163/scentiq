@@ -16,8 +16,7 @@ function problems(page: Page): string[] {
 const small = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main button, main a")].filter((target) => {
   const box = target.getBoundingClientRect();
   if (!box.width || !target.checkVisibility({ opacityProperty: true })) return false;
-  const reach = getComputedStyle(target, "::after");
-  const stretched = reach.content !== "none" && reach.position === "absolute";
+  const stretched = ["::before", "::after"].some((part) => { const reach = getComputedStyle(target, part); return reach.content !== "none" && reach.position === "absolute"; });
   return !stretched && getComputedStyle(target).display !== "inline" && (box.width < 44 || box.height < 43.5);
 }).map((target) => target.getAttribute("aria-label") ?? target.textContent));
 
@@ -94,7 +93,53 @@ test.describe("Fragrance", () => {
   });
 });
 
-for (const view of ["collection-atelier", "discover-atelier", "fragrance"]) {
+test.describe("Week", () => {
+  test("opens a day from the shelf by click and by arrow key", async ({ page }) => {
+    const found = problems(page);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/?view=week-atelier");
+    const days = page.getByRole("listbox", { name: "Days" }).getByRole("option");
+    await expect(days).toHaveCount(7);
+    const name = page.getByTestId("recommendation-hero").getByRole("heading").first();
+    const before = await name.textContent();
+    await days.nth(1).click();
+    await expect(days.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(name).not.toHaveText(before!);
+    await page.keyboard.press("ArrowRight");
+    await expect(days.nth(2)).toHaveAttribute("aria-selected", "true");
+    expect(found).toEqual([]);
+  });
+});
+
+test.describe("Your taste", () => {
+  test("names an accord as the ring or its list is pointed at, and lists its bottles", async ({ page }) => {
+    const found = problems(page);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/?view=insights-atelier");
+    const profile = page.getByRole("region", { name: "Accord profile" });
+    const fresh = profile.getByRole("button", { name: /^Fresh/ });
+    await fresh.hover();
+    await expect(fresh).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["What you reach for", "Overlooked", "Season coverage"]) await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    await fresh.click();
+    await expect(page.getByRole("dialog", { name: "Fresh on your shelf" })).toBeVisible();
+    expect(found).toEqual([]);
+  });
+});
+
+test.describe("Settings", () => {
+  test("a phone goes from the list into a section and back", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?view=settings-atelier");
+    await page.getByRole("button", { name: "Appearance" }).click();
+    await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  });
+});
+
+for (const view of ["collection-atelier", "discover-atelier", "fragrance", "today-atelier", "week-atelier", "insights-atelier", "settings-atelier", "settings-atelier&section=taste", "settings-atelier&section=appearance", "insights-atelier&nothing", "week-atelier&unavailable"]) {
   for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1180, 820], [1440, 1000]]) {
     test(`${view} fits at ${width} px, with room for a finger`, async ({ page }) => {
       await page.setViewportSize({ width, height });

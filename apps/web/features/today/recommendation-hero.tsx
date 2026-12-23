@@ -10,9 +10,9 @@ import { Button } from "@/components/atelier/button";
 import { Chip } from "@/components/atelier/chip";
 import { Field, Select, Stepper, TextInput } from "@/components/atelier/field";
 import { centerOf, effectsReduced, playMist, resolveColor } from "@/components/atelier/mist";
-import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { Sheet } from "@/components/atelier/sheet";
+import { Alcove, AlcoveSkeleton } from "@/features/bottle/alcove";
 import { WearFeedbackDialog } from "@/features/collection/wear-feedback-dialog";
 import { evidenceLabel } from "@/features/recommendations/recommendation-card";
 import { accordFor, accordVars } from "@/lib/accord";
@@ -256,17 +256,17 @@ function HeroContent({
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={fragrance.id}
-            className={styles.identity}
+           
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ ...motionTokens.settle, duration: 0.15 }}
           >
             <p className={cn("at-overline", styles.house)}>{fragrance.brand.name}</p>
-            <Heading id={`${formId}-name`} className={cn("at-display-xl", styles.name)}>
+            <Heading id={`${formId}-name`} className={styles.name}>
               <Link href={`/collection/${fragrance.id}`} className={styles.nameLink}>{fragrance.name}</Link>
             </Heading>
-            {sentence ? <p className={cn("at-body-lg", styles.reason)}>{sentence}</p> : null}
+            {sentence ? <p className={styles.reason}>{sentence}</p> : null}
             <p className={styles.meta}>
               {words.length > 0 ? (
                 <span>
@@ -302,17 +302,15 @@ function HeroContent({
       </div>
       <div className={styles.plateArea}>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={fragrance.id} className={styles.plateMotion} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ ...motionTokens.settle, duration: 0.15 }}>
-            <Link href={`/collection/${fragrance.id}`} className={styles.plateLink} aria-label={`Open ${fragrance.name}`}>
-              <div ref={plate} className={styles.plateBox}>
-                <Plate fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} priority sizes="(max-width: 700px) 90vw, 280px" />
-              </div>
-            </Link>
+          <motion.div key={fragrance.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ ...motionTokens.settle, duration: 0.15 }}>
+            <div ref={plate} className={styles.plateBox}>
+              <Alcove fragrance={plateFragrance(fragrance)} accord={accord} />
+            </div>
           </motion.div>
         </AnimatePresence>
         <button type="button" className={styles.match} onClick={() => setWhyOpen(true)} aria-label={`Match ${Math.round(selected.score)}. Why this pick`}>
           <span>Match</span>
-          <b className="at-numeral">{Math.round(selected.score)}</b>
+          <b>{Math.round(selected.score)}</b>
         </button>
       </div>
 
@@ -363,17 +361,16 @@ function HeroContent({
   );
 }
 
-export function HeroSkeleton() {
+export function HeroSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={styles.skeleton} aria-hidden="true">
+    <div className={cn(styles.hero, compact && styles.compact)} aria-hidden="true">
       <div className={styles.skeletonCopy}>
         <span className="at-skeleton" style={{ width: 180, height: 32 }} />
-        <span className="at-skeleton" style={{ width: "70%", height: 64 }} />
+        <span className="at-skeleton" style={{ width: "70%", height: compact ? 56 : 88 }} />
         <span className="at-skeleton" style={{ width: "85%", height: 18 }} />
-        <span className="at-skeleton" style={{ width: 260, height: 44 }} />
+        <span className="at-skeleton" style={{ width: 260, height: 44, borderRadius: 999 }} />
       </div>
-      <span className={cn("at-skeleton", styles.skeletonPlate)} />
+      <div className={styles.plateArea}><AlcoveSkeleton /></div>
     </div>
   );
 }
-

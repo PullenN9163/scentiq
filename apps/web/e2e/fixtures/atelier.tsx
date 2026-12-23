@@ -21,6 +21,7 @@ import {DiscoverAtelier, DiscoverSkeleton} from "@/features/discover-atelier/dis
 import {discoverFixture} from "./discover";
 import {TasteView} from "@/features/taste/taste-view";
 import {SettingsAtelier} from "@/features/settings-atelier/settings-atelier";
+import {AtelierEmptyPage, AtelierUnavailable} from "@/components/atelier/states";
 import type {SavedLayeringStack} from "@/types/layering";
 import type {WearPlan, WearRecommendation} from "@/types/wear-intelligence";
 import type {WeatherResult} from "@/lib/weather";
@@ -105,6 +106,8 @@ export function atelierView(view: string, fragrances: FragranceSummary[], params
   const known = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
   // `bottle` gives the first fragrance a modeled bottle by code; `nophoto` takes its photo away.
   const shelf = known.map((fragrance, index) => index ? fragrance : {...fragrance, bottle_code: params.get("bottle"), ...(params.has("nophoto") && {image_url: null})});
+  if (params.has("unavailable")) return <AtelierUnavailable retry={<Button variant="outline">Try again</Button>}/>;
+  if (params.has("nothing")) return <AtelierEmptyPage title="Your shelf starts here" action={<Button variant="outline">Add fragrance</Button>}>Add what you own and ScentIQ can describe your taste.</AtelierEmptyPage>;
   switch (view) {
     case "primitives": return <PrimitivesView fragrances={shelf}/>;
     case "today-atelier": return todayFixture(shelf, params);

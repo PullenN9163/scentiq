@@ -53,7 +53,7 @@ Keep `.venv-renders` and the PNG output out of the repository. Only the WebP fil
 | `scentinel` | The Scentinel section |
 | `scentinel-orb`, `scentinel-mark` | The sphere cut out of that photo: Scentinel itself, in the app |
 | `room-<day or night>-<a or b>`, and `-960` | The empty room behind the app's pages. The a and b frames differ only in how the leaves hang |
-| `ledge-<day or night>` | The stone shelf bottles stand on in Collection. Render `ledge:day` and `ledge:night`; the export mirrors it so it repeats without a seam |
+| `ledge-<day or night>` | The stone shelf bottles stand on. Render `ledge:day` and `ledge:night`; the export mirrors it so it repeats without a seam |
 | `share.png` | Link previews |
 
 ## Changing the shelf

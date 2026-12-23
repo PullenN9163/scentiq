@@ -4,7 +4,7 @@ import { ErrorState, LoadingState, UnavailableState } from "@/components/shared/
 import { SettingsView } from "@/features/settings/settings-view";
 import { SettingsAtelier, SettingsSkeleton } from "@/features/settings-atelier/settings-atelier";
 import { sectionFrom } from "@/features/settings-atelier/sections";
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { isAtelierEnabled } from "@/lib/atelier-flag";
 import { ApiError, apiClient } from "@/lib/server/api-client";
 import { getMe } from "@/lib/server/queries";
@@ -44,7 +44,7 @@ async function SettingsBoundary({ searchParams }: { searchParams: SearchParams }
       return isAtelierEnabled() ? <AtelierUnavailable /> : <UnavailableState />;
     }
     if (error instanceof ApiError) {
-      return isAtelierEnabled() ? <div className="at-page"><AtelierError message={error.message} /></div> : <ErrorState message={error.message} />;
+      return isAtelierEnabled() ? <AtelierErrorPage message={error.message} /> : <ErrorState message={error.message} />;
     }
     throw error;
   }

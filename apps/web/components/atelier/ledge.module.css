@@ -1,0 +1,102 @@
+/* A stone shelf. Every spot draws the whole shelf's width, and the last spot in a row covers the
+   others, so the stone runs unbroken however many bottles fit. Spots must not make a stacking
+   context (no transform, opacity or z-index), or their stone would hide the bottles beside them. */
+.ledge {
+  --mm: 1.42px;
+  --stand: calc(178 * var(--mm));
+  --stone: 47px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--space-6) 0;
+  isolation: isolate;
+  overflow-x: clip;
+  /* The stone runs to both edges of the window; the bottles keep to the page. */
+  margin: 0 calc(50% - 50vw);
+  padding: 0 calc(50vw - 50%);
+  list-style: none;
+}
+.spot { position: relative; min-width: 0; }
+.spot::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--stand) - 13px);
+  right: -100vw;
+  left: -100vw;
+  height: var(--stone);
+  background: url("/landing/ledge-day.webp") 50% 0 / auto 100%;
+  box-shadow: 0 14px 20px -14px rgb(60 44 28 / 0.5);
+  pointer-events: none;
+}
+/* The light behind each bottle, in its own color. */
+.spot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(150%, 260px);
+  height: calc(var(--stand) - 13px);
+  background: radial-gradient(50% 62% at 50% 80%, var(--af, transparent), color-mix(in srgb, var(--af, transparent) 45%, transparent) 45%, transparent);
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.85;
+}
+:global(html[data-theme="dark"]) .spot::after { background-image: url("/landing/ledge-night.webp"); box-shadow: 0 16px 24px -14px rgb(0 0 0 / 0.8); }
+:global(html[data-theme="dark"]) .spot::before { background: radial-gradient(50% 62% at 50% 84%, color-mix(in srgb, var(--af, transparent) 42%, transparent), color-mix(in srgb, var(--af, transparent) 14%, transparent) 52%, transparent); }
+:global(html[data-theme="dark"]) .bottle { filter: brightness(0.9); }
+
+/* Signs: room above the bottles, and a line down to the stone where a group begins. */
+.signed { --sign: 58px; }
+.signed .spot { padding-top: var(--sign); }
+.signed .spot::after { top: calc(var(--sign) + var(--stand) - 13px); }
+.signed .spot::before { top: var(--sign); }
+.sign { position: absolute; top: 0; left: 0; z-index: 1; display: block; width: 100%; height: calc(var(--sign) + var(--stand) - 13px); margin: 0; border-left: 1px solid var(--line-strong); padding: 0 6px 0 12px; font: 400 19px/1.15 var(--font-serif); letter-spacing: -0.01em; pointer-events: none; }
+.sign span { color: var(--ink-muted); font: 500 13px/1 var(--font-sans); }
+
+/* The place a bottle stands in, with its foot on the stone. */
+.stand { position: relative; z-index: 1; display: flex; height: var(--stand); align-items: flex-end; justify-content: center; margin-bottom: calc(var(--stone) - 13px + var(--space-3)); }
+.bottle { animation: arrive 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--i) * 38ms); transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 50% 98%; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-14px); } }
+@media (hover: hover) {
+  .spot:hover .bottle { transform: translateY(-9px); }
+  .spot:hover::before { opacity: 1; }
+}
+.spot:focus-within .bottle { transform: translateY(-9px); }
+
+@media (max-width: 699px) {
+  .ledge { --mm: 0.94px; --stone: 34px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) 0; padding-inline: 8px; }
+  .spot::after { top: calc(var(--stand) - 9px); }
+  .signed { --sign: 50px; }
+  .signed .spot::after { top: calc(var(--sign) + var(--stand) - 9px); }
+  .sign { height: calc(var(--sign) + var(--stand) - 9px); padding-left: 8px; font-size: 16px; }
+  .spot::before { height: calc(var(--stand) - 9px); }
+  .stand { margin-bottom: calc(var(--stone) - 9px + var(--space-2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottle { animation: none; transition: none; }
+  .spot:hover .bottle, .spot:focus-within .bottle { transform: none; }
+}
+:global(html[data-effects="reduced"]) .bottle { animation: none; }
+
+/* Days, one place each. On narrow pages they run off the side, on one stone as long as they are. */
+.days { grid-template-columns: repeat(var(--count, 7), minmax(0, 1fr)); }
+@media (max-width: 1099px) {
+  .days {
+    --mm: 1.02px;
+    --stone: 36px;
+    --gutter: var(--page-gutter);
+    --cell: max(112px, calc((100vw - 2 * var(--gutter)) / var(--count, 7)));
+    grid-template-columns: none;
+    grid-auto-columns: var(--cell);
+    grid-auto-flow: column;
+    overflow: auto hidden;
+    padding: 0 var(--gutter) var(--space-1);
+    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .days .spot { scroll-snap-align: start; }
+  .days .spot:first-child::after { right: auto; left: calc(var(--gutter) * -1); width: calc(var(--cell) * var(--count, 7) + 2 * var(--gutter)); }
+  .days .spot:not(:first-child)::after { content: none; }
+  .days .spot::before { width: 150%; }
+}
