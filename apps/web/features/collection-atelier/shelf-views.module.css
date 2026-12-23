@@ -1,0 +1,153 @@
+/* A stone shelf. Every spot draws the whole shelf's width, and the last spot in a row covers the
+   others, so the stone runs unbroken however many bottles fit. Spots must not make a stacking
+   context (no transform, opacity or z-index), or their stone would hide the bottles beside them. */
+.ledge {
+  --mm: 1.42px;
+  --stand: calc(178 * var(--mm));
+  --stone: 47px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--space-6) 0;
+  isolation: isolate;
+  overflow-x: clip;
+  /* The stone runs to both edges of the window; the bottles keep to the page. */
+  margin: 0 calc(50% - 50vw);
+  padding: 0 calc(50vw - 50%);
+  list-style: none;
+}
+.spot { position: relative; min-width: 0; }
+.spot::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--stand) - 13px);
+  right: -100vw;
+  left: -100vw;
+  height: var(--stone);
+  background: url("/landing/ledge-day.webp") 50% 0 / auto 100%;
+  box-shadow: 0 14px 20px -14px rgb(60 44 28 / 0.5);
+  pointer-events: none;
+}
+/* The light behind each bottle, in its own color. */
+.spot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(150%, 260px);
+  height: calc(var(--stand) - 13px);
+  background: radial-gradient(50% 62% at 50% 80%, var(--af, transparent), color-mix(in srgb, var(--af, transparent) 45%, transparent) 45%, transparent);
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.85;
+}
+:global(html[data-theme="dark"]) .spot::after { background-image: url("/landing/ledge-night.webp"); box-shadow: 0 16px 24px -14px rgb(0 0 0 / 0.8); }
+:global(html[data-theme="dark"]) .spot::before { background: radial-gradient(50% 62% at 50% 84%, color-mix(in srgb, var(--af, transparent) 42%, transparent), color-mix(in srgb, var(--af, transparent) 14%, transparent) 52%, transparent); }
+:global(html[data-theme="dark"]) .bottle { filter: brightness(0.9); }
+
+/* Signs: room above the bottles, and a line down to the stone where a group begins. */
+.signed { --sign: 58px; }
+.signed .spot { padding-top: var(--sign); }
+.signed .spot::after { top: calc(var(--sign) + var(--stand) - 13px); }
+.signed .spot::before { top: var(--sign); }
+.shared { display: contents; list-style: none; }
+.sign { position: absolute; top: 0; left: 0; z-index: 1; display: block; width: 100%; height: calc(var(--sign) + var(--stand) - 13px); margin: 0; border-left: 1px solid var(--line-strong); padding: 0 6px 0 12px; font: 400 19px/1.15 var(--font-serif); letter-spacing: -0.01em; pointer-events: none; }
+.sign span { color: var(--ink-muted); font: 500 13px/1 var(--font-sans); }
+
+.standing { height: 100%; }
+.stand { position: relative; display: flex; height: var(--stand); align-items: flex-end; justify-content: center; margin-bottom: calc(var(--stone) - 13px + var(--space-3)); }
+.standing :global(.at-card-title), .standing :global(.at-caption) { position: relative; z-index: 1; padding-inline: 8px; text-align: center; }
+.standing :global(.at-card-title) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* A narrow place on the shelf wraps its status instead of cutting it. */
+.standing :global(.at-caption) { overflow: visible; white-space: normal; text-wrap: balance; }
+.bottle { animation: arrive 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--i) * 38ms); transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 50% 98%; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-14px); } }
+@media (hover: hover) {
+  .spot:hover .bottle { transform: translateY(-9px); }
+  .spot:hover::before { opacity: 1; }
+}
+.spot:focus-within .bottle { transform: translateY(-9px); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--space-6) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.grid > li { min-width: 0; animation: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes settle { from { opacity: 0; } }
+
+.level { display: grid; gap: 5px; margin-top: 4px; }
+.meter { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.meter i { display: block; height: 100%; border-radius: 2px; background: var(--ink); transform: scaleX(var(--level)); transform-origin: 0 50%; }
+.meter[data-low="true"] i { background: var(--warning); }
+
+.list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 2.2fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.1fr) 226px;
+  align-items: center;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.rowPlate { width: 56px; height: 68px; border-radius: var(--radius-xs); }
+.rowName { display: grid; min-width: 0; gap: 2px; }
+.rowName :global(.at-caption) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowLink { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.rowLink::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-sm); }
+.rowLink:focus-visible { outline: none; }
+.rowLink:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rowAccord { display: flex; align-items: center; gap: 8px; }
+.rowAccord i { width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.rowActions { position: relative; z-index: 1; display: flex; justify-content: flex-end; gap: 2px; }
+.rowActions button, .rowLayer {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0 14px;
+  background: none;
+  color: var(--ink);
+  font: 500 14px/1.2 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rowActions button:focus-visible, .rowLayer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rowActions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.rowRating svg { width: 16px; height: 16px; stroke-width: 1.6; }
+.rowRating svg[data-on="true"] { fill: currentColor; }
+@media (hover: hover) {
+  .row:hover .rowPlate { transform: scale(1.05); }
+  .rowPlate { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .rowActions button:hover, .rowLayer:hover { background: var(--surface-sunken); }
+}
+
+@media (max-width: 1099px) {
+  .row { grid-template-columns: 56px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.1fr) 226px; }
+  .rowAccord { display: none; }
+}
+@media (max-width: 699px) {
+  .ledge { --mm: 0.94px; --stone: 34px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) 0; padding-inline: 8px; }
+  .spot::after { top: calc(var(--stand) - 9px); }
+  .signed { --sign: 50px; }
+  .signed .spot::after { top: calc(var(--sign) + var(--stand) - 9px); }
+  .sign { height: calc(var(--sign) + var(--stand) - 9px); padding-left: 8px; font-size: 16px; }
+  .spot::before { height: calc(var(--stand) - 9px); }
+  .stand { margin-bottom: calc(var(--stone) - 9px + var(--space-2)); }
+  .standing :global(.at-card-title) { font-size: 15px; line-height: 1.2; }
+  .standing :global(.at-card-title), .standing :global(.at-caption) { padding-inline: 5px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
+  .row { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 2px var(--space-3); }
+  .rowPlate { grid-row: 1 / span 2; }
+  .rowLevel { grid-column: 2; }
+  .rowWorn, .rowLayer { display: none; }
+  .rowActions { grid-column: 3; grid-row: 1 / span 2; }
+  .rowActions button { padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottle, .grid > li { animation: none; transition: none; }
+  .spot:hover .bottle, .spot:focus-within .bottle, .row:hover .rowPlate { transform: none; }
+}
+:global(html[data-effects="reduced"]) .bottle, :global(html[data-effects="reduced"]) .grid > li { animation: none; }

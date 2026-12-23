@@ -70,7 +70,7 @@ async function LegacyDetail({ search, fragranceId, back }: { search: boolean; fr
   </>;
 }
 
-async function LayersFor({ anchorId }: { anchorId: string }) {
+async function LayersFor({ anchorId, variant }: { anchorId: string; variant: "page" | "sheet" }) {
   let suggestions: LayeringStackSuggestion[];
   try {
     suggestions = (await getLayeringIntelligence({ anchorId })).suggestions;
@@ -78,14 +78,16 @@ async function LayersFor({ anchorId }: { anchorId: string }) {
     if (error instanceof ApiError && error.kind === "unauthorized") throw error;
     return null;
   }
-  return <LayersWellWith anchorId={anchorId} suggestions={suggestions} />;
+  return <LayersWellWith anchorId={anchorId} suggestions={suggestions} heading={variant === "page" ? "h2" : "h3"} />;
 }
 
 async function AtelierDetail({ search, fragranceId, variant, back }: { search: boolean; fragranceId: string; variant: "page" | "sheet"; back?: { href: string; label: string } }) {
   const data = await load(fragranceId);
   if ("failure" in data) {
-    if (data.failure === "unavailable" && variant === "page") return <AtelierUnavailable retry={<RetryButton />} />;
-    return <AtelierError title="This fragrance did not load" message={data.message} retry={<RetryButton />} />;
+    const failure = data.failure === "unavailable" && variant === "page"
+      ? <AtelierUnavailable retry={<RetryButton />} />
+      : <AtelierError title="This fragrance did not load" message={data.message} retry={<RetryButton />} />;
+    return variant === "page" ? <div className="at-page">{failure}</div> : failure;
   }
   return (
     <>
@@ -95,7 +97,7 @@ async function AtelierDetail({ search, fragranceId, variant, back }: { search: b
         variant={variant}
         back={back}
         // Only a fragrance you own can anchor a blend, so asking about any other one is a wasted request.
-        layersWell={data.collection_item?.status === "owned" ? <Suspense fallback={<LayersWellWithSkeleton />}><LayersFor anchorId={data.fragrance.id} /></Suspense> : undefined}
+        layersWell={data.collection_item?.status === "owned" ? <Suspense fallback={<LayersWellWithSkeleton />}><LayersFor anchorId={data.fragrance.id} variant={variant} /></Suspense> : undefined}
       />
     </>
   );
@@ -112,11 +114,9 @@ export function FragrancePageRoute({ fragranceId, query, atelier }: { fragranceI
     );
   }
   return (
-    <div className="at-page">
-      <Suspense fallback={<FragranceSkeleton />}>
+      <Suspense fallback={<FragranceSkeleton variant="page" />}>
         <AtelierDetail search={isDiscoverSearch(query)} fragranceId={fragranceId} variant="page" back={{ href: back.href, label: back.label.replace("Back to collection", "Collection").replace("Back to Discover", "Discover") }} />
       </Suspense>
-    </div>
   );
 }
 

@@ -57,6 +57,16 @@ for path in source.glob("room-*.png"):
     save(Image.open(path), f"{path.stem}.webp", 72, 1920)
     save(Image.open(path), f"{path.stem}-960.webp", 70, 960)
 
+# The shelf the member's own bottles stand on, cut out so any wall can be behind it. Its mirror
+# image follows it, so it repeats without a seam.
+for path in source.glob("ledge-*.png"):
+    ledge = Image.open(path).convert("RGBA")
+    ledge = ledge.crop(ledge.getbbox())
+    strip = Image.new("RGBA", (ledge.width * 2, ledge.height))
+    strip.paste(ledge, (0, 0))
+    strip.paste(ledge.transpose(Image.FLIP_LEFT_RIGHT), (ledge.width, 0))
+    strip.save(target / f"{path.stem}.webp", quality=74, method=6)
+
 STILLS = {
     "hero": {"still": [0.05, 1, 0.25, 0, 0], "lit": [0.8, 0.9, 0.8, 0.9, 0.8]},
     "hero-phone": {"still": [0, 0.3, 1, 0.25, 0], "lit": [0.8, 0.9, 0.8, 0.9, 0.8]},

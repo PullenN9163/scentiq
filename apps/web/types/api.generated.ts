@@ -371,6 +371,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery-shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discovery Shelves */
+        get: operations["discovery_shelves_api_v1_discovery_shelves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -1601,6 +1618,8 @@ export interface components {
         };
         /** CollectionItemResponse */
         CollectionItemResponse: {
+            /** Best Season */
+            best_season?: ("spring" | "summer" | "fall" | "winter") | null;
             /** Bottle Size Ml */
             bottle_size_ml: number | null;
             /** Custom Longevity */
@@ -1613,6 +1632,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Last Worn At */
+            last_worn_at?: string | null;
             /**
              * Ownership Type
              * @enum {string}
@@ -1631,6 +1652,11 @@ export interface components {
             status: "owned" | "wishlist" | "finished" | "sold";
             /** User Rating */
             user_rating: number | null;
+            /**
+             * Wear Count
+             * @default 0
+             */
+            wear_count: number;
         };
         /**
          * CollectionItemUpdateRequest
@@ -1785,6 +1811,17 @@ export interface components {
             season_fit?: number | null;
             /** Taste Match */
             taste_match: number;
+        };
+        /** DiscoveryShelvesResponse */
+        DiscoveryShelvesResponse: {
+            /** Houses */
+            houses: components["schemas"]["HouseTile"][];
+            /** Like */
+            like: components["schemas"]["LikeShelf"][];
+            /** Moods */
+            moods: components["schemas"]["MoodShelf"][];
+            /** Notes */
+            notes: components["schemas"]["NoteTile"][];
         };
         /** ForecastDay */
         ForecastDay: {
@@ -1947,6 +1984,16 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HouseTile */
+        HouseTile: {
+            cover: components["schemas"]["FragranceSummary"];
+            /** Fragrances */
+            fragrances: number;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
         };
         /** InteractionEventBatch */
         InteractionEventBatch: {
@@ -2262,6 +2309,15 @@ export interface components {
             /** Swaps */
             swaps: components["schemas"]["LayeringSwap"][];
         };
+        /**
+         * LikeShelf
+         * @description What people say a bottle on the member's shelf reminds them of.
+         */
+        LikeShelf: {
+            /** Items */
+            items: components["schemas"]["FragranceSummary"][];
+            owned: components["schemas"]["FragranceSummary"];
+        };
         /** MeResponse */
         MeResponse: {
             /**
@@ -2289,6 +2345,17 @@ export interface components {
         MeUpdateRequest: {
             /** Display Name */
             display_name: string;
+        };
+        /** MoodShelf */
+        MoodShelf: {
+            /** Blurb */
+            blurb: string;
+            /** Items */
+            items: components["schemas"]["FragranceSummary"][];
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
         };
         /** MostWornEntry */
         MostWornEntry: {
@@ -2338,6 +2405,13 @@ export interface components {
             stage: "top" | "middle" | "base" | "general";
             /** Weight */
             weight?: number | null;
+        };
+        /** NoteTile */
+        NoteTile: {
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
         };
         /** OAuthCallbackRequest */
         OAuthCallbackRequest: {
@@ -3910,6 +3984,37 @@ export interface operations {
             };
         };
     };
+    discovery_shelves_api_v1_discovery_shelves_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryShelvesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     record_events_api_v1_events_post: {
         parameters: {
             query?: never;
@@ -3955,6 +4060,9 @@ export interface operations {
                 family?: string | null;
                 season?: ("spring" | "summer" | "fall" | "winter") | null;
                 accord?: string | null;
+                house?: string | null;
+                note?: string | null;
+                minimum_value?: number | null;
                 sort?: "relevance" | "popular" | "rating" | "name";
             };
             header?: {

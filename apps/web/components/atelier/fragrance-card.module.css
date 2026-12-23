@@ -33,6 +33,10 @@
 .open:focus-visible { outline: none; }
 .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Whoever stands the bottle decides how tall its place is and what it stands on. */
+.stand { position: relative; z-index: 1; }
+.stand .quick { justify-content: center; flex-wrap: wrap; right: 0; left: 0; }
+
 .corner { position: absolute; top: 6px; right: 6px; z-index: 3; }
 
 .quick {
@@ -64,6 +68,8 @@
   text-decoration: none;
   cursor: pointer;
 }
+.quickButton[data-icon] { width: 44px; flex: none; padding: 0; }
+.quickButton svg { width: 18px; height: 18px; stroke-width: 1.75; }
 .quickButton:active { transform: scale(0.97); }
 .quickButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .quickButton:disabled { opacity: 0.45; cursor: not-allowed; }

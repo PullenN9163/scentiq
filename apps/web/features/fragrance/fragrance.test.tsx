@@ -10,6 +10,7 @@ import type { LayeringStackSuggestion } from "@/types/layering";
 import { actionsFor, ownershipOf } from "./fragrance-actions";
 import { FragranceContent } from "./fragrance-content";
 import { notesByStage, personalLine, weeklyWears } from "./fragrance-copy";
+import { dayShare, performanceScales, seasonBars, seasonLine } from "./fragrance-facts";
 import { FragranceListProvider, useRegisterFragranceList } from "./fragrance-list-context";
 import { FragranceSheetFrame } from "./fragrance-sheet-frame";
 import { layeringPartners } from "./layers-well-with";
@@ -184,6 +185,31 @@ describe("sheet stepping", () => {
 describe("helpers", () => {
   it("groups notes and skips empty stages", () => {
     expect(notesByStage([{ id: "1", name: "Musk", slug: "m", stage: "base", weight: null }])).toEqual([{ label: "Base", notes: ["Musk"] }]);
+  });
+
+  it("counts every wear, not only the ones the page carries", () => {
+    const now = new Date("2026-11-14T12:00:00Z");
+    const wear = { id: "w", collection_item_id: "i", fragrance_id: "f", fragrance_name: "", brand_name: "", worn_at: "2026-11-12T12:00:00Z", sprays: null, occasion: null, setting: null, notes: null };
+    expect(personalLine(fragrance, { ...owned, wear_count: 140 }, [wear], now)).toBe("Worn 140 times, last 2 days ago.");
+  });
+
+  it("puts votes on scales, and leaves out scales too few people voted on", () => {
+    const community = { ...fragrance.community!, longevity_average: 4.2, sillage_average: 1, price_value_average: 3, price_value_votes: 2 };
+    const scales = performanceScales(community);
+    expect(scales.map(({ key, word }) => [key, word])).toEqual([["longevity", "Long lasting"], ["sillage", "Stays on the skin"], ["leans", "Unisex"]]);
+    expect(scales[0].at).toBeCloseTo(0.8);
+    expect(scales[1].at).toBe(0);
+    expect(performanceScales(null)).toEqual([]);
+    expect(dayShare(community)).toBe(0.8);
+    expect(dayShare({ ...community, day_votes: 1, night_votes: 1 })).toBeNull();
+  });
+
+  it("measures seasons against the strongest", () => {
+    const bars = seasonBars([{ season: "winter", weight: 1 }, { season: "fall", weight: 0.92 }, { season: "spring", weight: 0.4 }]);
+    expect(bars.map(({ season, share, strong }) => [season, share, strong])).toEqual([["spring", 0.4, false], ["summer", 0, false], ["fall", 0.92, true], ["winter", 1, true]]);
+    expect(seasonLine(bars)).toBe("Best in fall and winter");
+    expect(seasonLine(seasonBars([{ season: "spring", weight: 1 }, { season: "summer", weight: 1 }, { season: "fall", weight: 1 }, { season: "winter", weight: 1 }]))).toBe("Good all year");
+    expect(seasonBars([])).toEqual([]);
   });
 
   it("buckets wears into twelve weeks", () => {

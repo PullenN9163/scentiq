@@ -20,7 +20,11 @@ const [out, fonts, ...wanted] = process.argv.slice(2).filter((argument) => argum
 if (!out || !fonts) throw new Error("Usage: build.mjs OUT FONTS [slug ...]");
 mkdirSync(out, { recursive: true });
 const DESIGNS = houses
-  ? Object.fromEntries(HOUSE_SHAPES.flatMap((shape) => Object.keys(LIQUIDS).map((accord) => [`${shape} ${accord}`, houseBottle(shape, accord)])))
+  ? Object.fromEntries(HOUSE_SHAPES.flatMap((shape) => [
+      ...Object.keys(LIQUIDS).map((accord) => [`${shape} ${accord}`, houseBottle(shape, accord)]),
+      // The glass alone, which shows above the liquid in a bottle that has been used.
+      [`${shape} empty`, { ...houseBottle(shape, "neutral"), liquid: undefined }],
+    ]))
   : (await import("./designs/index.ts")).DESIGNS;
 
 const FAMILIES = ["serif", "didone", "sans", "wide", "condensed", "bold", "script", "slab", "type", "arabic"];

@@ -5,11 +5,11 @@ Every bottle in the app is written down once, in millimetres, as a `BottleSpec` 
 - **Matched** bottles follow a real one. Their proportions are judged from photos and marked `estimated`; `measured` is only for published sizes. Lettering uses open fonts that look alike.
 - **House** bottles are ScentIQ's own, unbranded. Every other fragrance gets one: the house picks the glass, the leading accord picks the liquid (`apps/web/features/bottle/generated.ts`).
 
-None of these tools are project dependencies. Rendering needs Blender's Python module and packing needs Pillow:
+None of these tools are project dependencies. Rendering needs Blender's Python module; packing needs numpy and Pillow:
 
 ```sh
 uv venv -p 3.13 .venv-renders
-uv pip install -p .venv-renders bpy==5.1.2 pillow
+uv pip install -p .venv-renders bpy==5.1.2 numpy pillow
 ```
 
 Keep meshes, PNG output, matched pictures and the matched designs (`scripts/bottles/designs/`) out of the repository. Only the house bottles and their pictures are committed, and `--houses` builds those without the designs.
@@ -18,10 +18,16 @@ Keep meshes, PNG output, matched pictures and the matched designs (`scripts/bott
 
 `FONTS` is a folder with one `.ttf` for each kind of lettering in `spec.ts`, named after it (`serif.ttf`, `script.ttf` and so on).
 
-1. **Build** triangles and label art. Needs Node 24 or later. Leave the names out to build everything.
+1. **Build** triangles and label art. Needs Node 24 or later. Leave the names out to build everything. `--houses` also builds each house bottle standing empty, which the app shows through to when a bottle is part used.
 
    ```sh
    node scripts/bottles/build.mjs MESHES FONTS [--houses] [slug ...]
+   ```
+
+   The Blend Studio's bottle has its own script. It writes the bottle with two liquids, so step 3 can work out a mask that lets the app pour any color.
+
+   ```sh
+   node scripts/bottles/blend.mjs MESHES
    ```
 
 2. **Render** cut-out pictures. Up-to-date pictures are skipped unless you name them. Add `--samples 16 --height 440` for a draft in seconds.

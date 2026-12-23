@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { Plate } from "@/components/atelier/plate";
+import { plateFragrance } from "@/components/atelier/plate-fragrance";
+import { accordFor } from "@/lib/accord";
 import type { FragranceSummary } from "@/types/api";
 import { detailHref } from "../discover-atelier/discover-copy";
 import styles from "./catalog-input.module.css";
 
-export function CatalogInput({ query, matches, label, className, onChange, onEnter, children }: {
+export function CatalogInput({ query, matches, label, className, pictures = false, onChange, onEnter, children }: {
   query: string;
   matches: FragranceSummary[];
   label: string;
   className: string;
+  /** Show each suggestion's bottle. */
+  pictures?: boolean;
   onChange?: (value: string) => void;
   onEnter?: () => void;
   children?: ReactNode;
@@ -19,7 +24,7 @@ export function CatalogInput({ query, matches, label, className, onChange, onEnt
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const options = matches.slice(0, 5);
+  const options = matches.slice(0, pictures ? 6 : 5);
   const expanded = open && !!query.trim() && options.length > 0;
   function close() {
     setOpen(false);
@@ -66,9 +71,10 @@ export function CatalogInput({ query, matches, label, className, onChange, onEnt
       {expanded && (
         <div className={styles.list} id={id} role="listbox" aria-label="Suggested fragrances">
           {options.map((item, index) => (
-            <Link key={item.id} id={`${id}-${index}`} role="option" tabIndex={-1}
+            <Link key={item.id} id={`${id}-${index}`} className={pictures ? styles.pictured : undefined} role="option" tabIndex={-1}
               aria-selected={active === index} href={detailHref(item.id, query)} prefetch={false}
               onMouseDown={(event) => event.preventDefault()} onClick={close}>
+              {pictures ? <Plate fragrance={plateFragrance(item)} accord={accordFor(item)} className={styles.picture} decorative compact sizes="48px" /> : null}
               <strong>{item.name}</strong>
               <span>{item.brand.name}{item.concentration && ` · ${item.concentration.replaceAll("_", " ")}`}</span>
             </Link>

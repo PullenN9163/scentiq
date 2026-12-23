@@ -7,7 +7,7 @@ import type { CollectionItem } from "@/types/api";
 import type { SavedLayeringStack } from "@/types/layering";
 
 import { CollectionAtelier } from "./collection-atelier";
-import { DEFAULT_FILTERS, accordsPresent, applyFilters, segmentItems, statusLine } from "./collection-filters";
+import { DEFAULT_FILTERS, accordsPresent, applyFilters, groupItems, segmentItems, shelfStats, statusLine, wornLine } from "./collection-filters";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/collection" }));
 const server = vi.hoisted(() => ({ updateCollectionItem: vi.fn(), addToCollection: vi.fn(), createCustomFragrance: vi.fn(), searchCatalogPage: vi.fn(), logWear: vi.fn() }));
@@ -40,6 +40,8 @@ function stack(): SavedLayeringStack {
 }
 
 beforeEach(() => {
+  const kept = new Map([["scentiq-shelf", "{}"]]);
+  vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } });
   server.updateCollectionItem.mockResolvedValue({ status: "success", message: "ok" });
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -78,6 +80,36 @@ describe("collection filters", () => {
     expect(statusLine(shelf[4])).toBe("Finished");
     expect(statusLine(shelf[0])).toBeNull();
     expect(statusLine({ ...shelf[0], bottle_size_ml: null })).toBeNull();
+  });
+
+  const NOW = Date.parse("2026-11-14T12:00:00Z");
+  const worn = [
+    item("Daily", { wear_count: 20, last_worn_at: "2026-11-12T09:00:00Z", best_season: "winter" }, "Fresh", "Alpha"),
+    item("Sometimes", { wear_count: 4, last_worn_at: "2026-10-01T09:00:00Z", best_season: "summer", remaining_ml: null }, "Woody", "Beta"),
+    item("Never", {}, "Woody", "Alpha"),
+  ];
+
+  it("groups by accord, house, season and last worn, in a sensible order", () => {
+    const labels = (group: Parameters<typeof groupItems>[1]) => groupItems(worn, group, NOW).map(({ label, items }) => [label, items.length]);
+    expect(labels("none")).toEqual([["", 3]]);
+    expect(labels("accord")).toEqual([["Woody", 2], ["Fresh", 1]]);
+    expect(labels("house")).toEqual([["Alpha", 2], ["Beta", 1]]);
+    expect(labels("season")).toEqual([["Best in summer", 1], ["Best in winter", 1], ["Season not recorded", 1]]);
+    expect(labels("worn")).toEqual([["Worn this week", 1], ["Worn in the last three months", 1], ["Not worn yet", 1]]);
+    expect(groupItems([], "none", NOW)).toEqual([]);
+  });
+
+  it("sorts by last and most worn, and finds the ones resting", () => {
+    const names = (filters: Partial<typeof DEFAULT_FILTERS>) => applyFilters(worn, { ...DEFAULT_FILTERS, ...filters }, NOW).map((entry) => entry.fragrance.name);
+    expect(names({ sort: "recent" })).toEqual(["Daily", "Sometimes", "Never"]);
+    expect(names({ sort: "most" })).toEqual(["Daily", "Sometimes", "Never"]);
+    expect(names({ resting: true, sort: "name" })).toEqual(["Never", "Sometimes"]);
+    expect(wornLine(worn[2], NOW)).toBe("Not worn yet");
+  });
+
+  it("adds up the shelf from what was recorded", () => {
+    expect(shelfStats(worn, NOW)).toEqual({ bottles: 3, houses: 2, ml: 100, measured: 2, wears: 24, favorite: "Daily", resting: 2 });
+    expect(shelfStats([], NOW)).toMatchObject({ bottles: 0, ml: null, favorite: null });
   });
 });
 
@@ -163,4 +195,38 @@ describe("CollectionAtelier", () => {
     expect(screen.queryByRole("link", { name: "Your taste" })).not.toBeInTheDocument();
   });
 
+  it("arranges the shelf, switches layout, and remembers both", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderCollection();
+    await user.click(screen.getByRole("button", { name: "Arrange. Sorted by Highest rated" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Accord" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /^Woody 1$/ })).toBeInTheDocument();
+    expect(screen.getAllByTestId("fragrance-card")).toHaveLength(4);
+    await user.click(screen.getByRole("button", { name: "List view" }));
+    expect(screen.getAllByTestId("shelf-row")).toHaveLength(4);
+    unmount();
+    renderCollection();
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByTestId("shelf-row")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: /grouped by Accord/ })).toBeInTheDocument();
+  });
+
+  it("shows how much is left in words, beside each bottle in the list", async () => {
+    const user = userEvent.setup();
+    renderCollection();
+    await user.click(screen.getByRole("button", { name: "List view" }));
+    expect(screen.getByText("5 of 100 ml left")).toBeInTheDocument();
+    expect(screen.getAllByText("Not worn yet")).toHaveLength(4);
+  });
+
+  it("rates a bottle with stars", async () => {
+    const user = userEvent.setup();
+    renderCollection();
+    await user.click(within(screen.getAllByTestId("fragrance-card")[3]).getByRole("button", { name: "Rate it" }));
+    const sheet = await screen.findByRole("dialog", { name: /Unrated/ });
+    await user.click(within(sheet).getByRole("button", { name: /^4 of 5/ }));
+    await user.click(within(sheet).getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(server.updateCollectionItem).toHaveBeenCalled());
+    expect((server.updateCollectionItem.mock.calls[0][1] as FormData).get("user_rating")).toBe("4");
+  });
 });

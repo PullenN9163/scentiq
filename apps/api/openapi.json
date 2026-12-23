@@ -1505,6 +1505,23 @@
       },
       "CollectionItemResponse": {
         "properties": {
+          "best_season": {
+            "anyOf": [
+              {
+                "enum": [
+                  "spring",
+                  "summer",
+                  "fall",
+                  "winter"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Season"
+          },
           "bottle_size_ml": {
             "anyOf": [
               {
@@ -1550,6 +1567,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "last_worn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Worn At"
           },
           "ownership_type": {
             "enum": [
@@ -1614,6 +1643,11 @@
               }
             ],
             "title": "User Rating"
+          },
+          "wear_count": {
+            "default": 0,
+            "title": "Wear Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -2225,6 +2259,46 @@
           "score"
         ],
         "title": "DiscoveryResult",
+        "type": "object"
+      },
+      "DiscoveryShelvesResponse": {
+        "properties": {
+          "houses": {
+            "items": {
+              "$ref": "#/components/schemas/HouseTile"
+            },
+            "title": "Houses",
+            "type": "array"
+          },
+          "like": {
+            "items": {
+              "$ref": "#/components/schemas/LikeShelf"
+            },
+            "title": "Like",
+            "type": "array"
+          },
+          "moods": {
+            "items": {
+              "$ref": "#/components/schemas/MoodShelf"
+            },
+            "title": "Moods",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTile"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "like",
+          "moods",
+          "houses",
+          "notes"
+        ],
+        "title": "DiscoveryShelvesResponse",
         "type": "object"
       },
       "ForecastDay": {
@@ -2855,6 +2929,33 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HouseTile": {
+        "properties": {
+          "cover": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          },
+          "fragrances": {
+            "title": "Fragrances",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "fragrances",
+          "cover"
+        ],
+        "title": "HouseTile",
         "type": "object"
       },
       "InteractionEventBatch": {
@@ -3904,6 +4005,27 @@
         "title": "LayeringTuneResponse",
         "type": "object"
       },
+      "LikeShelf": {
+        "description": "What people say a bottle on the member's shelf reminds them of.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FragranceSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "owned": {
+            "$ref": "#/components/schemas/FragranceSummary"
+          }
+        },
+        "required": [
+          "owned",
+          "items"
+        ],
+        "title": "LikeShelf",
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "created_at": {
@@ -3961,6 +4083,37 @@
           "display_name"
         ],
         "title": "MeUpdateRequest",
+        "type": "object"
+      },
+      "MoodShelf": {
+        "properties": {
+          "blurb": {
+            "title": "Blurb",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FragranceSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "blurb",
+          "items"
+        ],
+        "title": "MoodShelf",
         "type": "object"
       },
       "MostWornEntry": {
@@ -4070,6 +4223,24 @@
           "stage"
         ],
         "title": "NoteResponse",
+        "type": "object"
+      },
+      "NoteTile": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ],
+        "title": "NoteTile",
         "type": "object"
       },
       "OAuthCallbackRequest": {
@@ -8221,6 +8392,55 @@
         ]
       }
     },
+    "/api/v1/discovery-shelves": {
+      "get": {
+        "operationId": "discovery_shelves_api_v1_discovery_shelves_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryShelvesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discovery Shelves",
+        "tags": [
+          "discover"
+        ]
+      }
+    },
     "/api/v1/events": {
       "post": {
         "operationId": "record_events_api_v1_events_post",
@@ -8399,6 +8619,58 @@
                 }
               ],
               "title": "Accord"
+            }
+          },
+          {
+            "in": "query",
+            "name": "house",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 140,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "House"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 140,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minimum_value",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Minimum Value"
             }
           },
           {

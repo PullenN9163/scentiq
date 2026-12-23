@@ -86,8 +86,9 @@ test("a Blend Studio preset re-makes the blend, explains it, and undoes", async 
   const before = await recipe.innerText();
   const started = Date.now();
   await page.getByRole("group", { name: "Make it" }).getByRole("button", { name: "Fresher", exact: true }).click();
-  await expect(why).toHaveCount(0);
-  await expect(why).toBeVisible({ timeout: 30_000 });
+  // What the preset did, in words. It stays, unlike the pause before it, which a slow browser can miss.
+  await expect(page.getByText(/^(Swapped |Every bottle is locked|Nothing else on your shelf suits)/).first()).toBeAttached({ timeout: 30_000 });
+  await expect(why).toBeVisible();
   console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] Fresher\nBefore: ${before}\nAfter: ${await recipe.innerText()}`);
   await why.click();
   const dialog = page.getByRole("dialog", { name: "Why it works" });
@@ -96,4 +97,32 @@ test("a Blend Studio preset re-makes the blend, explains it, and undoes", async 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => recipe.innerText()).toBe(before);
+});
+
+test("Collection, a fragrance and Discover show real bottles, facts and shelves", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/collection");
+  const card = page.getByTestId("fragrance-card").first();
+  await expect(card).toBeVisible();
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(page.getByTestId("shelf-row").first()).toBeVisible();
+  await page.getByRole("button", { name: "Shelf view" }).click();
+
+  // The sheet over the shelf, then the page of its own.
+  const link = card.getByRole("link").filter({ has: page.locator(".at-card-title") });
+  const name = await link.innerText();
+  await link.click();
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2, name })).toBeVisible({ timeout: 30_000 });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bottle-stage")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Notes" })).toBeVisible();
+
+  await page.goto("/discover");
+  await expect(page.getByTestId("discover-hero")).toBeVisible({ timeout: 45_000 });
+  const started = Date.now();
+  const shelf = page.getByRole("button", { name: "Scroll on" }).first();
+  await expect(shelf).toBeVisible({ timeout: 45_000 });
+  console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] Discover's first shelf after its lead pick`);
 });

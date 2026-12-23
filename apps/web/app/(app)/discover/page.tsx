@@ -18,6 +18,7 @@ export default async function DiscoverPage({
   const mode = ["balance", "taste", "explore", "seasonal"].includes(filters.mode ?? "")
     ? filters.mode ?? "balance"
     : "balance";
+  const browsed = { selectedHouse: filters.house, selectedNote: filters.note, selectedSort: filters.sort };
   const View = isAtelierEnabled() ? DiscoverAtelier : DiscoverExperience;
   if (!fastDiscoveryEnabled) {
     const [collection, results, catalogResults] = await Promise.all([
@@ -49,6 +50,7 @@ export default async function DiscoverPage({
         selectedFamily={filters.family}
         selectedGender={filters.gender}
         selectedMinimumValue={filters.minimum_value}
+        {...browsed}
         liveMode={false}
       />
     );
@@ -63,6 +65,7 @@ export default async function DiscoverPage({
       selectedFamily={filters.family}
       selectedGender={filters.gender}
       selectedMinimumValue={filters.minimum_value}
+      {...browsed}
     />
   );
 }

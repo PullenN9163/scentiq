@@ -6,14 +6,14 @@ floating point. Volumes and scores stay numeric.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from scentiq_api.schemas.catalog import FragranceSummary
-from scentiq_api.schemas.enums import CollectionStatus, OwnershipType, Projection
+from scentiq_api.schemas.enums import CollectionStatus, OwnershipType, Projection, Season
 
 
 class CollectionItemResponse(BaseModel):
@@ -29,6 +29,10 @@ class CollectionItemResponse(BaseModel):
     custom_projection: Projection | None
     status: CollectionStatus
     fragrance: FragranceSummary
+    wear_count: int = 0
+    last_worn_at: datetime | None = None
+    # The season it suits most. Only the whole-collection list fills this in.
+    best_season: Season | None = None
 
 
 class CollectionItemCreateRequest(BaseModel):

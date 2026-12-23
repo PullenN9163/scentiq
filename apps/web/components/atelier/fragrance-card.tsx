@@ -14,6 +14,8 @@ export type QuickAction = {
   href?: string;
   onSelect?: () => void;
   disabled?: boolean;
+  /** Shown in place of the label, which then names the button. */
+  icon?: ReactNode;
 };
 
 const LONG_PRESS_MS = 450;
@@ -36,6 +38,8 @@ export function FragranceCard({
   layoutId,
   priority = false,
   corner,
+  stand,
+  footer,
   className,
 }: {
   fragrance: PlateFragrance;
@@ -52,6 +56,10 @@ export function FragranceCard({
   priority?: boolean;
   /** An extra control pinned to the plate's top-right corner, such as a heart. */
   corner?: ReactNode;
+  /** A free-standing bottle, in place of the plate. */
+  stand?: ReactNode;
+  /** Printed under the caption. */
+  footer?: ReactNode;
   className?: string;
 }) {
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -107,15 +115,15 @@ export function FragranceCard({
         }
       }}
     >
-      <div className={styles.plateWrap}>
-        <Plate fragrance={fragrance} accord={accord} className={styles.plate} decorative layoutId={layoutId} priority={priority} />
+      <div className={stand ? styles.stand : styles.plateWrap}>
+        {stand ?? <Plate fragrance={fragrance} accord={accord} className={styles.plate} decorative layoutId={layoutId} priority={priority} />}
         {corner ? <div className={styles.corner}>{corner}</div> : null}
         {actions.length > 0 ? (
           <div className={styles.quick}>
             {actions.map((action) =>
               action.href ? (
-                <Link key={action.label} href={action.href} className={styles.quickButton} data-quick-action>
-                  {action.label}
+                <Link key={action.label} href={action.href} className={styles.quickButton} data-quick-action data-icon={action.icon ? "true" : undefined} aria-label={action.icon ? action.label : undefined} title={action.icon ? action.label : undefined}>
+                  {action.icon ?? action.label}
                 </Link>
               ) : (
                 <button
@@ -123,10 +131,13 @@ export function FragranceCard({
                   type="button"
                   className={styles.quickButton}
                   data-quick-action
+                  data-icon={action.icon ? "true" : undefined}
+                  aria-label={action.icon ? action.label : undefined}
+                  title={action.icon ? action.label : undefined}
                   disabled={action.disabled}
                   onClick={() => { setActionsOpen(false); action.onSelect?.(); }}
                 >
-                  {action.label}
+                  {action.icon ?? action.label}
                 </button>
               ),
             )}
@@ -144,6 +155,7 @@ export function FragranceCard({
         {captionText}
         {status ? <> · <span className={styles.status}>{status}</span></> : null}
       </span>
+      {footer}
     </article>
   );
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fragranceSummary } from "@/test/catalog-fixtures";
 import type { SavedLayeringStack } from "@/types/layering";
 
+import { liquidColor } from "./blend-bottle";
 import { BlendVial } from "./blend-vial";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
@@ -41,8 +42,14 @@ describe("BlendVial vault actions", () => {
     const bottle = screen.getByTestId("blend-bottle");
     expect(bottle).toHaveAttribute("aria-hidden", "true");
     expect(within(bottle).getAllByTestId("flask-liquid")).toHaveLength(1);
-    const lines = [...within(bottle).getByTestId("flask-label").querySelectorAll("text")].map((line) => line.textContent);
-    expect(lines.join(" ")).toBe("Amber Dusk");
+    expect(within(bottle).getByTestId("flask-label")).toHaveTextContent("Amber Dusk");
+  });
+
+  it("mixes the liquid by each scent's share of the sprays", () => {
+    const [one, two] = [{ id: "a", accord: "amber" as const, sprays: 3 }, { id: "b", accord: "aquatic" as const, sprays: 1 }];
+    expect(liquidColor([one])).toMatch(/^#/);
+    expect(liquidColor([one, two])).toMatch(/^color-mix\(in oklab, #\w+, #\w+ 25%\)$/);
+    expect(liquidColor([])).toBe("");
   });
 
   it("renames through renameLayerStack with the trimmed name", async () => {

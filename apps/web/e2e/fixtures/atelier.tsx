@@ -7,7 +7,7 @@ import {toast} from "sonner";
 import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
 import {BottleReplicasProvider} from "@/components/bottle-replicas";
-import {FragranceContent} from "@/features/fragrance/fragrance-content";
+import {FragranceContent, FragranceSkeleton} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
 import {FragranceListProvider} from "@/features/fragrance/fragrance-list-context";
 import {LayersWellWith} from "@/features/fragrance/layers-well-with";
@@ -18,6 +18,7 @@ import {useAsk} from "@/features/ask/ask-provider";
 import {CollectionAtelier} from "@/features/collection-atelier/collection-atelier";
 import {WeekView} from "@/features/week-atelier/week-view";
 import {DiscoverAtelier, DiscoverSkeleton} from "@/features/discover-atelier/discover-atelier";
+import {discoverFixture} from "./discover";
 import {TasteView} from "@/features/taste/taste-view";
 import {SettingsAtelier} from "@/features/settings-atelier/settings-atelier";
 import type {SavedLayeringStack} from "@/types/layering";
@@ -109,14 +110,15 @@ export function atelierView(view: string, fragrances: FragranceSummary[], params
     case "today-atelier": return todayFixture(shelf, params);
     case "today-loading": return <TodaySkeleton/>;
     case "sheet": return <>{todayFixture(shelf, params)}<FragranceListProvider><FragranceSheetFrame id={shelf[0].id} title={shelf[0].name} fullHref={`/collection/${shelf[0].id}`}>{fragranceFixture(shelf, params, "sheet")}</FragranceSheetFrame></FragranceListProvider></>;
-    case "fragrance": return <BottleReplicasProvider enabled={params.has("bottle")}><div className="at-page">{fragranceFixture(shelf, params, "page")}</div></BottleReplicasProvider>;
+    case "fragrance": return <BottleReplicasProvider enabled={params.has("bottle")}>{fragranceFixture(shelf, params, "page")}</BottleReplicasProvider>;
+    case "fragrance-loading": return <FragranceSkeleton variant="page"/>;
     case "ask": stubAdvisor(shelf); return <>{todayFixture(shelf, params)}<OpenAskOnMount/></>;
     case "agent-atelier": stubAdvisor(shelf); return <AskPage chatId={params.has("chat") ? "cccccccc-0000-4000-8000-000000000000" : null}/>;
     case "blend": return blendFixture(shelf, params);
     case "collection-atelier": return collectionFixture(shelf, params, "shelf");
     case "blends": return collectionFixture(shelf, params, "blends");
     case "week-atelier": return weekFixture(shelf, params);
-    case "discover-atelier": return <DiscoverAtelier results={params.has("empty") ? [] : shelf.map((fragrance, index) => ({fragrance, taste_match: .8 - index * .1, collection_expansion: .5 + index * .05, redundancy_risk: .2, score: .8, reasons: index === 0 ? ["Adds a fresh, airy side to your woody shelf"] : []}))} wishlistIds={[shelf[2].id]} query={params.get("q") ?? ""} catalogResults={params.get("q") ? shelf.slice(2) : []}/>;
+    case "discover-atelier": return discoverFixture(shelf, params);
     case "discover-atelier-error": return <DiscoverAtelier results={[]} recommendationError="Your recommendations could not be loaded. You can still search the catalog or retry."/>;
     case "discover-loading": return <DiscoverSkeleton/>;
     case "insights-atelier": return tasteFixture(shelf, params);
@@ -162,12 +164,14 @@ function fragranceFixture(shelf: FragranceSummary[], params: URLSearchParams, va
     perfumers: [{id: "p", name: "Frank Voelkl", slug: "frank-voelkl"}],
     similar: params.has("sparse") ? [] : shelf.slice(1, 6),
     sources: [{source: "Fragrantica", url: null}],
+    seasons: params.has("sparse") ? [] : [{season: "spring", weight: .83}, {season: "summer", weight: .52}, {season: "fall", weight: 1}, {season: "winter", weight: .92}],
+    community: params.has("sparse") ? null : {longevity_average: 3.86, longevity_votes: 4182, sillage_average: 2.31, sillage_votes: 4460, price_value_average: 2.6, price_value_votes: 3105, have_count: 9120, had_count: 1800, want_count: 7300, perceived_female: 310, perceived_female_leaning: 520, perceived_unisex: 2740, perceived_male_leaning: 410, perceived_male: 190, day_votes: 5210, night_votes: 3120, voters: 9800, captured_at: null},
   };
   const status = params.get("status");
   const item: CollectionItem | null = status === "none" ? null : {id: "owned-0", fragrance, ownership_type: "bottle", status: (status as CollectionItem["status"]) ?? "owned", bottle_size_ml: 100, remaining_ml: 60, user_rating: 4, purchase_price: "120", purchase_date: null, custom_longevity: null, custom_projection: null};
   const wears: WearLogEntry[] = params.has("sparse") ? [] : [2, 12, 30, 61].map((days, index) => ({id: `fw${index}`, collection_item_id: "owned-0", fragrance_id: fragrance.id, fragrance_name: fragrance.name, brand_name: fragrance.brand.name, worn_at: new Date(Date.now() - days * 864e5).toISOString(), sprays: 3, occasion: null, setting: null, notes: null}));
-  const suggestions = [1, 2, 4].map((index) => ({items: [{fragrance, role: "anchor", application_order: 1, suggested_sprays: 2}, {fragrance: shelf[index], role: "accent", application_order: 2, suggested_sprays: 1}], mode: "balanced", score: .8 - index * .05})) as unknown as LayeringStackSuggestion[];
-  return <FragranceContent data={{fragrance, collection_item: item, recent_wears: wears}} variant={variant} back={variant === "page" ? {href: "/collection", label: "Collection"} : undefined} layersWell={params.has("sparse") ? null : <LayersWellWith anchorId={fragrance.id} suggestions={suggestions}/>}/>;
+  const suggestions = [1, 2, 4].map((index) => ({items: [{fragrance, role: "anchor", application_order: 1, suggested_sprays: 2}, {fragrance: shelf[index], role: "accent", application_order: 2, suggested_sprays: 1}], mode: "balanced", score: .8 - index * .05, score_percent: 94 - index * 5, verdict: index === 1 ? "Strong fit" : "Promising blend", reasons: [index === 1 ? "Cedar runs through both, so one leads into the other." : "Its spice gives the clean musk something to push against."]})) as unknown as LayeringStackSuggestion[];
+  return <FragranceContent data={{fragrance, collection_item: item, recent_wears: wears}} variant={variant} back={variant === "page" ? {href: "/collection", label: "Collection"} : undefined} layersWell={params.has("sparse") ? null : <LayersWellWith anchorId={fragrance.id} suggestions={suggestions} heading={variant === "page" ? "h2" : "h3"}/>}/>;
 }
 
 /** Opens the Ask panel once, as the Ask button would. */
@@ -253,7 +257,7 @@ function stubAdvisor(shelf: FragranceSummary[], params = new URLSearchParams(loc
 
 function collectionFixture(shelf: FragranceSummary[], params: URLSearchParams, segment: "shelf" | "blends") {
   const many = [...shelf, ...shelf.map((fragrance, index) => ({...fragrance, id: `${fragrance.id.slice(0, -2)}9${index}`, name: `${fragrance.name} Intense`}))];
-  const items: CollectionItem[] = params.has("empty") ? [] : many.map((fragrance, index) => ({id: `c-${index}`, fragrance, ownership_type: index % 4 === 3 ? "sample" : "bottle", status: index === 9 ? "finished" : index >= 11 ? "wishlist" : "owned", bottle_size_ml: 100, remaining_ml: index === 2 ? 6 : 70, user_rating: index % 3 === 0 ? null : 5 - (index % 5), purchase_price: null, purchase_date: null, custom_longevity: null, custom_projection: null}));
+  const items: CollectionItem[] = params.has("empty") ? [] : many.map((fragrance, index) => ({id: `c-${index}`, fragrance, ownership_type: index % 4 === 3 ? "sample" : "bottle", status: index === 9 ? "finished" : index >= 11 ? "wishlist" : "owned", bottle_size_ml: index === 8 ? null : [100, 50, 100, 10, 75][index % 5], remaining_ml: index === 2 ? 6 : index === 8 ? null : Math.round([100, 50, 100, 10, 75][index % 5] * [.72, .94, .4, .6, .23, .55][index % 6]), user_rating: index % 3 === 0 ? null : 5 - (index % 5), purchase_price: null, purchase_date: null, custom_longevity: null, custom_projection: null, wear_count: index === 7 ? 0 : (index * 7) % 23, last_worn_at: index === 7 || index % 7 === 0 ? null : new Date(Date.now() - [1, 4, 12, 26, 48, 75, 190][index % 7] * 864e5).toISOString(), best_season: index === 6 ? null : (["winter", "fall", "spring", "summer"] as const)[index % 4]}));
   const stack = (id: string, name: string, picks: number[], sprays: number[], wears: number, rating: number | null) => ({id, name, notes: null, wear_count: wears, average_rating: rating, last_worn_at: null, created_at: "2026-11-01T00:00:00Z", suggestion: {items: picks.map((pick, index) => ({fragrance: shelf[pick], role: index ? "accent" : "anchor", application_order: index + 1, suggested_sprays: sprays[index]})), mode: "balanced"}}) as unknown as SavedLayeringStack;
   const saved = params.has("empty") ? [] : [stack("aaaaaaaa-0000-4000-8000-000000000001", "Amber Dusk", [0, 1], [2, 1], 3, 4.5), stack("aaaaaaaa-0000-4000-8000-000000000002", "Green Rain", [2, 6, 3], [1, 2, 1], 1, null), stack("aaaaaaaa-0000-4000-8000-000000000003", "Velvet Noon", [3, 4], [1, 1], 0, null)];
   return <CollectionAtelier items={items} catalog={shelf} tasteAccords={[{label: "Woody", count: 18, share: .375}, {label: "Fresh", count: 12, share: .25}, {label: "Amber", count: 8, share: .167}, {label: "Floral", count: 6, share: .125}, {label: "Spicy", count: 4, share: .083}]} saved={saved} initialSegment={segment}/>;

@@ -10,6 +10,13 @@ vi.mock("@/lib/server/api-client", () => ({
 afterEach(()=>vi.resetAllMocks());
 
 describe("Discover search BFF",()=>{
+  it("browses one house or note without a search term, best known first", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([]);
+    await GET(new Request("https://app.example/api/discover/search?q=&house=chanel&note=pink-pepper"));
+    expect(vi.mocked(apiClient.get).mock.calls.at(-1)![0]).toBe("/api/v1/fragrances?limit=25&offset=0&sort=popular&house=chanel&note=pink-pepper");
+    for (const bad of ["q=", "house=..%2Fme", "house=chanel&sort=price"]) expect((await GET(new Request(`https://app.example/api/discover/search?${bad}`))).status).toBe(400);
+  });
+
   it("bounds the query and page size and forwards active filters with an abort signal",async()=>{
     vi.mocked(apiClient.get).mockResolvedValue([]);
     const response=await GET(new Request("https://app.example/api/discover/search?q=%20amber%20&limit=500&offset=25&family=Woody&gender=unisex&season=fall&minimum_value=4"));

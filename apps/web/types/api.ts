@@ -99,6 +99,14 @@ export interface FragranceDetail extends FragranceSummary {
   sources: { source: string; url: string | null }[];
 }
 
+/** The browsable shelves under the lead pick on Discover. */
+export interface DiscoveryShelves {
+  like: { owned: FragranceSummary; items: FragranceSummary[] }[];
+  moods: { key: string; title: string; blurb: string; items: FragranceSummary[] }[];
+  houses: { name: string; slug: string; fragrances: number; cover: FragranceSummary }[];
+  notes: { name: string; slug: string }[];
+}
+
 export interface DiscoveryResult {
   mode?: "balance" | "taste" | "explore" | "seasonal";
   season_fit?: number | null;
@@ -149,6 +157,10 @@ export interface CollectionItem {
   custom_projection: Projection | null;
   status: CollectionStatus;
   fragrance: FragranceSummary;
+  wear_count?: number;
+  last_worn_at?: string | null;
+  /** The season it suits most; filled in only where the whole collection is listed. */
+  best_season?: Season | null;
 }
 
 export interface WearLogEntry {

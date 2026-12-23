@@ -3,17 +3,26 @@ import type { FragranceSummary } from "@/types/api";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
+const SLUG = /^[\p{L}\p{N}-]{1,140}$/u;
+const SORTS = ["relevance", "popular", "rating", "name"];
 
 export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const query = (params.get("q") ?? "").trim().slice(0, 120);
   const rawLimit = Number(params.get("limit") ?? 25);
   const rawOffset = Number(params.get("offset") ?? 0);
-  if (!query || !Number.isInteger(rawLimit) || !Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > 10_000) {
+  // A house or a note can be browsed without searching.
+  const house = params.get("house") ?? "";
+  const note = params.get("note") ?? "";
+  const sort = params.get("sort") || (query ? "relevance" : "popular");
+  if ([house, note].some((slug) => slug && !SLUG.test(slug)) || !SORTS.includes(sort)) return Response.json({ message: "Check your search filters." }, { status: 400, headers });
+  if (!(query || house || note) || !Number.isInteger(rawLimit) || !Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > 10_000) {
     return Response.json({ message: "Enter a search term." }, { status: 400, headers });
   }
   const limit = Math.min(Math.max(rawLimit, 1), 50);
-  const upstream = new URLSearchParams({ q: query, limit: String(limit), offset: String(rawOffset), sort: "relevance" });
+  const upstream = new URLSearchParams({ ...(query ? { q: query } : {}), limit: String(limit), offset: String(rawOffset), sort });
+  if (house) upstream.set("house", house);
+  if (note) upstream.set("note", note);
   const family=params.get("family")?.trim();
   const gender=params.get("gender");
   const season=params.get("season");
