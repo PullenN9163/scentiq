@@ -78,6 +78,40 @@ export interface paths {
         patch: operations["rename_thread_api_v1_agent_threads__thread_id__patch"];
         trace?: never;
     };
+    "/api/v1/bottles/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bottle */
+        get: operations["get_bottle_api_v1_bottles__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bottles/{code}/{picture}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bottle Picture */
+        get: operations["get_bottle_picture_api_v1_bottles__code___picture__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/connections": {
         parameters: {
             query?: never;
@@ -1308,6 +1342,30 @@ export interface components {
             /** Percent */
             percent: number;
         };
+        /** BottleResponse */
+        BottleResponse: {
+            /** Code */
+            code: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "measured" | "estimated" | "generated";
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Name */
+            name: string;
+            /** Source Urls */
+            source_urls?: string[];
+            /** Spec */
+            spec: {
+                [key: string]: unknown;
+            };
+            /** Width Mm */
+            width_mm: number;
+        };
         /** BrandResponse */
         BrandResponse: {
             /** Country */
@@ -1783,6 +1841,8 @@ export interface components {
         FragranceDetail: {
             /** Accords */
             accords: components["schemas"]["AccordResponse"][];
+            /** Bottle Code */
+            bottle_code?: string | null;
             brand: components["schemas"]["BrandResponse"];
             community: components["schemas"]["CommunityResponse"] | null;
             /** Concentration */
@@ -1845,6 +1905,8 @@ export interface components {
         };
         /** FragranceSummary */
         FragranceSummary: {
+            /** Bottle Code */
+            bottle_code?: string | null;
             brand: components["schemas"]["BrandResponse"];
             /** Concentration */
             concentration: string | null;
@@ -2964,6 +3026,8 @@ export interface components {
         };
         /** WeekFragrance */
         WeekFragrance: {
+            /** Bottle Code */
+            bottle_code?: string | null;
             brand: components["schemas"]["BrandResponse"];
             community?: components["schemas"]["CommunityResponse"] | null;
             /** Concentration */
@@ -3244,6 +3308,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentThreadSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bottle_api_v1_bottles__code__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BottleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bottle_picture_api_v1_bottles__code___picture__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                code: string;
+                picture: "240" | "480" | "600" | "ink" | "foil";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
                 };
             };
             /** @description Validation Error */

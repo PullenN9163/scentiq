@@ -156,7 +156,7 @@ export function AtelierLanding() {
 
       <footer className={styles.footer}>
         <span className={styles.wordmark}>ScentIQ</span>
-        <p>{CATALOG_ATTRIBUTION} Fragrance and house names belong to their owners, who are not affiliated with ScentIQ. The bottles shown are original illustrations, not the houses&rsquo; packaging.</p>
+        <p>{CATALOG_ATTRIBUTION} Fragrance and house names belong to their owners, who are not affiliated with ScentIQ. The bottles shown on this page are original illustrations, not the houses&rsquo; packaging. Bottles inside the app may be ScentIQ&rsquo;s own models of real ones.</p>
         <SignedOut><Link href="/sign-in">Sign in</Link></SignedOut>
       </footer>
     </main>

@@ -6,6 +6,8 @@ import { ThemeProvider } from "@/components/ui/theme-provider";
 import { themeInitScript, type ThemePreference } from "@/lib/theme";
 
 import { RemoteImagesProvider } from "@/components/catalog-image";
+import { BottleReplicasProvider } from "@/components/bottle-replicas";
+import { replicasEnabled } from "@/lib/bottle-replicas";
 import { MotionProvider } from "@/components/ui/motion-provider";
 import { isAtelierEnabled } from "@/lib/atelier-flag";
 import { EFFECTS_COOKIE, effectsReducedFromCookie } from "@/lib/effects";
@@ -39,7 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <head><script dangerouslySetInnerHTML={{__html:themeInitScript}} /></head>
         <body>
           <ThemeProvider initialPreference={preference}><ClerkProvider appearance={atelier ? atelierClerkAppearance : {variables:{colorPrimary:"var(--primary)",colorBackground:"var(--surface)",colorText:"var(--foreground)",colorTextSecondary:"var(--muted-foreground)",colorInputBackground:"var(--surface-elevated)",colorInputText:"var(--foreground)",colorNeutral:"var(--foreground)",borderRadius:"1rem",fontFamily:"-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"},elements:{card:"auth-card",footer:"auth-footer",formButtonPrimary:"auth-primary",socialButtonsBlockButton:"auth-social"}}}>
-          <MotionProvider atelier={atelier} reduceEffects={reduceEffects}><RemoteImagesProvider enabled={remoteImagesEnabled}>{children}</RemoteImagesProvider></MotionProvider>
+          <MotionProvider atelier={atelier} reduceEffects={reduceEffects}><RemoteImagesProvider enabled={remoteImagesEnabled}><BottleReplicasProvider enabled={replicasEnabled()}>{children}</BottleReplicasProvider></RemoteImagesProvider></MotionProvider>
           </ClerkProvider></ThemeProvider>
         </body>
       </html>

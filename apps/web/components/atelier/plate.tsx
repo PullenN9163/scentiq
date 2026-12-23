@@ -4,8 +4,11 @@ import Image from "next/image";
 import { motion } from "motion/react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
+import { useBottleReplicas } from "@/components/bottle-replicas";
 import { useRemoteImagesEnabled } from "@/components/catalog-image";
+import { houseLabel, houseStill } from "@/features/bottle/generated";
 import { accordVars, type AccordKey } from "@/lib/accord";
+import { BOTTLE_WIDTHS, bottleUrl } from "@/lib/bottle-replicas";
 import { cn } from "@/lib/utils";
 
 import type { PlateFragrance } from "./plate-fragrance";
@@ -15,9 +18,9 @@ import styles from "./plate.module.css";
 export type { PlateFragrance };
 
 /**
- * The tinted plate a bottle sits on. The photo is blended with multiply so its
- * white background takes the accord color, in both themes. With no usable
- * photo the plate shows the house name; there is no drawn placeholder bottle.
+ * The tinted plate a bottle sits on. In order of preference it shows the member's own photo, the
+ * modeled bottle, the catalog photo (blended with multiply so its white background takes the
+ * accord color), and last an unbranded bottle in the house's glass with the name on its label.
  */
 export function Plate({
   fragrance,
@@ -41,44 +44,81 @@ export function Plate({
   /** Shared-element id, so the plate can travel between views. */
   layoutId?: string;
   style?: CSSProperties;
-  /** Small plates (rows, strips) leave out the house name when there is no photo. */
+  /** Small plates (rows, strips) leave the unbranded bottle's label blank. */
   compact?: boolean;
   children?: ReactNode;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState<readonly string[]>([]);
   const remoteEnabled = useRemoteImagesEnabled();
-  const imageUrl = fragrance.imageUrl;
+  const replicas = useBottleReplicas();
+  const { imageUrl, bottleCode } = fragrance;
   const privateImage = imageUrl?.startsWith("/api/fragrances/") ?? false;
-  const showPhoto = Boolean(imageUrl) && (remoteEnabled || privateImage) && failedUrl !== imageUrl;
+  const still = replicas && bottleCode && !privateImage ? bottleUrl(bottleCode, "480") : null;
+  const shows = still && !failed.includes(still) ? "still" : imageUrl && (remoteEnabled || privateImage) && !failed.includes(imageUrl) ? "photo" : "house";
+  const fail = (url: string) => setFailed((before) => (before.includes(url) ? before : [...before, url]));
+  const alt = decorative ? "" : `${fragrance.name} by ${fragrance.brand}`;
+  const fits = sizes ?? "(max-width: 700px) 45vw, (max-width: 1100px) 24vw, 240px";
   return (
     <motion.div
       layoutId={layoutId}
       className={cn(styles.plate, className)}
       data-accord={accord}
-      data-photo={showPhoto ? "true" : "false"}
+      data-photo={shows === "photo" ? "true" : "false"}
+      data-shows={shows}
       style={{ ...accordVars(accord), ...style }}
     >
-      {showPhoto && imageUrl ? (
+      {shows === "still" && bottleCode && still ? (
+        // Served in fixed widths by our own route, so the image component has nothing to add.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          className={styles.bottle}
+          src={still}
+          srcSet={BOTTLE_WIDTHS.map((width) => `${bottleUrl(bottleCode, `${width}`)} ${width}w`).join(", ")}
+          sizes={fits}
+          alt={alt}
+          width={480}
+          height={640}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
+          decoding="async"
+          draggable={false}
+          onError={() => fail(still)}
+        />
+      ) : shows === "photo" && imageUrl ? (
         <Image
           className={styles.photo}
           src={imageUrl}
-          alt={decorative ? "" : `${fragrance.name} by ${fragrance.brand}`}
+          alt={alt}
           width={375}
           height={500}
-          sizes={sizes ?? "(max-width: 700px) 45vw, (max-width: 1100px) 24vw, 240px"}
+          sizes={fits}
           priority={priority}
           unoptimized={privateImage}
-          onError={() => setFailedUrl(imageUrl)}
+          onError={() => fail(imageUrl)}
         />
-      ) : compact ? (
-        <span className="sr-only" data-testid="plate-fallback">{decorative ? "" : `${fragrance.name} by ${fragrance.brand}`}</span>
       ) : (
-        <span className={cn(styles.house, "at-overline")} data-testid="plate-fallback">
-          {fragrance.brand}
-          {!decorative && <span className="sr-only">{` ${fragrance.name}`}</span>}
-        </span>
+        <HouseBottle fragrance={fragrance} accord={accord} decorative={decorative} compact={compact} />
       )}
       {children}
     </motion.div>
+  );
+}
+
+function HouseBottle({ fragrance, accord, decorative, compact }: { fragrance: PlateFragrance; accord: AccordKey; decorative: boolean; compact: boolean }) {
+  const place = houseLabel(fragrance.brand);
+  return (
+    <span className={styles.house} data-testid="plate-fallback">
+      <span className={styles.frame}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={houseStill(accord, fragrance.brand)} alt="" width={480} height={640} loading="lazy" decoding="async" draggable={false} />
+        {compact ? null : (
+          <span className={styles.label} aria-hidden="true" style={{ left: `${place.left}%`, top: `${place.top}%`, width: `${place.width}%`, height: `${place.height}%` }}>
+            <b>{fragrance.name}</b>
+            <small>{fragrance.brand}</small>
+          </span>
+        )}
+      </span>
+      {decorative ? null : <span className="sr-only">{`${fragrance.name} by ${fragrance.brand}`}</span>}
+    </span>
   );
 }

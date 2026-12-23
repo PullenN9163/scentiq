@@ -10,6 +10,7 @@ import { FragranceCard } from "@/components/atelier/fragrance-card";
 import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { CATALOG_ATTRIBUTION } from "@/lib/attribution";
+import { BottleStage } from "@/features/bottle/bottle-stage";
 import { CustomImageUpload } from "@/features/collection/custom-image-upload";
 import { accordFor, accordVars } from "@/lib/accord";
 import { cn } from "@/lib/utils";
@@ -61,7 +62,11 @@ export function FragranceContent({
       {back ? <Link href={back.href} className={styles.back}>‹ {back.label}</Link> : null}
       <header className={styles.hero}>
         <div className={styles.heroPlate}>
-          <Plate fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} priority sizes={variant === "page" ? "(max-width: 700px) 90vw, 520px" : "160px"} />
+          {variant === "page" ? (
+            <BottleStage fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} sizes="(max-width: 700px) 90vw, 520px" />
+          ) : (
+            <Plate fragrance={plateFragrance(fragrance)} accord={accord} className={styles.plate} layoutId={`plate-${fragrance.id}`} priority sizes="160px" />
+          )}
           {fragrance.is_custom && variant === "page" ? <CustomImageUpload fragranceId={fragrance.id} hasImage={Boolean(fragrance.image_blob_path)} /> : null}
         </div>
         <div className={styles.heroText}>

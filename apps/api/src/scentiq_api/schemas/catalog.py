@@ -25,6 +25,8 @@ class FragranceSummary(BaseModel):
     release_year: int | None
     image_blob_path: str | None
     image_url: str | None = None
+    # The real bottle it is sold in, when ScentIQ has modeled it.
+    bottle_code: str | None = None
     gender: Literal["male", "female", "unisex"] | None = None
     olfactory_family: str | None = None
     rating_average: float | None = None

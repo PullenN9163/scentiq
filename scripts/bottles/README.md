@@ -1,0 +1,53 @@
+# Bottles
+
+Every bottle in the app is written down once, in millimetres, as a `BottleSpec` (`apps/web/features/bottle/spec.ts`). The same record makes the live 3D bottle, the ray-traced picture and the label.
+
+- **Matched** bottles follow a real one. Their proportions are judged from photos and marked `estimated`; `measured` is only for published sizes. Lettering uses open fonts that look alike.
+- **House** bottles are ScentIQ's own, unbranded. Every other fragrance gets one: the house picks the glass, the leading accord picks the liquid (`apps/web/features/bottle/generated.ts`).
+
+None of these tools are project dependencies. Rendering needs Blender's Python module and packing needs Pillow:
+
+```sh
+uv venv -p 3.13 .venv-renders
+uv pip install -p .venv-renders bpy==5.1.2 pillow
+```
+
+Keep meshes, PNG output, matched pictures and the matched designs (`scripts/bottles/designs/`) out of the repository. Only the house bottles and their pictures are committed, and `--houses` builds those without the designs.
+
+## Steps
+
+`FONTS` is a folder with one `.ttf` for each kind of lettering in `spec.ts`, named after it (`serif.ttf`, `script.ttf` and so on).
+
+1. **Build** triangles and label art. Needs Node 24 or later. Leave the names out to build everything.
+
+   ```sh
+   node scripts/bottles/build.mjs MESHES FONTS [--houses] [slug ...]
+   ```
+
+2. **Render** cut-out pictures. Up-to-date pictures are skipped unless you name them. Add `--samples 16 --height 440` for a draft in seconds.
+
+   ```sh
+   .venv-renders/bin/python scripts/bottles/render.py MESHES PICTURES [slug ...] --samples 40 --height 800
+   ```
+
+3. **House pictures** go to the web app:
+
+   ```sh
+   .venv-renders/bin/python scripts/bottles/houses.py PICTURES apps/web/public/bottles
+   ```
+
+4. **Matched pictures** go to private storage, under `bottles/` in the custom image container:
+
+   ```sh
+   .venv-renders/bin/python scripts/bottles/bundle.py MESHES PICTURES LINKS OUT
+   ```
+
+   Each bottle's code ends in a digest of its design, so a changed bottle gets new addresses and browsers can keep pictures for good. Upload the pictures before releasing the catalog file that names them.
+
+## Loading
+
+`python -m scentiq_api.load_bottles` runs after the migrations on every deploy. It makes `fragrance_bottles` match the catalog file, links fragrances by catalog record, and prints which owned fragrances still lack a bottle, never whose they are. Without a catalog file it changes nothing.
+
+## Switching replicas off
+
+Set the `BOTTLE_REPLICAS_ENABLED` variable to `false` and deploy. Pages go back to photos and house bottles, and the picture route answers 404. Nothing is deleted.
