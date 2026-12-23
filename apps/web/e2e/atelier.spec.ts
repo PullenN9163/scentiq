@@ -5,7 +5,7 @@ const views = [
   "landing-atelier", "sign-in-atelier", "sign-up-atelier",
   "today-atelier", "today-loading", "week-atelier", "collection-atelier", "blends",
   "discover-atelier", "discover-atelier-error", "discover-loading", "insights-atelier", "settings-atelier",
-  "fragrance", "sheet", "ask", "blend",
+  "fragrance", "sheet", "ask", "agent-atelier", "blend",
 ] as const;
 const widths = [390, 820, 1180, 1440] as const;
 const themes = ["dark", "light"] as const;

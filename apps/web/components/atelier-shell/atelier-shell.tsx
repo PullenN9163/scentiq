@@ -6,13 +6,14 @@ import { useSyncExternalStore, type ReactNode } from "react";
 
 import { AskProvider, useAsk } from "@/features/ask/ask-provider";
 import { SegmentedControl } from "@/components/atelier/segmented-control";
+import { GlintField } from "@/components/atmosphere/glint-field";
 import { cn } from "@/lib/utils";
 
 import { FragranceListProvider } from "@/features/fragrance/fragrance-list-context";
 import { CATALOG_ATTRIBUTION } from "@/lib/attribution";
 
 import { AccountMenu } from "./account-menu";
-import { ATELIER_DESTINATIONS, activeDestination, isStudioPath } from "./navigation";
+import { ATELIER_DESTINATIONS, activeDestination, isChatPath, isStudioPath } from "./navigation";
 import styles from "./atelier-shell.module.css";
 
 export { CATALOG_ATTRIBUTION };
@@ -50,6 +51,7 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
   const pathname = usePathname() ?? "/";
   const active = activeDestination(pathname);
   const shortcut = useShortcutLabel();
+  const chat = isChatPath(pathname);
   if (isStudioPath(pathname)) {
     // The studio is a dark room of its own: no top bar, no dock, no scrolling page.
     return (
@@ -61,7 +63,8 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
   }
   return (
     <>
-    <div className={styles.shell}>
+    <GlintField />
+    <div className={styles.shell} data-chat={chat || undefined}>
       <a className={styles.skip} href="#main-content">Skip to content</a>
       <header className={styles.topBar}>
         <Link href="/dashboard" className={styles.wordmark}>ScentIQ</Link>
@@ -93,7 +96,7 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
       </header>
       <main className={styles.main} id="main-content" tabIndex={-1}>
         {children}
-        <footer className={cn("at-caption", styles.footer)}>{CATALOG_ATTRIBUTION}</footer>
+        {chat ? null : <footer className={cn("at-caption", styles.footer)}>{CATALOG_ATTRIBUTION}</footer>}
       </main>
       <nav className={styles.dock} aria-label="Dock navigation">
         {ATELIER_DESTINATIONS.map((destination) => (

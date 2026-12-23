@@ -10,7 +10,9 @@ import {FragranceContent} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
 import {FragranceListProvider} from "@/features/fragrance/fragrance-list-context";
 import {LayersWellWith} from "@/features/fragrance/layers-well-with";
+import type {AgentCard} from "@/features/agent/stream";
 import {AskPage} from "@/features/ask/ask-page";
+import type {AgentMessage, AgentThreadDetail} from "@/types/agent";
 import {useAsk} from "@/features/ask/ask-provider";
 import {CollectionAtelier} from "@/features/collection-atelier/collection-atelier";
 import {WeekView} from "@/features/week-atelier/week-view";
@@ -97,7 +99,7 @@ function PrimitivesView({fragrances}: {fragrances: FragranceSummary[]}) {
 }
 
 export function atelierView(view: string, fragrances: FragranceSummary[], params: URLSearchParams = new URLSearchParams()): ReactNode | null {
-  if (params.has("demo") && view !== "blend") return demoView(view, fragrances[0]);
+  if (params.has("demo") && !["blend", "agent-atelier", "ask"].includes(view)) return demoView(view, fragrances[0]);
   const shelf = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
   switch (view) {
     case "primitives": return <PrimitivesView fragrances={shelf}/>;
@@ -106,7 +108,7 @@ export function atelierView(view: string, fragrances: FragranceSummary[], params
     case "sheet": return <>{todayFixture(shelf, params)}<FragranceListProvider><FragranceSheetFrame id={shelf[0].id} title={shelf[0].name} fullHref={`/collection/${shelf[0].id}`}>{fragranceFixture(shelf, params, "sheet")}</FragranceSheetFrame></FragranceListProvider></>;
     case "fragrance": return <div className="at-page">{fragranceFixture(shelf, params, "page")}</div>;
     case "ask": stubAdvisor(shelf); return <>{todayFixture(shelf, params)}<OpenAskOnMount/></>;
-    case "agent-atelier": stubAdvisor(shelf); return <AskPage/>;
+    case "agent-atelier": stubAdvisor(shelf); return <AskPage chatId={params.has("chat") ? "cccccccc-0000-4000-8000-000000000000" : null}/>;
     case "blend": return blendFixture(shelf, params);
     case "collection-atelier": return collectionFixture(shelf, params, "shelf");
     case "blends": return collectionFixture(shelf, params, "blends");
@@ -172,17 +174,77 @@ function OpenAskOnMount() {
   return null;
 }
 
-/** A canned advisor stream so Ask can be captured without the API. */
-function stubAdvisor(shelf: FragranceSummary[]) {
+/**
+ * Scentinel without the API: saved chats kept in memory, and answers streamed a few words at a time.
+ * Options: chat (open a saved one), chats=none, fast, error, general, down (no model).
+ */
+function stubAdvisor(shelf: FragranceSummary[], params = new URLSearchParams(location.search)) {
+  const id = (index: number) => `cccccccc-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const recommendation = {...fixtureRecommendation(shelf[0], {reasons: ["Clean musk that stays close for a cool, cloudy work day", "Not worn in 12 days"]}), alternatives: [{fragrance: shelf[2]}, {fragrance: shelf[3]}]};
+  const plan = {recommendations: Array.from({length: 7}, (_, index) => fixtureRecommendation(shelf[index % shelf.length], {date: addDays(FIXTURE_DAY, index), occasion: index === 1 ? "dinner" : index > 4 ? null : "work"})), gaps: []};
+  const stack = {mode: "balanced", goal: "warmer", score: .82, verdict: "Strong fit", reasons: ["Shared woods carry the smoke into the musk"], items: [{fragrance: shelf[0], role: "anchor", application_order: 1, suggested_sprays: 2}, {fragrance: shelf[1], role: "accent", application_order: 2, suggested_sprays: 1}]};
+  const neglected = shelf.slice(2, 5).map((fragrance, index) => ({fragrance_id: fragrance.id, fragrance_name: fragrance.name, brand_name: fragrance.brand.name, wear_count: index, last_worn_at: index ? "2026-10-01T12:00:00Z" : null}));
+  type Reply = {steps: {tool: string; label: string; detail: string}[]; text: string; cards: AgentCard[]; suggestions: string[]};
+  const reply = (question: string): Reply => {
+    if (params.has("general")) return {steps: [], text: "Eau de parfum carries **more aromatic oil** than eau de toilette, so it usually lasts longer and sits closer.\n\n- EDT: brighter, about 3 to 5 hours\n- EDP: rounder, about 5 to 8 hours\n- Extrait: densest of all", cards: [], suggestions: ["Which of mine are extraits?"]};
+    if (/week/i.test(question)) return {steps: [{tool: "get_week_plan", label: "Planning your week…", detail: "7 days"}], text: `Your week leans light, with **${shelf[1].name}** saved for dinner.`, cards: [{kind: "week", data: plan}], suggestions: ["Which day is the hardest to dress for?"]};
+    if (/blend|layer/i.test(question)) return {steps: [{tool: "get_layering_suggestions", label: "Comparing blends from your shelf…", detail: "3 blends"}], text: `Start with **${shelf[0].name}**, then one spray of **${shelf[1].name}** for warmth.`, cards: [{kind: "layering", data: [stack, {...stack, score: .74, verdict: "Good fit", items: [stack.items[0], {...stack.items[1], fragrance: shelf[4]}]}]}], suggestions: ["Make it fresher", "Make it last longer"]};
+    if (/not wearing|neglect/i.test(question)) return {steps: [{tool: "get_neglected_fragrances", label: "Comparing your rotation…", detail: "3 bottles"}], text: `**${shelf[2].name}** has waited longest.`, cards: [{kind: "insights", data: neglected}], suggestions: ["Work one into my week"]};
+    if (/new|buy|missing/i.test(question)) return {steps: [{tool: "get_discover_recommendations", label: "Looking for collection gaps…", detail: "6 suggestions"}], text: "These would round out a shelf that leans woody.", cards: [{kind: "discover", data: shelf.slice(1, 7).map((fragrance) => ({fragrance, reasons: ["Adds a brighter side"]}))}], suggestions: []};
+    return {steps: [{tool: "get_today_recommendations", label: "Checking today's weather and plans…", detail: "Cloudy, work"}, {tool: "get_recent_wears", label: "Checking recent wears…", detail: "5 wears"}], text: `Wear **${shelf[0].name}**. It is cool and cloudy with a work day ahead, and clean musk stays close without crowding anyone.\n\nYou have not worn it in 12 days, so it will feel fresh again. If you want something warmer for the evening, bring **${shelf[1].name}**.`, cards: [{kind: "recommendation", data: recommendation}], suggestions: [`What could I layer with ${shelf[0].name}?`, "Plan the rest of my week"]};
+  };
+  const chats = new Map<string, AgentThreadDetail>();
+  let next = 100;
+  const message = (role: "user" | "assistant", content: string, rest: Partial<AgentMessage> = {}): AgentMessage => ({id: id(next++), role, content, cards: [], steps: [], suggestions: [], status: "complete", grounded: true, created_at: ago(0), ...rest});
+  const exchange = (question: string) => { const {text, ...rest} = reply(question); return [message("user", question), message("assistant", text, {...rest, grounded: rest.steps.length > 0})]; };
+  if (params.get("chats") !== "none") {
+    const saved: [string, number, string[]][] = [["What should I wear today?", 0, ["What should I wear today?", "Suggest a blend from my shelf"]], ["Plan my week", 1, ["Plan my week"]], ["What am I not wearing?", 3, ["What am I not wearing?"]], ["Something new for a cold wedding in the mountains next January", 20, ["Something new for a cold wedding"]]];
+    saved.forEach(([title, days, questions], index) => chats.set(id(index), {id: id(index), title, updated_at: ago(days), messages: questions.flatMap(exchange)}));
+  }
+  const summary = ({id: chat, title, updated_at}: AgentThreadDetail) => ({id: chat, title, updated_at});
+  const missing = {ok: false, error: "This chat has been deleted.", missing: true};
+  globalThis.__scentiqFixtures = {
+    getAgentThreads: async () => ({ok: true, data: [...chats.values()].map(summary).sort((a, b) => b.updated_at.localeCompare(a.updated_at))}),
+    getAgentThread: async (...args: unknown[]) => { const chat = chats.get(args[0] as string); return chat ? {ok: true, data: structuredClone(chat)} : missing; },
+    getAgentStarters: async () => ({ok: true, data: [["What suits a cold day?", "What should I wear today? It looks like a cold day."], ["Plan my week", "Plan my week for me"], [`Bring back ${shelf[2].name}`, `I have not worn ${shelf[2].name} in a while. When would it suit me?`], [`Blend with ${shelf[0].name}`, `What on my shelf can I layer with ${shelf[0].name}?`]].map(([label, question]) => ({label, question}))}),
+    renameAgentThread: async (...args: unknown[]) => { const chat = chats.get(args[0] as string); if (!chat) return missing; chat.title = args[1] as string; return {ok: true, data: summary(chat)}; },
+    deleteAgentThread: async (...args: unknown[]) => { chats.delete(args[0] as string); return {ok: true, data: null}; },
+    deleteAllAgentThreads: async () => { chats.clear(); return {ok: true, data: null}; },
+  };
   const original = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    if (String(input).includes("/api/agent/chat")) {
-      const recommendation = fixtureRecommendation(shelf[0]);
-      const stack = {mode: "balanced", goal: "warmer", score: .82, verdict: "Strong fit", items: [{fragrance: shelf[0], role: "anchor", application_order: 1, suggested_sprays: 2}, {fragrance: shelf[1], role: "accent", application_order: 2, suggested_sprays: 1}]};
-      const events = [{type: "status", label: "Checking your week…"}, {type: "text_delta", delta: "Another 13 suits a cool, cloudy work day. For dinner, layer it with By the Fireplace."}, {type: "card", card: {kind: "recommendation", data: recommendation}}, {type: "card", card: {kind: "layering", data: [stack]}}, {type: "done"}];
-      return new Response(events.map(event => JSON.stringify(event)).join("\n") + "\n", {status: 200});
-    }
-    return original(input, init);
+    if (!String(input).includes("/api/agent/chat")) return original(input, init);
+    if (params.has("error")) return new Response("{}", {status: 503});
+    const body = JSON.parse(String(init?.body)) as {message: string; thread_id?: string; replace_message_id?: string};
+    const chat = chats.get(body.thread_id ?? "") ?? {id: id(next++), title: body.message.slice(0, 60), updated_at: ago(0), messages: []};
+    chats.set(chat.id, chat);
+    chat.updated_at = ago(0);
+    const cut = chat.messages.findIndex((entry) => entry.id === body.replace_message_id);
+    if (cut >= 0) chat.messages.splice(cut);
+    const [question, answer] = exchange(body.message);
+    chat.messages.push(question, answer);
+    const down = params.has("down");
+    const events: unknown[] = [
+      {type: "thread", thread: summary(chat), user_message_id: question.id, message_id: answer.id},
+      ...(down ? [{type: "fallback", label: "Scentinel's AI is unavailable right now, so this answer comes straight from ScentIQ's own engine."}] : []),
+      ...answer.steps.flatMap(({tool, label, detail}) => [{type: "tool_started", tool, label}, {type: "tool_finished", tool, detail}]),
+      ...answer.content.split(/(?<= )/).map((delta) => ({type: "text_delta", delta})),
+      ...answer.cards.map((card) => ({type: "card", card})),
+      {type: "suggestions", items: answer.suggestions}, {type: "done", grounded: answer.grounded},
+    ];
+    const pace = params.has("fast") ? 0 : 1;
+    return new Response(new ReadableStream({
+      async start(controller) {
+        const stopped = () => controller.error(new DOMException("Stopped", "AbortError"));
+        for (const event of events) {
+          await new Promise((resolve) => setTimeout(resolve, pace * ((event as {type: string}).type === "tool_started" ? 700 : 30)));
+          if (init?.signal?.aborted) return stopped();
+          controller.enqueue(new TextEncoder().encode(`${JSON.stringify(event)}\n`));
+        }
+        controller.close();
+      },
+    }), {status: 200});
   };
 }
 

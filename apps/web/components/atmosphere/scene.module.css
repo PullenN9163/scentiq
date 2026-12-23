@@ -1,0 +1,44 @@
+.scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--ground); }
+
+/* Two frames of one room. Only the leaves differ, so fading between them moves the shadows. */
+.photo { position: absolute; inset: 0; background: url("/landing/room-day-a.webp") 50% 40% / cover; }
+.sway { background-image: url("/landing/room-day-b.webp"); animation: sway 11s ease-in-out infinite alternate; }
+:global(html[data-theme="dark"]) .photo { background-image: url("/landing/room-night-a.webp"); }
+:global(html[data-theme="dark"]) .sway { background-image: url("/landing/room-night-b.webp"); }
+@media (max-width: 699px) {
+  .photo { background-image: url("/landing/room-day-a-960.webp"); }
+  .sway { background-image: url("/landing/room-day-b-960.webp"); }
+  :global(html[data-theme="dark"]) .photo { background-image: url("/landing/room-night-a-960.webp"); }
+  :global(html[data-theme="dark"]) .sway { background-image: url("/landing/room-night-b-960.webp"); }
+}
+@keyframes sway { from { opacity: 0; } to { opacity: 1; } }
+
+.wash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 70% 10%, var(--af), transparent 70%);
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+:global(html[data-theme="dark"]) .wash { background: radial-gradient(120% 90% at 70% 10%, var(--ad), transparent 72%); mix-blend-mode: screen; opacity: 0.7; }
+
+/* On a light wall the mist tints; on a dark one it glows. */
+.mist { mix-blend-mode: multiply; }
+.mist[data-live="true"] { opacity: 0.4; }
+:global(html[data-theme="dark"]) .mist { mix-blend-mode: screen; }
+:global(html[data-theme="dark"]) .mist[data-live="true"] { opacity: 0.8; }
+
+/* Settles the room into the page color where the text sits. */
+.veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--ground) 30%, transparent), color-mix(in srgb, var(--ground) 62%, transparent) 55%, var(--ground));
+}
+.veil::after { content: ""; position: absolute; inset: 0; background: var(--ground); opacity: 0; transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1); }
+.scene[data-quiet="true"] .veil::after { opacity: 0.72; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sway { animation: none; opacity: 0; }
+  .veil::after { transition: none; }
+}
+:global(html[data-effects="reduced"]) .sway { animation: none; opacity: 0; }

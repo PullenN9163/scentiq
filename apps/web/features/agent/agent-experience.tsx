@@ -53,7 +53,7 @@ export function AgentExperience({ authenticated }: { authenticated: boolean }) {
         else if (event.type === "card") update((turn) => ({ ...turn, cards: [...turn.cards, event.card] }));
         else if (event.type === "fallback") update((turn) => ({ ...turn, fallback: event.label }));
         else if (event.type === "done") { setAnnouncement("ScentIQ's answer is ready."); setStatus(""); }
-        else setStatus(event.label ?? "Checking your context…");
+        else if (event.type === "status" || event.type === "tool_started") setStatus(event.label ?? "Checking your context…");
       }
     } catch (error) {
       const stopped = active.signal.aborted;

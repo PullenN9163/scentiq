@@ -1,24 +1,36 @@
+import type { AgentThreadSummary } from "@/types/agent";
+
 export type AgentCard = {
   kind: "recommendation" | "week" | "collection" | "insights" | "wears" | "discover" | "layering" | "fragrance";
   data: unknown;
 };
 export type AgentEvent =
-  | { type: "status" | "tool_started" | "tool_finished" | "fallback"; label?: string; tool?: string }
+  | { type: "thread"; thread: AgentThreadSummary; userMessageId: string; messageId: string }
+  | { type: "status" | "tool_started" | "tool_finished" | "fallback"; label?: string; tool?: string; detail?: string }
   | { type: "text_delta"; delta: string }
   | { type: "card"; card: AgentCard }
-  | { type: "done" };
+  | { type: "suggestions"; items: string[] }
+  /** `grounded` is false when nothing was looked up, so the answer is general knowledge. */
+  | { type: "done"; grounded?: boolean };
 
 const kinds = new Set(["recommendation", "week", "collection", "insights", "wears", "discover", "layering", "fragrance"]);
+
+const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 function parse(line: string): AgentEvent {
   const value: unknown = JSON.parse(line);
   if (!value || typeof value !== "object" || !("type" in value)) throw new Error("Invalid advisor event");
-  const type = value.type;
-  if (type === "done") return { type };
+  const { type, thread, items } = value as Record<string, unknown>;
+  if (type === "done") return "grounded" in value ? { type, grounded: value.grounded !== false } : { type };
+  if (type === "suggestions" && Array.isArray(items)) return { type, items: items.filter((item): item is string => typeof item === "string").slice(0, 4) };
+  if (type === "thread" && thread && typeof thread === "object" && "id" in thread && "title" in thread && "user_message_id" in value && "message_id" in value) {
+    return { type, thread: thread as AgentThreadSummary, userMessageId: String(value.user_message_id), messageId: String(value.message_id) };
+  }
   if (type === "text_delta" && "delta" in value && typeof value.delta === "string") return { type, delta: value.delta };
   if (type === "card" && "card" in value && value.card && typeof value.card === "object" && "kind" in value.card && "data" in value.card && typeof value.card.kind === "string" && kinds.has(value.card.kind)) return { type, card: value.card as AgentCard };
   if (type === "status" || type === "tool_started" || type === "tool_finished" || type === "fallback") {
-    return { type, label: "label" in value && typeof value.label === "string" ? value.label : undefined };
+    const { label, tool, detail } = value as Record<string, unknown>;
+    return { type, label: text(label), tool: text(tool), detail: text(detail) };
   }
   throw new Error("Invalid advisor event");
 }

@@ -51,6 +51,8 @@ Keep `.venv-renders` and the PNG output out of the repository. Only the WebP fil
 | `screen-<name>-<light or dark>`, and `-phone` | App screens, captured from the browser fixtures |
 | `auth-sign-in`, `auth-sign-up` | Beside the Clerk forms |
 | `scentinel` | The Scentinel section |
+| `scentinel-orb`, `scentinel-mark` | The sphere cut out of that photo: Scentinel itself, in the app |
+| `room-<day or night>-<a or b>`, and `-960` | The empty room behind the app's pages. The a and b frames differ only in how the leaves hang |
 | `share.png` | Link previews |
 
 ## Changing the shelf

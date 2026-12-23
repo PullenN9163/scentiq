@@ -213,3 +213,11 @@
 /* The Blend studio route: the room fills the viewport, the page never scrolls. */
 .shell[data-studio="true"] { min-height: 0; height: 100dvh; overflow: hidden; }
 .studioMain { min-height: 0; height: 100%; outline: none; }
+
+/* The Scentinel page: bar, chat, dock, with only the chat scrolling. */
+.shell[data-chat] { display: flex; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; }
+.shell[data-chat] .topBar, .shell[data-chat] .phoneHeader { flex: none; }
+.shell[data-chat] .main { position: relative; min-height: 0; flex: 1; }
+@media (max-width: 699px) {
+  .shell[data-chat] .main { padding-bottom: calc(var(--dock-height) + var(--dock-gap) + env(safe-area-inset-bottom)); }
+}
