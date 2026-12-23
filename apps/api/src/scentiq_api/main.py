@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
+from threading import Event, Thread
 from time import perf_counter
 
 from fastapi import FastAPI, Request
@@ -37,6 +38,7 @@ from scentiq_api.logging import (
     diagnostic_logger,
     format_runtime_event,
 )
+from scentiq_api.services.shelves import keep_warm
 
 
 def create_app(
@@ -67,12 +69,24 @@ def create_app(
                 session.rollback()
                 raise
 
+    def warming_failed() -> None:
+        diagnostic_logger.error(format_runtime_event("shelves_refresh_failed", "ERROR"))
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         configure_runtime_logging()
+        stop = Event()
+        if resolved_settings.environment != "test":
+            Thread(
+                target=keep_warm,
+                args=(session_factory, stop, warming_failed),
+                name="shelves",
+                daemon=True,
+            ).start()
         try:
             yield
         finally:
+            stop.set()
             database_engine.dispose()
             if owns_database_probe:
                 dispose_database_probe(resolved_database_probe)

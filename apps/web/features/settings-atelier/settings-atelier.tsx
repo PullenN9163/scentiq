@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, MapPin, Palette, ShieldCheck, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -10,7 +10,9 @@ import { ChipPicker, parseList } from "@/components/atelier/chip-picker";
 import { Field, Stepper, Switch, TextInput } from "@/components/atelier/field";
 import { SegmentedControl } from "@/components/atelier/segmented-control";
 import { Sheet } from "@/components/atelier/sheet";
+import { PageScene } from "@/components/atmosphere/page-scene";
 import { useThemePreference, type ThemePreference } from "@/components/ui/theme-provider";
+import { houseStill } from "@/features/bottle/generated";
 import { CalendarConnectionsCard } from "@/features/settings/calendar-connections";
 import { DeleteAccountPanel } from "@/features/settings/delete-account-panel";
 import { ACCORD_KEYS, ACCORD_LABELS } from "@/lib/accord";
@@ -27,6 +29,29 @@ import { SECTIONS, sectionFrom, type SectionId } from "./sections";
 
 const FAMILIES = ACCORD_KEYS.filter((key) => key !== "neutral").map((key) => ACCORD_LABELS[key]);
 const noSubscription = () => () => {};
+const ICONS: Record<SectionId, LucideIcon> = { profile: UserRound, taste: Sparkles, place: MapPin, calendar: CalendarDays, appearance: Palette, account: ShieldCheck };
+const INTROS: Record<SectionId, string> = {
+  profile: "How ScentIQ greets you.",
+  taste: "What you love, what you avoid and how you like to wear it. Every pick starts here.",
+  place: "Your forecast shapes what suits the day.",
+  calendar: "Plans for work, dinner or travel change what ScentIQ suggests.",
+  appearance: "Set the light, and how much moves.",
+  account: "What is stored, and how to remove it.",
+};
+const THEMES: { value: ThemePreference; label: string }[] = [{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }];
+
+/** What each section is set to now, for the list. */
+function summaries(me: Me, connections: CalendarConnection[] | null, theme: ThemePreference): Record<SectionId, string | null> {
+  const { liked_notes: notes, location, location_label: label } = me.preferences;
+  return {
+    profile: me.display_name || null,
+    taste: notes?.length ? notes.slice(0, 2).join(", ") + (notes.length > 2 ? ` and ${notes.length - 2} more` : "") : "Not set",
+    place: label ?? location ?? "Not set",
+    calendar: connections === null ? null : connections.length ? `${connections.length} connected` : "None connected",
+    appearance: THEMES.find((option) => option.value === theme)?.label ?? null,
+    account: me.email,
+  };
+}
 const SECTION_EVENT = "scentiq:settings-section";
 /** Once the member picks or leaves a section, the server-provided starting section no longer applies. */
 let moved = false;
@@ -110,26 +135,39 @@ export function SettingsAtelier({
   }
 
   const current = SECTIONS.find((section) => section.id === selected)!;
+  const { preference } = useThemePreference();
+  const now = summaries(me, calendarConnections, preference);
 
   return (
+    <PageScene>
     <div className="at-page">
       <div className={styles.layout} data-open={chosen ? "true" : "false"}>
         <nav className={styles.list} aria-label="Settings sections">
           <h1 className={styles.title}>Settings</h1>
           <ul>
-            {SECTIONS.map((section) => (
-              <li key={section.id}>
-                <button type="button" className={cn(styles.listItem, section.id === selected && styles.listSelected)} aria-current={section.id === selected ? "page" : undefined} onClick={() => open(section.id)}>
-                  {section.label}
-                  <ChevronRight aria-hidden="true" />
-                </button>
-              </li>
-            ))}
+            {SECTIONS.map((section) => {
+              const Icon = ICONS[section.id];
+              return (
+                <li key={section.id}>
+                  <button type="button" className={cn(styles.listItem, section.id === selected && styles.listSelected)} aria-current={section.id === selected ? "page" : undefined} aria-label={section.label} aria-describedby={now[section.id] ? `settings-now-${section.id}` : undefined} onClick={() => open(section.id)}>
+                    <Icon aria-hidden="true" />
+                    <span>
+                      {section.label}
+                      {now[section.id] ? <small id={`settings-now-${section.id}`}>{now[section.id]}</small> : null}
+                    </span>
+                    <ChevronRight className={styles.chevron} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </nav>
-        <section className={styles.detail} aria-labelledby="settings-section-title" id={selected}>
+        <section key={selected} className={styles.detail} aria-labelledby="settings-section-title" id={selected}>
           <button type="button" className={styles.back} onClick={back}><ChevronLeft aria-hidden="true" />Settings</button>
-          <h2 id="settings-section-title" className="at-title">{current.label}</h2>
+          <header className={styles.head}>
+            <h2 id="settings-section-title">{current.label}</h2>
+            <p>{INTROS[selected]}</p>
+          </header>
           {selected === "profile" ? <ProfileSection me={me} /> : null}
           {selected === "taste" ? <TasteSection me={me} /> : null}
           {selected === "place" ? <PlaceSection me={me} /> : null}
@@ -139,6 +177,7 @@ export function SettingsAtelier({
         </section>
       </div>
     </div>
+    </PageScene>
   );
 }
 
@@ -173,16 +212,20 @@ function TasteSection({ me }: { me: Me }) {
   return (
     <form action={action} className={styles.form} noValidate>
       <KeepOthers values={values} own={TASTE_FIELDS} />
-      {(["notes", "accords", "families"] as const).map((kind) => (["liked", "disliked"] as const).map((polarity) => {
-        const name = `${polarity}_${kind}` as PreferenceField;
-        const choices = kind === "notes" ? COMMON_NOTES : FAMILIES;
-        return (
-          <div key={name}>
-            <ChipPicker name={name} label={`${polarity === "liked" ? "Liked" : "Disliked"} ${kind}`} choices={choices} defaultValue={parseList(value(name))} />
-            {state.fieldErrors?.[name] ? <p className={styles.error}>{state.fieldErrors[name]}</p> : null}
-          </div>
-        );
-      }))}
+      {(["notes", "accords", "families"] as const).map((kind) => (
+        <div key={kind} className={styles.pair}>
+          {(["liked", "disliked"] as const).map((polarity) => {
+            const name = `${polarity}_${kind}` as PreferenceField;
+            const choices = kind === "notes" ? COMMON_NOTES : FAMILIES;
+            return (
+              <div key={name}>
+                <ChipPicker name={name} label={`${polarity === "liked" ? "Liked" : "Disliked"} ${kind}`} choices={choices} defaultValue={parseList(value(name))} />
+                {state.fieldErrors?.[name] ? <p className={styles.error}>{state.fieldErrors[name]}</p> : null}
+              </div>
+            );
+          })}
+        </div>
+      ))}
       <SegmentField label="How much variety?" name="variety_preference" value={variety} onChange={setVariety} options={[["familiar", "Familiar"], ["balanced", "Balanced"], ["adventurous", "Adventurous"]]} />
       <Field label="Maximum sprays" htmlFor={`${id}-sprays`} error={state.fieldErrors?.maximum_sprays}>
         <Stepper id={`${id}-sprays`} name="maximum_sprays" label="Maximum sprays" min={1} max={20} value={sprays} onChange={setSprays} />
@@ -265,7 +308,17 @@ function AppearanceSection() {
     <div className={styles.form}>
       <div className={styles.segmentField}>
         <span className={styles.fieldLabel}>Theme</span>
-        <SegmentedControl<ThemePreference> label="Theme" value={preference} onChange={setPreference} segments={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        <div className={styles.themes} role="group" aria-label="Theme">
+          {THEMES.map((option) => (
+            <button key={option.value} type="button" className={styles.theme} data-look={option.value} aria-pressed={preference === option.value} onClick={() => setPreference(option.value)}>
+              <span className={styles.look} aria-hidden="true">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={houseStill("amber", "ScentIQ")} alt="" width={480} height={640} decoding="async" draggable={false} />
+              </span>
+              <span className={styles.themeName}>{option.label}{preference === option.value ? <Check aria-hidden="true" /> : null}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className={styles.switchRow}>
         <div>
@@ -294,11 +347,18 @@ function AccountSection({ me }: { me: Me }) {
 
 export function SettingsSkeleton({ children }: { children?: ReactNode }) {
   return (
+    <PageScene>
     <div className="at-page" aria-busy="true">
       <span className="sr-only" role="status">Loading your settings</span>
-      <span className="at-skeleton" style={{ width: 200, height: 48, marginBottom: 24 }} />
-      <div style={{ display: "grid", gap: 12, maxWidth: 520 }}>{[0, 1, 2, 3].map((index) => <span key={index} className="at-skeleton" style={{ height: 48 }} />)}</div>
+      <div className={styles.layout} data-open="false" aria-hidden="true">
+        <div className={styles.list}>
+          <span className="at-skeleton" style={{ width: 200, height: 56, marginBottom: 32 }} />
+          <div className={styles.waiting}>{[0, 1, 2, 3, 4, 5].map((index) => <span key={index} className="at-skeleton" style={{ height: 48 }} />)}</div>
+        </div>
+        <div className={styles.detail}>{[0, 1, 2].map((index) => <span key={index} className="at-skeleton" style={{ height: 52 }} />)}</div>
+      </div>
       {children}
     </div>
+    </PageScene>
   );
 }

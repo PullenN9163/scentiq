@@ -200,7 +200,7 @@ export function DiscoverAtelier({
         ) : busy ? (
           <LeadSkeleton />
         ) : (
-          <AtelierEmpty title="Nothing matches" action={count ? <Button variant="text" onClick={() => change(cleared)}>Clear filters</Button> : <Button asChild variant="outline"><Link href="/collection">Add fragrances</Link></Button>}>
+          <AtelierEmpty art title="Nothing matches" action={count ? <Button variant="text" onClick={() => change(cleared)}>Clear filters</Button> : <Button asChild variant="outline"><Link href="/collection">Add fragrances</Link></Button>}>
             {count ? "Broaden the filters to see more." : "Add owned fragrances and ScentIQ can suggest what comes next. It will not invent a match."}
           </AtelierEmpty>
         )}

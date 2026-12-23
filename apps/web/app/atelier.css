@@ -49,7 +49,7 @@ html[data-atelier] {
   --chart-citrus: #8f7a14;
   --chart-spicy: #a3522c;
   --chart-musk: #7a706b;
-  --chart-gourmand: #94603c;
+  --chart-gourmand: #b5714e;
   --chart-aquatic: #456f93;
   --shadow-raised: 0 1px 2px rgb(32 28 24 / 8%);
   --shadow-float: 0 8px 28px rgb(32 28 24 / 14%);
@@ -97,7 +97,7 @@ html[data-atelier] [data-theme="dark"] {
   --chart-citrus: #dcc65a;
   --chart-spicy: #dd9a76;
   --chart-musk: #bdb3ad;
-  --chart-gourmand: #d6a886;
+  --chart-gourmand: #e3b7a0;
   --chart-aquatic: #8fb4d6;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-float: 0 8px 28px rgb(0 0 0 / 55%);

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { AccordStrip } from "@/components/atelier/accord-strip";
 import { Button } from "@/components/atelier/button";
 import { Chip } from "@/components/atelier/chip";
+import { Ledge, LedgeSpot } from "@/components/atelier/ledge";
 import { SegmentedControl } from "@/components/atelier/segmented-control";
 import { Sheet } from "@/components/atelier/sheet";
 import { AtelierEmpty } from "@/components/atelier/states";
@@ -28,7 +29,7 @@ import type { SavedLayeringStack } from "@/types/layering";
 
 import { DEFAULT_FILTERS, GROUP_LABELS, RESTING_DAYS, SORT_LABELS, accordsPresent, applyFilters, groupItems, segmentItems, shelfStats, type CollectionFilters, type GroupKey, type Segment, type SortKey } from "./collection-filters";
 import styles from "./collection-atelier.module.css";
-import { GridView, GroupedShelf, Ledge, LedgeSpot, ListView, ShelfRows, type ItemActions } from "./shelf-views";
+import { GridView, GroupedShelf, ListView, ShelfRows, type ItemActions } from "./shelf-views";
 import { useShelfPrefs, type ShelfView } from "./use-shelf-prefs";
 
 const FORMATS: [OwnershipType, string][] = [["bottle", "Bottle"], ["decant", "Decant"], ["sample", "Sample"]];
@@ -189,10 +190,10 @@ export function CollectionAtelier({
           {base.length === 0 && !filtered ? (
             segment === "shelf" ? (
               filters.finished
-                ? <AtelierEmpty title="Nothing finished yet">Bottles you mark finished or sold appear here with their history.</AtelierEmpty>
-                : <AtelierEmpty title="Your shelf starts here" action={<Button variant="outline" onClick={() => setAddOpen(true)}>Add fragrance</Button>}>Add a bottle, decant or sample and ScentIQ can start planning around it.</AtelierEmpty>
+                ? <AtelierEmpty art title="Nothing finished yet">Bottles you mark finished or sold appear here with their history.</AtelierEmpty>
+                : <AtelierEmpty art title="Your shelf starts here" action={<Button variant="outline" onClick={() => setAddOpen(true)}>Add fragrance</Button>}>Add a bottle, decant or sample and ScentIQ can start planning around it.</AtelierEmpty>
             ) : (
-              <AtelierEmpty title="Nothing on your wishlist" action={<Link className="at-link" href="/discover">Find something in Discover</Link>}>Save fragrances you want to try and they collect here.</AtelierEmpty>
+              <AtelierEmpty art title="Nothing on your wishlist" action={<Link className="at-link" href="/discover">Find something in Discover</Link>}>Save fragrances you want to try and they collect here.</AtelierEmpty>
             )
           ) : visible.length === 0 ? (
             <AtelierEmpty title="Nothing matches" action={<Button variant="text" onClick={clearFilters}>Clear filters</Button>}>Try fewer filters or another search.</AtelierEmpty>

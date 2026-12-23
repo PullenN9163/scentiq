@@ -115,7 +115,7 @@ html[data-atelier] :focus-visible { outline: 2px solid var(--accent); outline-of
 .atelier-legacy-form .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .atelier-legacy-form .field, .atelier-legacy-form .field--full { display: grid; min-width: 0; gap: 6px; grid-column: auto; }
 .atelier-legacy-form .label, .atelier-legacy-form label:not(.catalog-picker__result):not(.appearance-option) { color: var(--ink); font: 500 14px/1.3 var(--font-sans); }
-.atelier-legacy-form :is(.input, .select, .textarea) {
+.atelier-legacy-form :is(.input, .select, .textarea, select) {
   min-height: 48px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -145,11 +145,18 @@ html[data-atelier] :focus-visible { outline: 2px solid var(--accent); outline-of
 .atelier-legacy-form .button:active:not(:disabled) { transform: scale(0.97); }
 .atelier-legacy-form .button--primary, .atelier-legacy-form .button[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
 .atelier-legacy-form .button--ghost { background: transparent; text-decoration: underline; text-underline-offset: 4px; font-weight: 500; padding-inline: 6px; }
+/* A form's own save is its main action, however the older page drew it. */
+.atelier-legacy-form .button--ghost[type="submit"] { justify-self: start; background: var(--action); color: var(--on-action); padding-inline: 22px; font-weight: 600; text-decoration: none; }
 .atelier-legacy-form .button--danger { background: var(--danger); color: var(--ground); }
 .atelier-legacy-form .button--sm { min-height: 36px; padding: 0 16px; font-size: 14px; }
-.atelier-legacy-form .catalog-picker { max-height: 22rem; border: 0; border-radius: var(--radius-sm); background: var(--surface-sunken); }
-.atelier-legacy-form .catalog-picker__result { border-top-color: var(--line); }
-.atelier-legacy-form .catalog-picker__result:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, var(--surface-sunken)); }
+.atelier-legacy-form > .cluster:first-child { margin-bottom: var(--space-5); }
+.atelier-legacy-form .catalog-picker { max-height: 25rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.atelier-legacy-form .catalog-picker legend { margin: 0 0 var(--space-2); padding: 0; }
+.atelier-legacy-form .catalog-picker__result { position: relative; min-height: 82px; border-top: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; transition: background-color 160ms ease-out; }
+.atelier-legacy-form .catalog-picker__result > span strong { font: 500 17px/1.2 var(--font-serif); }
+.atelier-legacy-form .catalog-picker__result:hover:not(:has(input:disabled)) { background: color-mix(in srgb, var(--surface-sunken) 60%, transparent); }
+.atelier-legacy-form .catalog-picker__result input { width: 20px; height: 20px; accent-color: var(--action); }
+.atelier-legacy-form .catalog-picker__result:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, var(--surface-sunken)); border-radius: var(--radius-sm); }
 .atelier-legacy-form .catalog-picker__image { border-radius: var(--radius-xs); background: var(--accord-neutral-field); color: var(--ink-on-field); }
 .atelier-legacy-form .catalog-picker__image img { object-fit: contain; mix-blend-mode: multiply; padding: 6%; }
 .atelier-legacy-form .card { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -157,3 +164,5 @@ html[data-atelier] :focus-visible { outline: 2px solid var(--accent); outline-of
 .atelier-legacy-form .numeric-slider input[type="range"] { accent-color: var(--action); }
 .atelier-legacy-form .settings-title { display: none; }
 .atelier-legacy-form .connection-row { display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: var(--space-3); border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.atelier-legacy-form .connection-row .badge { min-height: 36px; align-items: center; border: 0; border-radius: var(--radius-pill); padding: 0 16px; background: var(--action); color: var(--on-action); font: 600 14px/1 var(--font-sans); }
+.atelier-legacy-form .data-note { margin: 0 0 var(--space-3); }

@@ -1,29 +1,36 @@
 .layout { display: grid; gap: var(--space-6); }
-.title { margin: 0 0 var(--space-5); font: 400 36px/1.05 var(--font-serif); letter-spacing: -0.03em; }
-.list ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.title { margin: 0 0 var(--space-5); font: 400 clamp(52px, 7.4vw, 88px)/0.96 var(--font-serif); letter-spacing: -0.04em; }
+.list { min-width: 0; }
+.list ul, .waiting { display: grid; margin: 0; padding: 6px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-raised), inset 0 0 0 1px var(--line); list-style: none; }
+.waiting { gap: 10px; padding: 14px; }
 .listItem {
-  display: flex;
+  display: grid;
   width: 100%;
-  min-height: 56px;
+  min-height: 64px;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
+  gap: 14px;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  padding: 0 var(--space-2);
+  border-radius: 16px;
+  padding: 8px 14px;
   background: none;
   color: var(--ink);
-  font: 500 16px/1.2 var(--font-sans);
+  font: 500 16px/1.25 var(--font-sans);
   text-align: left;
   cursor: pointer;
+  transition: background-color 160ms ease-out;
 }
-.listItem svg { width: 18px; height: 18px; color: var(--ink-muted); }
-.listItem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-xs); }
+.listItem svg { width: 22px; height: 22px; color: var(--ink-muted); stroke-width: 1.5; }
+.listItem small { display: block; overflow: hidden; margin-top: 2px; color: var(--ink-muted); font: 400 14px/1.3 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.listItem:hover { background: color-mix(in srgb, var(--surface-sunken) 60%, transparent); }
+.listItem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .back {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: 4px;
-  margin-bottom: var(--space-2);
+  justify-self: start;
+  margin-bottom: calc(var(--space-5) * -1);
   border: 0;
   padding: 0;
   background: none;
@@ -33,18 +40,40 @@
 }
 .back svg { width: 20px; height: 20px; }
 .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.detail { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
-.detail > h2 { margin: 0; }
+.detail { display: grid; align-content: start; gap: var(--space-6); min-width: 0; animation: settle 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+.detail > :not(.back, .head) { border-radius: var(--radius-lg); padding: var(--space-5); background: var(--surface); box-shadow: var(--shadow-raised), inset 0 0 0 1px var(--line); }
+.head h2 { margin: 0; font: 400 40px/1 var(--font-serif); letter-spacing: -0.03em; }
+.head p { max-width: 34em; margin: var(--space-2) 0 0; color: var(--ink-muted); font: 400 16px/1.5 var(--font-sans); }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
 
 /* Phone and iPad portrait: the list is the page; a section opens on its own. */
 .layout[data-open="false"] .detail { display: none; }
 .layout[data-open="true"] .list { display: none; }
 
-.form { display: grid; max-width: 640px; gap: var(--space-6); }
+.form { display: grid; gap: var(--space-6); }
+.form > :global(.at-caption) { max-width: 40em; font-size: 14px; }
+.pair { display: grid; gap: var(--space-6); border-bottom: 1px solid var(--line); padding-bottom: var(--space-6); }
+
+/* Each theme, shown as the room it makes. */
+.themes { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.theme { display: grid; gap: 10px; border: 0; border-radius: var(--radius-md); padding: 0 0 4px; background: none; color: var(--ink); font: 500 15px/1.2 var(--font-sans); cursor: pointer; }
+.look { position: relative; display: flex; overflow: hidden; aspect-ratio: 1.35; align-items: flex-end; justify-content: center; border-radius: var(--radius-sm); background: url("/landing/room-day-a-960.webp") 40% 40% / cover; box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow 200ms ease-out; }
+.look::before { content: ""; position: absolute; inset: auto 0 0; height: 17%; background: url("/landing/ledge-day.webp") 50% 0 / auto 100%; }
+.look img { position: relative; width: auto; height: 70%; margin-bottom: 4%; }
+.theme[data-look="dark"] .look { background-image: url("/landing/room-night-a-960.webp"); }
+.theme[data-look="dark"] .look::before { background-image: url("/landing/ledge-night.webp"); }
+/* Half of each. */
+.theme[data-look="system"] .look::after { content: ""; position: absolute; inset: 0; background: url("/landing/ledge-night.webp") 50% 100% / auto 17% no-repeat, url("/landing/room-night-a-960.webp") 40% 40% / cover; clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%); }
+.theme[data-look="system"] .look img { z-index: 1; }
+.theme[aria-pressed="true"] .look { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.themeName { display: inline-flex; min-height: 20px; align-items: center; justify-content: center; gap: 6px; }
+.themeName svg { width: 16px; height: 16px; }
 .fieldLabel { display: block; margin-bottom: 6px; color: var(--ink); font: 500 14px/1.3 var(--font-sans); }
 .readOnly { display: grid; gap: 2px; }
 .readOnly > span:last-child { color: var(--ink-muted); }
 .segmentField { display: grid; min-width: 0; justify-items: start; }
+.form :is(input[type="text"], input:not([type])) { max-width: 520px; }
 .segments { flex-wrap: wrap; border-radius: var(--radius-md); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .choice {
@@ -71,12 +100,17 @@
 
 /* Desktop and iPad landscape: list on the left, the section on the right. */
 @media (min-width: 1100px) {
-  .layout { grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-9); }
-  .title { font-size: 56px; line-height: 1; }
+  .layout { grid-template-columns: 320px minmax(0, 1fr); gap: var(--space-8); }
   .layout[data-open] .list, .layout[data-open] .detail { display: grid; }
   .list { align-content: start; align-self: start; position: sticky; top: calc(var(--space-10) + var(--space-4)); }
-  .listItem { border-bottom: 0; border-radius: var(--radius-sm); }
-  .listItem svg { display: none; }
-  .listSelected { background: var(--surface-sunken); }
+  .listItem .chevron { display: none; }
+  .listSelected, .listSelected:hover { background: var(--surface-sunken); }
+  .listSelected svg { color: var(--ink); }
+  .detail { padding-top: 22px; }
+  .head h2 { font-size: 48px; }
+  .detail > :not(.back, .head) { padding: var(--space-7); }
+  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-7); }
   .back { display: none; }
 }
+@media (prefers-reduced-motion: reduce) { .detail { animation: none; } }
+:global(html[data-effects="reduced"]) .detail { animation: none; }

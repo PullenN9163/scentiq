@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { ErrorState, LoadingState, UnavailableState } from "@/components/shared/states";
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { DashboardView } from "@/features/dashboard/dashboard-view";
 import { TodaySkeleton, TodayView } from "@/features/today/today-view";
 import { WeekGlance, WeekGlanceSkeleton } from "@/features/today/week-glance";
@@ -49,7 +49,7 @@ async function DashboardBoundary({ atelier }: { atelier: boolean }) {
       return atelier ? <AtelierUnavailable /> : <UnavailableState />;
     }
     if (error instanceof ApiError) {
-      return atelier ? <div className="at-page"><AtelierError message={error.message} /></div> : <ErrorState message={error.message} />;
+      return atelier ? <AtelierErrorPage message={error.message} /> : <ErrorState message={error.message} />;
     }
     throw error;
   }

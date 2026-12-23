@@ -1,0 +1,8 @@
+.sign { display: grid; align-content: start; gap: 3px; text-align: left; }
+.sign b { font: 400 19px/1.1 var(--font-serif); letter-spacing: -0.01em; white-space: nowrap; }
+.sign small { color: var(--ink-muted); font: 500 14px/1.2 var(--font-sans); letter-spacing: 0; white-space: nowrap; }
+.words { position: relative; z-index: 1; display: grid; gap: 3px; padding-inline: 8px; text-align: center; }
+.name { display: -webkit-box; overflow: hidden; font: 500 17px/1.2 var(--font-serif); -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; }
+.detail { overflow: hidden; color: var(--ink-muted); font: 400 14px/1.35 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.detail::first-letter { text-transform: uppercase; }
+@media (max-width: 1099px) { .name { font-size: 15px; -webkit-line-clamp: 3; } .sign b { font-size: 17px; } }

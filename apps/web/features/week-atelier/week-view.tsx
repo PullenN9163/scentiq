@@ -9,15 +9,18 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/atelier/button";
 import { FragranceRow } from "@/components/atelier/fragrance-row";
-import { Plate } from "@/components/atelier/plate";
+import { Ledge, LedgeSpot, LedgeStand } from "@/components/atelier/ledge";
+import { effectsReduced } from "@/components/atelier/mist";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { Sheet } from "@/components/atelier/sheet";
-import { AtelierEmpty } from "@/components/atelier/states";
+import { AtelierEmpty, AtelierEmptyPage } from "@/components/atelier/states";
+import { PageScene } from "@/components/atmosphere/page-scene";
 import { EventCorrectionForm } from "@/features/dashboard/events-card";
 import { BlendIdea } from "@/features/today/blend-idea";
-import { RecommendationHero } from "@/features/today/recommendation-hero";
+import { DaySpot } from "@/features/today/day-spot";
+import { HeroSkeleton, RecommendationHero } from "@/features/today/recommendation-hero";
 import { recommendationCaption, selectedCandidate } from "@/features/today/today-copy";
-import { accordFor } from "@/lib/accord";
+import { accordFor, accordVars } from "@/lib/accord";
 import { formatEventTime, occasionLabel, type CalendarResult } from "@/lib/calendar";
 import { motionTokens } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -35,7 +38,7 @@ function readDismissed(): boolean {
   try { return window.localStorage.getItem(NOTE_KEY) === "dismissed"; } catch { return false; }
 }
 
-/** The Atelier Week: seven day cells, the selected day's pick and the day's events. */
+/** The Atelier Week: seven days' bottles on the shelf, the selected day's pick and the day's events. */
 export function WeekView({
   plan,
   calendar,
@@ -63,14 +66,14 @@ export function WeekView({
   const selected = days.find((day) => day.date === selectedDate) ?? days[0];
 
   useEffect(() => {
-    cells.current.get(selectedDate)?.scrollIntoView?.({ inline: "center", block: "nearest", behavior: "smooth" });
+    const cell = cells.current.get(selectedDate);
+    // Only the shelf moves; the page stays where it is.
+    cell?.closest("[role=listbox]")?.firstElementChild?.scrollTo?.({ left: (cell.parentElement?.offsetLeft ?? 0) - window.innerWidth / 2 + cell.offsetWidth / 2, behavior: effectsReduced() ? "auto" : "smooth" });
   }, [selectedDate]);
 
   if (emptyCollection) {
     return (
-      <div className="at-page">
-        <AtelierEmpty headingLevel={1} title="Your shelf starts here" action={<Button asChild variant="outline"><Link href="/collection">Add fragrance</Link></Button>}>Add a bottle, decant or sample and ScentIQ can plan your week around it.</AtelierEmpty>
-      </div>
+      <AtelierEmptyPage title="Your shelf starts here" action={<Button asChild variant="outline"><Link href="/collection">Add fragrance</Link></Button>}>Add a bottle, decant or sample and ScentIQ can plan your week around it.</AtelierEmptyPage>
     );
   }
 
@@ -90,6 +93,7 @@ export function WeekView({
   }
 
   return (
+    <PageScene accord={first ? accordFor(selectedCandidate(first).fragrance) : undefined} tall>
     <div className="at-page">
       <header className={styles.header}>
         <h1 className={styles.title}>Week</h1>
@@ -104,11 +108,13 @@ export function WeekView({
       ) : null}
       {reconnect ? <p className={cn("at-caption", styles.note, styles.warning)}>A calendar needs attention. <Link href="/settings#calendar">Reconnect</Link></p> : null}
 
-      <div className={styles.strip} role="listbox" aria-label="Days" aria-orientation="horizontal">
+      <div role="listbox" aria-label="Days" aria-orientation="horizontal">
+        <Ledge as="div" signed days={days.length}>
         {days.map((day, index) => (
           <DayCell
             key={day.date}
             day={day}
+            index={index}
             selected={day.date === selectedDate}
             onSelect={() => setSelectedDate(day.date)}
             onKeyDown={(event) => {
@@ -118,6 +124,7 @@ export function WeekView({
             refCallback={(element) => { if (element) cells.current.set(day.date, element); else cells.current.delete(day.date); }}
           />
         ))}
+        </Ledge>
       </div>
 
       <div className={styles.detail}>
@@ -153,7 +160,7 @@ export function WeekView({
         <aside className={styles.side}>
           {calendar.status === "ok" ? (
             <section aria-labelledby="your-day">
-              <h2 id="your-day" className="at-title">Your day</h2>
+              <h2 id="your-day" className={styles.sectionTitle}>Your day</h2>
               {selected && selected.events.length > 0 ? (
                 <ul className={styles.events}>
                   {selected.events.map((event) => (
@@ -171,7 +178,7 @@ export function WeekView({
           ) : null}
           {first && first.alternatives.length > 0 ? (
             <section aria-labelledby="other-options">
-              <h2 id="other-options" className="at-title">Other good options</h2>
+              <h2 id="other-options" className={styles.sectionTitle}>Other good options</h2>
               <div className={styles.options}>
                 {first.alternatives.slice(0, 4).map((candidate) => <OptionRow key={candidate.fragrance.id} recommendation={first} candidate={candidate} />)}
               </div>
@@ -184,34 +191,28 @@ export function WeekView({
         {editing ? <div className="atelier-legacy-form"><EventCorrectionForm event={editing} /></div> : null}
       </Sheet>
     </div>
+    </PageScene>
   );
 }
 
-function DayCell({ day, selected, onSelect, onKeyDown, refCallback }: { day: WeekDay; selected: boolean; onSelect: () => void; onKeyDown: (event: React.KeyboardEvent) => void; refCallback: (element: HTMLButtonElement | null) => void }) {
+function DayCell({ day, index, selected, onSelect, onKeyDown, refCallback }: { day: WeekDay; index: number; selected: boolean; onSelect: () => void; onKeyDown: (event: React.KeyboardEvent) => void; refCallback: (element: HTMLButtonElement | null) => void }) {
   const pick = day.recommendations[0] ? selectedCandidate(day.recommendations[0]).fragrance : null;
-  const summary = eventSummary(day.events);
   return (
-    <button
-      ref={refCallback}
-      type="button"
-      role="option"
-      aria-selected={selected}
-      tabIndex={selected ? 0 : -1}
-      className={cn(styles.day, day.isToday && styles.today, selected && styles.selected)}
-      onClick={onSelect}
-      onKeyDown={onKeyDown}
-      data-testid="day-cell"
-    >
-      <b>{day.label}{day.isToday ? <span className={styles.todayWord}> · Today</span> : null}</b>
-      <span className={styles.dayMeta}>{day.forecastLabel ?? " "}</span>
-      {pick ? (
-        <Plate fragrance={plateFragrance(pick)} accord={accordFor(pick)} className={styles.dayPlate} compact decorative sizes="160px" />
-      ) : (
-        <span className={styles.planTile}>Plan</span>
-      )}
-      <span className={styles.dayName}>{pick?.name ?? summary ?? " "}</span>
-      {pick && summary ? <span className={styles.dayMeta}>{summary}</span> : null}
-    </button>
+    <LedgeSpot as="div" index={index} className={cn(styles.spot, selected && styles.selected)} style={pick ? accordVars(accordFor(pick)) : undefined}>
+      <button
+        ref={refCallback}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        className={styles.day}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+        data-testid="day-cell"
+      >
+        <DaySpot day={day.label} note={[day.isToday ? "Today" : null, day.forecastLabel].filter(Boolean).join(" · ")} fragrance={pick} detail={eventSummary(day.events)} empty={<span className={styles.planTile}>Plan</span>} />
+      </button>
+    </LedgeSpot>
   );
 }
 
@@ -247,13 +248,17 @@ function OptionRow({ recommendation, candidate }: { recommendation: WearRecommen
 
 export function WeekSkeleton() {
   return (
+    <PageScene tall>
     <div className="at-page" aria-busy="true">
       <span className="sr-only" role="status">Loading your week</span>
       <span className="at-skeleton" style={{ width: 160, height: 56, marginBottom: 24 }} />
-      <div className={styles.strip}>
-        {Array.from({ length: 7 }, (_, index) => <span key={index} className={cn("at-skeleton", styles.skeletonCell)} />)}
+      <div aria-hidden="true">
+        <Ledge as="div" signed days={7}>
+          {Array.from({ length: 7 }, (_, index) => <LedgeSpot as="div" key={index} index={index}><LedgeStand><span className="at-skeleton" style={{ width: 72, height: 130 }} /></LedgeStand></LedgeSpot>)}
+        </Ledge>
       </div>
-      <span className="at-skeleton" style={{ display: "block", height: 320, marginTop: 32, borderRadius: 28 }} />
+      <div className={styles.detail}><HeroSkeleton compact /></div>
     </div>
+    </PageScene>
   );
 }

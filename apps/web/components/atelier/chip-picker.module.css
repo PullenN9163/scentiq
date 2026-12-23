@@ -13,7 +13,7 @@
   color: var(--ink-muted);
   font: 500 14px/1.3 var(--font-sans);
   cursor: pointer;
-}
+position: relative; }
 .addButton svg { width: 16px; height: 16px; }
 .addButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .add input {
@@ -28,3 +28,4 @@
   font: 500 14px/1.3 var(--font-sans);
 }
 .add input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.addButton::after { content: ""; position: absolute; inset: -4px 0; }

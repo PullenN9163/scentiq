@@ -37,7 +37,9 @@ Shared Atelier components live in `apps/web/components/atelier/`. Import them fr
 - The Blend studio's presets re-make the blend through `tuneLayerStack`. Each recipe row has a lock, and "Why it works" draws only numbers the score used (see `docs/architecture/layering-intelligence.md`).
 - `Vial` shows a saved blend and is reused by the Collection and the Blend studio.
 - `AccordStrip` shows the accord mix of a fragrance or collection.
-- `AtelierEmpty`, `AtelierError` and `AtelierUnavailable` are the empty, error and unavailable states.
+- `Ledge` is the stone shelf bottles stand on, with `LedgeSpot`, `LedgeBottle`, `LedgeStand` and `LedgeSign` for each place. `days` keeps it to one row that scrolls sideways on narrow pages. Collection, Today, Week and Your taste use it. A spot must not create a stacking context, or its stone covers the bottles beside it.
+- `Rail` is a titled row of cards that runs off the page.
+- `AtelierEmpty` and `AtelierError` are the states inside a page. `AtelierEmptyPage`, `AtelierErrorPage` and `AtelierUnavailable` fill one. Pass `art` to `AtelierEmpty` to stand an empty bottle beside the words.
 - `AtelierToaster` shows short confirmations.
 
 The shell lives in `apps/web/components/atelier-shell/`. It renders the top bar on tablet and desktop, the floating dock on phones, the account menu and the Ask field. The Blend studio uses a studio mode with no top bar or dock.
@@ -127,6 +129,8 @@ It serves `http://127.0.0.1:3100/?view=<name>&theme=<light|dark>`. Atelier views
 | `agent-atelier` | Scentinel at full size. Options: `chat=1`, `chats=none`, `fast`, `error`, `general`, `down` |
 | `blend` | Blend studio. Options: `few`, `empty`, `error`, `nosaved`, `a=`, `stack=`, `saved=`, `mode=`, `goal=` |
 | `primitives` | Component gallery |
+
+Add `nothing` or `unavailable` to any page view to see a whole empty page or one that did not load. `settings-atelier` takes `section=`.
 
 Add `demo=1` to `collection-atelier`, `week-atelier`, `insights-atelier`, `discover-atelier`, `agent-atelier`, `ask` or `blend` to fill it with the public page's sample shelf.
 

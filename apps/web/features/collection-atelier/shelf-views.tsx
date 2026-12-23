@@ -5,9 +5,9 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
 import { FragranceCard, type QuickAction } from "@/components/atelier/fragrance-card";
+import { Ledge, LedgeBottle, LedgeSign, LedgeSpot } from "@/components/atelier/ledge";
 import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
-import { StandingBottle } from "@/components/atelier/standing-bottle";
 import { ACCORD_LABELS, accordFor, accordVars } from "@/lib/accord";
 import { cn } from "@/lib/utils";
 import type { CollectionItem } from "@/types/api";
@@ -52,15 +52,6 @@ function Level({ item }: { item: CollectionItem }) {
   );
 }
 
-/** A stone shelf that things stand on, and that runs the width of the page however many rows it takes. */
-export function Ledge({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return <ul className={cn(styles.ledge, className)} aria-label={label}>{children}</ul>;
-}
-
-export function LedgeSpot({ index, style, children }: { index: number; style?: CSSProperties; children: ReactNode }) {
-  return <li className={styles.spot} style={{ ...style, "--i": Math.min(index, 14) } as CSSProperties}>{children}</li>;
-}
-
 function ShelfSpot({ item, index, actions, children }: { item: CollectionItem; index: number; actions: ItemActions; children?: ReactNode }) {
   const accord = accordFor(item.fragrance);
   const fragrance = plateFragrance(item.fragrance);
@@ -75,7 +66,7 @@ function ShelfSpot({ item, index, actions, children }: { item: CollectionItem; i
         href={`/collection/${item.fragrance.id}`}
         status={statusOf(item)}
         actions={quickActions(item, actions, true)}
-        stand={<div className={styles.stand}><StandingBottle className={styles.bottle} fragrance={fragrance} accord={accord} left={left} size={standSize(item)} /></div>}
+        stand={<LedgeBottle fragrance={fragrance} accord={accord} left={left} size={standSize(item)} />}
       />
     </LedgeSpot>
   );
@@ -89,7 +80,7 @@ export function ShelfRows({ items, label, actions }: ViewProps) {
 /** Groups share the shelf, with a sign where each one starts. */
 export function GroupedShelf({ groups, actions }: { groups: ItemGroup[]; actions: ItemActions }) {
   return (
-    <div className={cn(styles.ledge, styles.signed)}>
+    <Ledge as="div" signed>
       {groups.map((group, before) => {
         const offset = groups.slice(0, before).reduce((sum, each) => sum + each.items.length, 0);
         return (
@@ -97,14 +88,14 @@ export function GroupedShelf({ groups, actions }: { groups: ItemGroup[]; actions
             <ul className={styles.shared} aria-labelledby={`group-${group.key}`}>
               {group.items.map((item, index) => (
                 <ShelfSpot key={item.id} item={item} index={offset + index} actions={actions}>
-                  {index === 0 ? <h2 id={`group-${group.key}`} className={styles.sign}>{group.label} <span>{group.items.length}</span></h2> : null}
+                  {index === 0 ? <LedgeSign as="h2" id={`group-${group.key}`}>{group.label} <span>{group.items.length}</span></LedgeSign> : null}
                 </ShelfSpot>
               ))}
             </ul>
           </section>
         );
       })}
-    </div>
+    </Ledge>
   );
 }
 

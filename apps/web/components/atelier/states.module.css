@@ -1,4 +1,35 @@
-.empty,
-.error { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-8) 0; }
-.body { max-width: 34em; margin: 0; color: var(--ink-muted); }
+.state { display: grid; gap: var(--space-6); padding: var(--space-8) 0; }
+.words { display: grid; align-content: center; justify-items: start; gap: var(--space-4); }
+.pageTitle { font-size: clamp(44px, 6.4vw, 88px) !important; line-height: 0.98 !important; letter-spacing: -0.035em !important; }
+.body { max-width: 34em; margin: 0; color: var(--ink-muted); font: 400 16px/1.5 var(--font-sans); }
 .danger { max-width: 34em; margin: 0; color: var(--danger); font-weight: 500; }
+
+.niche {
+  position: relative;
+  display: grid;
+  width: min(100%, 220px);
+  aspect-ratio: 0.8;
+  place-items: end center;
+  overflow: hidden;
+  border-radius: 999px 999px var(--radius-sm) var(--radius-sm);
+  background:
+    radial-gradient(70% 42% at 50% 4%, rgb(255 250 240 / 0.8), transparent),
+    linear-gradient(90deg, rgb(40 26 12 / 0.16), transparent 18%, transparent 82%, rgb(40 26 12 / 0.1)),
+    color-mix(in srgb, var(--surface-sunken) 82%, #d9c9b2);
+  box-shadow: inset 0 18px 38px rgb(40 26 12 / 0.2), inset 0 0 0 1px rgb(40 26 12 / 0.08);
+}
+/* The stone it stands on. */
+.niche::before { content: ""; position: absolute; inset: auto 0 0; height: 15%; background: url("/landing/ledge-day.webp") 50% 0 / auto 100%; }
+.niche img { position: absolute; bottom: 5%; left: 50%; width: auto; max-width: none; height: 76%; transform: translateX(-50%); filter: drop-shadow(0 5px 4px rgb(24 16 10 / 0.28)); }
+:global(html[data-theme="dark"]) .niche { background: radial-gradient(70% 46% at 50% 4%, rgb(255 226 180 / 0.3), transparent), linear-gradient(#3a3027, #2a221b); box-shadow: inset 0 22px 44px rgb(0 0 0 / 0.4), inset 0 0 0 1px rgb(255 240 215 / 0.12); }
+:global(html[data-theme="dark"]) .niche::before { background-image: url("/landing/ledge-night.webp"); }
+
+@media (max-width: 699px) {
+  .withArt .niche { grid-row: 1; width: 168px; }
+}
+@media (min-width: 700px) {
+  .withArt { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); }
+  .withArt .niche { width: 260px; }
+  .page { min-height: min(620px, 70vh); }
+  .page .niche { width: clamp(280px, 32vw, 420px); }
+}

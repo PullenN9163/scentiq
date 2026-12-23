@@ -1,4 +1,4 @@
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { ApiError } from "@/lib/server/api-client";
 import { getCollection, getInsightsSummary, getSavedBlends, searchFragrances } from "@/lib/server/queries";
 import type { CollectionItem, FragranceSummary, WeightedSlice } from "@/types/api";
@@ -35,7 +35,7 @@ export async function CollectionAtelierBoundary({ segment }: { segment: Segment 
     saved = blends;
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") return <AtelierUnavailable />;
-    if (error instanceof ApiError) return <div className="at-page"><AtelierError title="Your collection did not load" message={error.message} /></div>;
+    if (error instanceof ApiError) return <AtelierErrorPage title="Your collection did not load" message={error.message} />;
     throw error;
   }
   return <CollectionAtelier items={items} catalog={catalog ?? []} tasteAccords={accords} saved={saved} initialSegment={segment} />;

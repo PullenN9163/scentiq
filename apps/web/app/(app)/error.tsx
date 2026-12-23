@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { AtelierError } from "@/components/atelier/states";
+import { AtelierErrorPage } from "@/components/atelier/states";
 import { ErrorState } from "@/components/shared/states";
 import { Button as AtelierButton } from "@/components/atelier/button";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   const message = "This page could not load. Your data is safe; try again in a moment.";
   if (atelier) {
     return (
-      <div className="at-page">
-        <AtelierError message={message} retry={<AtelierButton variant="outline" onClick={reset}>Try again</AtelierButton>} />
-      </div>
+      <AtelierErrorPage message={message} retry={<AtelierButton variant="outline" onClick={reset}>Try again</AtelierButton>} />
     );
   }
   return (

@@ -1,16 +1,23 @@
 """The browsable shelves under the lead pick on Discover.
 
 Moods, houses and notes come from the most popular part of the catalog, are the same for
-everyone and are kept for an hour. What a member owns or has set aside is then taken out, and
-each mood is put in the order that suits their shelf.
+everyone and take seconds to work out, so they are kept for a day and rebuilt in the background
+well before that. What a member owns or has set aside is then taken out, and each mood is put in
+the order that suits their shelf.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from math import sqrt
+from threading import Event
 from uuid import UUID
+
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from scentiq_api.repositories.fragrances import TYPICAL_RATING
 from scentiq_api.repositories.shelves import ShelfRepository
@@ -116,7 +123,11 @@ class _Catalog:
     notes: tuple[NoteTile, ...]
 
 
-_CATALOG: TtlLruCache[_Catalog] = TtlLruCache(max_entries=1, ttl_seconds=3600)
+_CATALOG: TtlLruCache[_Catalog] = TtlLruCache(max_entries=1, ttl_seconds=24 * 3600)
+_REFRESH_SECONDS = 8 * 3600
+_RETRY_SECONDS = 60
+# Owns nothing, so sees only what everyone does.
+_NOBODY = UUID(int=0)
 
 
 def mood_strength(mood: Mood, accords: dict[str, float]) -> float:
@@ -138,12 +149,7 @@ class ShelfService:
         self._repository = repository
 
     def for_member(self, user_id: UUID) -> DiscoveryShelvesResponse:
-        catalog = _CATALOG.get("catalog")
-        if catalog is None:
-            catalog = self._catalog(user_id)
-            # An empty catalog is one still being loaded.
-            if catalog.houses:
-                _CATALOG.put("catalog", catalog)
+        catalog = _CATALOG.get("catalog") or self.refresh()
         owned = self._repository.owned(user_id)
         hidden = set(owned) | self._repository.set_aside(user_id)
         taste: Counter[str] = Counter()
@@ -165,7 +171,15 @@ class ShelfService:
             notes=list(catalog.notes),
         )
 
-    def _catalog(self, user_id: UUID) -> _Catalog:
+    def refresh(self) -> _Catalog:
+        """Work out what is the same for everyone, and keep it."""
+        catalog = self._catalog()
+        # An empty catalog is one still being loaded.
+        if catalog.houses:
+            _CATALOG.put("catalog", catalog)
+        return catalog
+
+    def _catalog(self) -> _Catalog:
         ratings = self._repository.popular_ratings()
         accords = self._repository.popular_accords()
         pools = {mood.key: _pool(mood, ratings, accords) for mood in MOODS}
@@ -179,7 +193,7 @@ class ShelfService:
         }
         summaries = {
             item.id: to_fragrance_summary(item)
-            for item in self._repository.summaries(user_id, wanted)
+            for item in self._repository.summaries(_NOBODY, wanted)
         }
         return _Catalog(
             moods=tuple(
@@ -226,6 +240,23 @@ class ShelfService:
             for anchor, items in chosen
             if anchor in summaries
         ]
+
+
+def keep_warm(
+    sessions: Callable[[], AbstractContextManager[Session]],
+    stop: Event,
+    failed: Callable[[], None] = lambda: None,
+) -> None:
+    """Build the shared shelves now and again every few hours, until told to stop."""
+    while True:
+        try:
+            with sessions() as session:
+                ready = bool(ShelfService(ShelfRepository(session)).refresh().houses)
+        except SQLAlchemyError:
+            ready = False
+            failed()
+        if stop.wait(_REFRESH_SECONDS if ready else _RETRY_SECONDS):
+            return
 
 
 def _pool(

@@ -1,4 +1,4 @@
-import { AtelierError, AtelierUnavailable } from "@/components/atelier/states";
+import { AtelierErrorPage, AtelierUnavailable } from "@/components/atelier/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/server/api-client";
 import { evaluateLayerStack, getLayeringIntelligence } from "@/lib/server/layering-actions";
@@ -49,7 +49,7 @@ export async function BlendRoute({ query }: { query: BlendQuery }) {
     }
   } catch (error) {
     if (error instanceof ApiError && error.kind === "unavailable") return <AtelierUnavailable />;
-    if (error instanceof ApiError) return <div className="at-page"><AtelierError title="The blend room did not load" message={error.message} /></div>;
+    if (error instanceof ApiError) return <AtelierErrorPage title="The blend room did not load" message={error.message} />;
     throw error;
   }
   // A new query remounts the studio, so opening another saved blend loads it.

@@ -54,7 +54,7 @@
   gap: var(--space-3);
   padding: 0 var(--space-4) var(--space-2);
 }
-.title { min-width: 0; }
+.header .title { min-width: 0; font-size: 24px; line-height: 1.15; letter-spacing: -0.015em; }
 .toolbar { display: flex; flex: none; align-items: center; gap: var(--space-1); margin-left: auto; }
 .close {
   display: grid;
@@ -97,6 +97,7 @@
     margin-inline: auto;
   }
   .header, .description { padding-inline: var(--space-6); }
+  .header .title { font-size: 28px; }
   .body { padding-inline: var(--space-6); }
   .footer { padding-inline: var(--space-6); }
 }

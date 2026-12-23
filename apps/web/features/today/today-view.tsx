@@ -3,16 +3,16 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { X } from "lucide-react";
-import { motion } from "motion/react";
 import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/atelier/button";
-import { FragranceRow } from "@/components/atelier/fragrance-row";
+import { Plate } from "@/components/atelier/plate";
 import { plateFragrance } from "@/components/atelier/plate-fragrance";
+import { PageScene } from "@/components/atmosphere/page-scene";
+import { BlendBottle } from "@/features/blend/blend-bottle";
 import { accordFor, accordVars } from "@/lib/accord";
 import { localDate, occasionLabel, type CalendarResult } from "@/lib/calendar";
-import { motionTokens } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { WeatherResult } from "@/lib/weather";
 import { decideRecommendation } from "@/lib/server/recommendation-actions";
@@ -22,6 +22,7 @@ import type { WearCandidate, WearPlan, WearRecommendation } from "@/types/wear-i
 import { blendHref, blendSummary } from "./blend-idea";
 import { HeroSkeleton, RecommendationHero, type ContextChip } from "./recommendation-hero";
 import { formatLongDate, latelyLine, recommendationCaption, selectedCandidate, weatherChip } from "./today-copy";
+import { WeekGlanceSkeleton } from "./week-glance";
 import styles from "./today-view.module.css";
 
 const CALENDAR_NOTE_KEY = "scentiq-today-calendar-note";
@@ -98,12 +99,13 @@ export function TodayView({
     try { window.localStorage.setItem(CALENDAR_NOTE_KEY, "dismissed"); } catch { /* private mode: dismiss for this visit only */ }
   }
 
+  const night = later[0]?.context.daypart === "night";
   return (
+    <PageScene accord={pick ? accordFor(pick.fragrance) : undefined} tall>
     <div className="at-page">
       <p className={cn("at-caption", styles.dateline)}>{caption}</p>
       <div className={styles.layout}>
-        <div className={styles.main}>
-          <div className={styles.heroSlot}>
+        <div className={styles.heroSlot}>
           {first && pick ? (
             <RecommendationHero recommendation={first} chips={chips} onPickChange={setPick} bloom />
           ) : planFailed ? (
@@ -130,60 +132,55 @@ export function TodayView({
               Your calendar needs attention. <Link href="/settings#calendar">Reconnect</Link>
             </p>
           ) : null}
+        </div>
+
+        {later.length > 0 || pick ? (
+          <div className={styles.next}>
+            {later.length > 0 ? (
+              <section className={styles.later} aria-labelledby="later-today">
+                <h2 id="later-today" className={styles.sectionTitle}>Later today</h2>
+                <div className={styles.laterList}>
+                  {later.map((recommendation) => <LaterCard key={recommendation.id} recommendation={recommendation} events={events} timeZone={timeZone} />)}
+                </div>
+              </section>
+            ) : null}
+            {pick ? (
+              <section className={styles.later} aria-labelledby="blend-idea">
+                <h2 id="blend-idea" className={styles.sectionTitle}>Try a blend</h2>
+                <Link className={cn(styles.card, styles.blend)} href={blendLink ?? `/layering?a=${pick.fragrance.id}`} style={accordVars(accordFor(partner ?? pick.fragrance))}>
+                  <span className={styles.blendStage} aria-hidden="true">
+                    <BlendBottle className={styles.blendBottle} layers={blend ? blend.items.map((item) => ({ id: item.fragrance.id, accord: accordFor(item.fragrance), sprays: item.suggested_sprays })) : [pick.fragrance, ...(partner ? [partner] : [])].map((fragrance) => ({ id: fragrance.id, accord: accordFor(fragrance), sprays: 1 }))} />
+                  </span>
+                  <span className={styles.cardText}>
+                    {blend ? (
+                      <>
+                        <span className={styles.cardName}>{`Blend ${blend.items.map((item) => item.fragrance.name).join(" + ")}`}</span>
+                        <span className="at-caption">{blendSummary(blend)}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className={styles.cardName}>{partner ? `Blend ${pick.fragrance.name} with ${partner.name}` : `Start a blend with ${pick.fragrance.name}`}</span>
+                        {partner ? <span className="at-caption">{night ? "For tonight" : "For later today"}</span> : null}
+                      </>
+                    )}
+                    <span className={styles.blendGo} aria-hidden="true">Open in Blend →</span>
+                  </span>
+                </Link>
+              </section>
+            ) : null}
           </div>
-          {lately ? (
-            <p className={styles.lately}><b>Lately</b> <span>{lately}</span></p>
-          ) : null}
-        </div>
-        <div className={styles.side}>
-          {later.length > 0 ? (
-            <section className={styles.later} aria-labelledby="later-today">
-              <h2 id="later-today" className="at-title">Later today</h2>
-              <div className={styles.laterList}>
-                {later.map((recommendation, index) => (
-                  <motion.div key={recommendation.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ ...motionTokens.quick, delay: Math.min(index, 8) * 0.03 }}>
-                    <LaterRow recommendation={recommendation} events={events} timeZone={timeZone} />
-                  </motion.div>
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {week ? <div className={styles.week}>{week}</div> : null}
-          {pick ? (
-            <Link className={styles.blend} href={blendLink ?? `/layering?a=${pick.fragrance.id}`}>
-              <span className={styles.blendMark} aria-hidden="true">
-                {blend ? blend.items.map((item) => <i key={item.fragrance.id} style={accordVars(accordFor(item.fragrance))} />) : (
-                  <>
-                    <i style={accordVars(accordFor(pick.fragrance))} />
-                    <i style={accordVars(partner ? accordFor(partner) : accordFor(pick.fragrance))} />
-                  </>
-                )}
-              </span>
-              <span className={styles.blendText}>
-                {blend ? (
-                  <>
-                    <b>{`Blend ${blend.items.map((item) => item.fragrance.name).join(" + ")}`}</b>
-                    <span className="at-caption">{blendSummary(blend)}</span>
-                  </>
-                ) : (
-                  <>
-                    <b>{partner ? `Blend ${pick.fragrance.name} with ${partner.name}` : `Start a blend with ${pick.fragrance.name}`}</b>
-                    {partner && later[0] ? <span className="at-caption">{later[0].context.daypart === "night" ? "For tonight" : "For later today"}</span> : null}
-                  </>
-                )}
-              </span>
-              <span className={cn("at-caption", styles.blendGo)} aria-hidden="true">Open →</span>
-            </Link>
-          ) : null}
-        </div>
+        ) : null}
+
+        {week}
+        {lately ? <p className={styles.lately}><b>Lately</b> <span>{lately}</span></p> : null}
       </div>
     </div>
+    </PageScene>
   );
 }
 
-function LaterRow({ recommendation, events, timeZone }: { recommendation: WearRecommendation; events: Parameters<typeof recommendationCaption>[1]; timeZone: string }) {
-  const candidate = selectedCandidate(recommendation);
-  const fragrance = candidate.fragrance;
+function LaterCard({ recommendation, events, timeZone }: { recommendation: WearRecommendation; events: Parameters<typeof recommendationCaption>[1]; timeZone: string }) {
+  const { fragrance } = selectedCandidate(recommendation);
   const [planned, setPlanned] = useState(recommendation.decision?.action === "accepted" || recommendation.decision?.action === "replaced");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -197,40 +194,31 @@ function LaterRow({ recommendation, events, timeZone }: { recommendation: WearRe
     });
   }
   return (
-    <div className={styles.laterRow}>
-      <FragranceRow
-        fragrance={plateFragrance(fragrance)}
-        accord={accordFor(fragrance)}
-        caption={recommendationCaption(recommendation, events, timeZone)}
-        captionFirst
-        href={`/collection/${fragrance.id}`}
-        trailing={<Button size="sm" variant="text" disabled={pending || planned} onClick={plan}>{planned ? "Planned" : pending ? "Planning…" : "Plan it"}</Button>}
-      />
-      {error ? <p className="at-error" role="alert">{error}</p> : null}
-    </div>
+    <article className={styles.card}>
+      <Plate fragrance={plateFragrance(fragrance)} accord={accordFor(fragrance)} className={styles.cardPlate} decorative sizes="148px" />
+      <div className={styles.cardText}>
+        <p className="at-caption">{recommendationCaption(recommendation, events, timeZone)}</p>
+        <Link href={`/collection/${fragrance.id}`} className={styles.cardName}>{fragrance.name}</Link>
+        <p className="at-caption">{fragrance.brand.name}</p>
+        <Button size="sm" variant="soft" disabled={pending || planned} onClick={plan}>{planned ? "Planned" : pending ? "Planning…" : "Plan it"}</Button>
+        {error ? <p className="at-error" role="alert">{error}</p> : null}
+      </div>
+    </article>
   );
 }
 
-/** Route-level loading shape: a hero and three rows. */
+/** Route-level loading shape: the pick in its alcove, then the week's shelf. */
 export function TodaySkeleton() {
   return (
+    <PageScene tall>
     <div className="at-page" aria-busy="true">
       <span className="sr-only" role="status">Loading your day</span>
-      <span className={cn("at-skeleton", styles.skeletonLine)} />
+      <span className={cn("at-skeleton", styles.dateline)} style={{ width: 220, height: 14 }} />
       <div className={styles.layout}>
-        <div className={styles.main}><div className={styles.heroSlot}><HeroSkeleton /></div></div>
-        <div className={styles.side}>
-          {[0, 1, 2].map((index) => (
-            <div key={index} className={styles.skeletonRow} aria-hidden="true">
-              <span className="at-skeleton" style={{ width: 52, height: 60 }} />
-              <span style={{ display: "grid", gap: 8 }}>
-                <span className="at-skeleton" style={{ width: 160, height: 16 }} />
-                <span className="at-skeleton" style={{ width: 100, height: 12 }} />
-              </span>
-            </div>
-          ))}
-        </div>
+        <HeroSkeleton />
+        <WeekGlanceSkeleton />
       </div>
     </div>
+    </PageScene>
   );
 }

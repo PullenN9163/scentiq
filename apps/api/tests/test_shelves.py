@@ -1,8 +1,11 @@
 from collections.abc import Iterator
+from contextlib import nullcontext
 from decimal import Decimal
+from threading import Event
 
 import pytest
 from domain_fixtures import make_brand, make_collection_item, make_fragrance, make_user
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from scentiq_api.models import (
@@ -18,7 +21,7 @@ from scentiq_api.repositories import FragranceRepository
 from scentiq_api.repositories.shelves import ShelfRepository
 from scentiq_api.schemas.shelves import DiscoveryShelvesResponse
 from scentiq_api.services import shelves
-from scentiq_api.services.shelves import MOODS, ShelfService, mood_strength, standing
+from scentiq_api.services.shelves import MOODS, ShelfService, keep_warm, mood_strength, standing
 from scentiq_api.services.ttl_cache import TtlLruCache
 
 
@@ -181,3 +184,43 @@ def test_mood_strength_is_a_share() -> None:
     assert mood_strength(cozy, {}) == 0
     assert mood_strength(cozy, {"vanilla": 1.0}) == 1
     assert mood_strength(cozy, {"vanilla": 0.5, "rose": 0.5}) == 0.5
+
+
+class Clockwork(Event):
+    """Stands in for the wait between builds, and stops after a few."""
+
+    def __init__(self, rounds: int) -> None:
+        super().__init__()
+        self.waits: list[float | None] = []
+        self._rounds = rounds
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waits.append(timeout)
+        return len(self.waits) >= self._rounds
+
+
+def test_shared_shelves_are_ready_before_anyone_asks(session: Session) -> None:
+    for index in range(4):
+        scent(session, f"Vanilla {index}", "vanilla")
+    stop = Clockwork(1)
+    keep_warm(lambda: nullcontext(session), stop)
+    assert shelves._CATALOG.get("catalog") is not None
+    assert stop.waits == [shelves._REFRESH_SECONDS]
+
+
+def test_a_failed_build_is_reported_and_tried_again_soon(session: Session) -> None:
+    scent(session, "Vanilla", "vanilla")
+    failures: list[int] = []
+    attempts: list[int] = []
+
+    def sessions() -> nullcontext[Session]:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OperationalError("select", {}, Exception("asleep"))
+        return nullcontext(session)
+
+    stop = Clockwork(2)
+    keep_warm(sessions, stop, lambda: failures.append(1))
+    assert len(failures) == 1
+    assert stop.waits == [shelves._RETRY_SECONDS, shelves._REFRESH_SECONDS]
+    assert shelves._CATALOG.get("catalog") is not None

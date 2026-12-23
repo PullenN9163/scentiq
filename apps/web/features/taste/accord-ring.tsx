@@ -3,13 +3,14 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import type { StripSegment } from "@/components/atelier/accord-strip";
+import { accordVars } from "@/lib/accord";
 
 import styles from "./taste.module.css";
 
 const SIZE = 240;
-const RADIUS = 96;
-const STROKE = 26;
-const GAP = 0.012;
+const RADIUS = 104;
+const STROKE = 20;
+const GAP = 0.008;
 
 function point(angle: number): [number, number] {
   return [SIZE / 2 + RADIUS * Math.cos(angle), SIZE / 2 + RADIUS * Math.sin(angle)];
@@ -31,10 +32,10 @@ export function segmentColor(key: StripSegment["key"]): string {
 
 /**
  * The accord ring: one arc per accord, colored with its chart token. It draws
- * in once on first view (skipped under reduced motion). Decorative; the
- * legend carries the same numbers in text.
+ * in once on first view (skipped under reduced motion). Pointing at an arc
+ * names it in the middle; the legend carries the same numbers in text.
  */
-export function AccordRing({ segments, selected }: { segments: StripSegment[]; selected: number }) {
+export function AccordRing({ segments, selected, onSelect, onOpen }: { segments: StripSegment[]; selected: number; onSelect?: (index: number) => void; onOpen?: (index: number) => void }) {
   const reduced = useReducedMotion();
 
   const arcs = segments.map((segment, index) => {
@@ -44,9 +45,9 @@ export function AccordRing({ segments, selected }: { segments: StripSegment[]; s
   });
   const current = segments[selected] ?? segments[0];
   return (
-    <div className={styles.ring}>
+    <div className={styles.ring} style={accordVars(!current || current.key === "other" ? "neutral" : current.key)}>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false">
-        <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" stroke="var(--surface-sunken)" strokeWidth={STROKE} />
+        <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" stroke="color-mix(in srgb, var(--ink) 8%, transparent)" strokeWidth={STROKE} />
         {arcs.map(({ segment, start, end }, index) => (
           <motion.path
             key={segment.label}
@@ -55,9 +56,12 @@ export function AccordRing({ segments, selected }: { segments: StripSegment[]; s
             stroke={segmentColor(segment.key)}
             strokeWidth={index === selected ? STROKE + 6 : STROKE}
             strokeLinecap="butt"
+            className={styles.arc}
+            onPointerEnter={() => onSelect?.(index)}
+            onClick={() => onOpen?.(index)}
             initial={reduced ? false : { pathLength: 0 }}
             animate={{ pathLength: 1, opacity: index === selected || selected < 0 ? 1 : 0.8 }}
-            transition={{ pathLength: { duration: 0.4, delay: reduced ? 0 : start * 0.4, ease: "easeOut" }, opacity: { duration: 0.2 } }}
+            transition={{ pathLength: { duration: 0.7, delay: reduced ? 0 : start * 0.7, ease: "easeOut" }, opacity: { duration: 0.2 } }}
           />
         ))}
       </svg>
@@ -68,7 +72,7 @@ export function AccordRing({ segments, selected }: { segments: StripSegment[]; s
               {Math.round(current.share * 100)}%
             </motion.span>
           </AnimatePresence>
-          <span className="at-caption">{current.label}</span>
+          <span className={styles.ringLabel}>{current.label}</span>
         </div>
       ) : null}
     </div>
