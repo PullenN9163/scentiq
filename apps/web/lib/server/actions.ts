@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { ActionState } from "@/lib/action-state";
+import { typedAmount } from "@/lib/price";
 import { ApiError, apiClient } from "@/lib/server/api-client";
 import type {
   FragranceSummary,
@@ -260,7 +261,7 @@ export async function addToCollection(
     status: textOf(formData, "status") || "owned",
     bottle_size_ml: textOf(formData, "bottle_size_ml"),
     remaining_ml: textOf(formData, "remaining_ml"),
-    purchase_price: textOf(formData, "purchase_price"),
+    purchase_price: typedAmount(textOf(formData, "purchase_price")),
     purchase_date: textOf(formData, "purchase_date"),
     user_rating: textOf(formData, "user_rating"),
   });
@@ -356,7 +357,7 @@ export async function updateCollectionItem(
   // Not every form that edits an item asks for its size.
   if (formData.has("bottle_size_ml")) submitted.bottle_size_ml = textOf(formData, "bottle_size_ml");
   submitted.remaining_ml = textOf(formData, "remaining_ml");
-  submitted.purchase_price = textOf(formData, "purchase_price");
+  submitted.purchase_price = typedAmount(textOf(formData, "purchase_price"));
   submitted.user_rating = textOf(formData, "user_rating");
 
   const parsed = updateCollectionSchema.safeParse(submitted);

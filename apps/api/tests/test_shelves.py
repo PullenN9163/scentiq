@@ -97,6 +97,20 @@ def test_shelves_leave_out_what_the_member_owns_or_set_aside(session: Session) -
     assert "Vanilla 2" not in names(service.for_member(other.id), "cozy")
 
 
+def test_shared_shelves_show_the_current_picture(session: Session) -> None:
+    member = make_user(session, email="a@example.com")
+    items = [scent(session, f"Vanilla {index}", "vanilla") for index in range(5)]
+    service = ShelfService(ShelfRepository(session))
+    service.for_member(member.id)
+    for item in items:
+        item.cutout_code = f"new-{item.id}"
+    session.flush()
+    response = service.for_member(member.id)
+    shown = [item for mood in response.moods for item in mood.items]
+    shown += [house.cover for house in response.houses]
+    assert shown and all(item.cutout_code == f"new-{item.id}" for item in shown)
+
+
 def test_a_mood_is_ordered_to_suit_the_shelf(session: Session) -> None:
     member = make_user(session, email="a@example.com")
     for index in range(4):

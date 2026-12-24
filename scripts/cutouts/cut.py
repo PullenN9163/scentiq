@@ -237,7 +237,12 @@ def picture_of(entry: dict[str, Any], photos: Path) -> tuple[bytes, Image.Image]
         time.sleep(0.25)
     data = saved.read_bytes()
     try:
-        return data, Image.open(io.BytesIO(data)).convert("RGB")
+        photo = Image.open(io.BytesIO(data))
+        if photo.has_transparency_data:
+            # Whatever color lies under the clear part, often black, was never meant to be seen.
+            photo = photo.convert("RGBA")
+            photo = Image.alpha_composite(Image.new("RGBA", photo.size, "white"), photo)
+        return data, photo.convert("RGB")
     except (OSError, ValueError):
         return None
 

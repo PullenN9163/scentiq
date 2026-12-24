@@ -12,7 +12,7 @@ import { Sheet } from "@/components/atelier/sheet";
 import { itemForm } from "@/features/fragrance/item-form";
 import { accordFor, accordFromLabel } from "@/lib/accord";
 import { idleState } from "@/lib/action-state";
-import { dollars, typedAmount } from "@/lib/price";
+import { dollars } from "@/lib/price";
 import { updateCollectionItem } from "@/lib/server/actions";
 import type { CollectionItem, CostAnalysis, CostEntry, CostSlice } from "@/types/api";
 
@@ -40,7 +40,10 @@ export function bestValue(entries: readonly CostEntry[]): CostEntry[] {
   return entries.filter((entry) => Number(entry.cost) > 0 && entry.per_ml).sort((a, b) => Number(a.per_ml) - Number(b.per_ml));
 }
 
-/** What the member's shelf cost, what it would cost today, and where the money went. */
+/**
+ * What the shelf cost, what it would cost today, and where the money went. `items` are by their own
+ * id, since a member can have a bottle and a decant of one fragrance.
+ */
 export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMap<string, CollectionItem> }) {
   const [paying, setPaying] = useState<CostEntry | null>(null);
   const [all, setAll] = useState(false);
@@ -53,7 +56,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
     { label: "Average bottle", value: dollars(costs.average_per_bottle), note: costs.average_per_ml ? `${dollars(costs.average_per_ml)} per ml` : "", shown: costs.average_per_bottle !== null },
   ].filter((total) => total.shown);
   const row = (entry: CostEntry, trailing: React.ReactNode, caption: string) => {
-    const fragrance = items.get(entry.fragrance_id)?.fragrance;
+    const fragrance = items.get(entry.collection_item_id)?.fragrance;
     return (
       <FragranceRow
         key={entry.collection_item_id}
@@ -102,7 +105,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
           <div className={styles.list}>
             {(all ? unpaid : unpaid.slice(0, 4)).map((entry) => row(
               entry,
-              <Button size="sm" variant="outline" aria-label={`Add what you paid for ${entry.fragrance_name}`} disabled={!items.has(entry.fragrance_id)} onClick={() => setPaying(entry)}>Add what you paid</Button>,
+              <Button size="sm" variant="outline" aria-label={`Add what you paid for ${entry.fragrance_name}`} disabled={!items.has(entry.collection_item_id)} onClick={() => setPaying(entry)}>Add what you paid</Button>,
               entry.estimated ? `${dollars(entry.cost)} estimated, ${entry.shop}` : entry.size_ml ? "No shop price for this size" : "Size not recorded",
             ))}
           </div>
@@ -110,7 +113,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
         </div>
       ) : null}
       <p className={styles.note}>In US dollars, for bottles you own. An estimate is the lowest shop price found for the same size.{costs.paid.bottles > 0 ? " Prices you entered are read as dollars, so change any you typed in another currency." : ""}</p>
-      {paying && items.get(paying.fragrance_id) ? <PaidSheet item={items.get(paying.fragrance_id)!} onClose={() => setPaying(null)} /> : null}
+      {paying && items.get(paying.collection_item_id) ? <PaidSheet item={items.get(paying.collection_item_id)!} onClose={() => setPaying(null)} /> : null}
     </section>
   );
 }
@@ -139,7 +142,7 @@ function PaidSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
   const router = useRouter();
   const [state, save, pending] = useActionState(
     async (previous: typeof idleState, data: FormData) =>
-      updateCollectionItem(previous, itemForm(item, { purchase_price: typedAmount(String(data.get("purchase_price") ?? "")), bottle_size_ml: String(data.get("bottle_size_ml") ?? "") })),
+      updateCollectionItem(previous, itemForm(item, { purchase_price: String(data.get("purchase_price") ?? ""), bottle_size_ml: String(data.get("bottle_size_ml") ?? "") })),
     idleState,
   );
   useEffect(() => {

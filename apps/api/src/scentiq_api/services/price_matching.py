@@ -109,6 +109,9 @@ _OUTRIGHT = (
     (re.compile(r"\beau\s+de\s+toilette\b|\bedt\b"), "Eau de Toilette"),
     (re.compile(r"\beau\s+de\s+cologne\b|\bedc\b"), "Cologne"),
 )
+# A year in a name is an edition, as in "Dior Homme 2020", or the name itself, as in "1740".
+_YEAR = re.compile(r"\b(?:17|18|19|20)\d{2}\b")
+_USED = re.compile(r"(?<!never )(?<!not )(?<!un)\bused\b|\bpre\s*-?\s*owned\b|\brefurbished\b")
 _FOR_MEN, _FOR_WOMEN = _MEN - {"pour"}, _WOMEN - {"pour"}
 
 
@@ -286,12 +289,12 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
 
     title = _plain(listing.title)
-    name = _plain(wanted.name)
-    # A word is no warning when it is part of the name, as in "Eau de Lotion" or "Body Kouros".
+    name = _plain(f"{wanted.house} {wanted.name}")
+    # A word is no warning when it is part of a name, as in "Body Kouros" or "The Body Shop".
     said = {found.group() for found in _NOT_ONE_NEW_BOTTLE.finditer(title)}
     if any(not re.search(rf"\b{re.escape(phrase)}\b", name) for phrase in said):
         return None
-    if re.search(r"\b(?:used|pre\s*-?\s*owned|refurbished)\b", _plain(listing.remarks)):
+    if _USED.search(_plain(listing.remarks)):
         return None
     size = size_of(title)
     if size is None or not _SMALLEST_BOTTLE_ML <= size <= _LARGEST_BOTTLE_ML:
@@ -309,13 +312,14 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
     named = _words(name_key(wanted.name, wanted.house)) - _SMALL_WORDS or _words(wanted.name)
     words = _words(without_concentrations(fold(bare)))
-    if not named <= words | (all_words & named):
+    years = set(_YEAR.findall(fold(wanted.name)))
+    if not named <= words | (all_words & named) or not years <= all_words:
         return None
     if not _gender_agrees(wanted, all_words - named - house):
         return None
     if _names_another(wanted, named, house, all_words):
         return None
-    allowed = _SHOP_WORDS | house | _MEN | _WOMEN
+    allowed = _SHOP_WORDS | house | years | _MEN | _WOMEN
     if wanted.release_year:
         allowed = allowed | {str(wanted.release_year)}
     if words - named - allowed:

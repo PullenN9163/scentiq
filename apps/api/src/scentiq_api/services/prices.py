@@ -53,6 +53,9 @@ POPULAR = 5_000
 # Results are kept by the search service for 30 days.
 _SEARCH_LIFETIME = timedelta(days=29)
 _COLLECTORS = 8
+# Collecting may run on this long past the wait, and gives up sooner when nothing is answered.
+_COLLECT_GRACE = timedelta(minutes=5)
+_UNANSWERED = 5
 _POLL_SECONDS = 30
 
 
@@ -73,12 +76,14 @@ class PriceService:
         self._ceiling = math.floor(monthly_budget_usd * 1_000_000)
         self._clock = clock
         self._sleep = sleep
+        self._unanswered = 0
 
     def refresh(self, *, limit: int, wait: timedelta = timedelta()) -> dict[str, int | float]:
         """Collect finished searches, post up to `limit` new ones, and wait for what is left."""
         deadline = self._clock() + wait
         self._drop_old_offers()
-        counts = self.collect()
+        latest = deadline + _COLLECT_GRACE
+        counts = self.collect(latest)
         requested, trouble = 0, None
         try:
             requested = self.request(limit)
@@ -88,7 +93,7 @@ class PriceService:
             trouble = error
         while (waiting := self._waiting()) and self._clock() < deadline:
             self._sleep(_POLL_SECONDS)
-            for key, value in self.collect().items():
+            for key, value in self.collect(latest).items():
                 counts[key] += value
         if trouble is not None:
             # The run did not do what it was asked to, so it must not look like a success.
@@ -187,9 +192,10 @@ class PriceService:
                 break
         return posted
 
-    def collect(self) -> dict[str, int]:
-        """Save the results of every search that has finished."""
+    def collect(self, latest: datetime | None = None) -> dict[str, int]:
+        """Save the results of every search that has finished, starting no batch after `latest`."""
         counts = {"checked": 0, "priced": 0, "failed": 0}
+        self._unanswered = 0
         pending = [
             (row[0], row[1], row[2])
             for row in self.session.execute(
@@ -204,6 +210,8 @@ class PriceService:
         ]
         self.session.commit()
         for batch in batched(pending, MAX_SEARCHES, strict=False):
+            if self._unanswered >= _UNANSWERED or (latest is not None and self._clock() > latest):
+                break
             with ThreadPoolExecutor(_COLLECTORS) as pool:
                 results = list(pool.map(self._result, (str(task_id) for _, task_id, _ in batch)))
             wanted = self._wanted([fragrance_id for fragrance_id, _, _ in batch])
@@ -224,10 +232,18 @@ class PriceService:
         return counts
 
     def _result(self, task_id: str) -> list[Listing] | ShoppingSearchError | None:
+        if self._unanswered >= _UNANSWERED:
+            return None
         try:
-            return self.search.collect(task_id)
+            result = self.search.collect(task_id)
         except ShoppingSearchError as error:
+            # A lost search is an answer. Several others in a row mean the service is in trouble,
+            # and waiting for each of them to time out could take all night.
+            lost = str(error).startswith("search_failed")
+            self._unanswered = 0 if lost else self._unanswered + 1
             return error
+        self._unanswered = 0
+        return result
 
     def _wanted(self, ids: Sequence[UUID]) -> dict[UUID, Wanted]:
         """What to look for, and what else each house sells that could be taken for it."""

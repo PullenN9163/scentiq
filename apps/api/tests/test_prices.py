@@ -45,6 +45,7 @@ class FakeSearch:
         self.not_taken: dict[str, bool] = {}
         self.on_post: Callable[[], None] = lambda: None
         self.says_cost = True
+        self.asked = 0
 
     def post(self, queries: Sequence[str]) -> PostedSearches:
         self.on_post()
@@ -60,6 +61,7 @@ class FakeSearch:
         )
 
     def collect(self, task_id: str) -> list[Listing] | None:
+        self.asked += 1
         if self.error:
             raise ShoppingSearchError(self.error)
         return self.listings.get(self.posted[int(task_id)], []) if self.ready else None
@@ -201,6 +203,22 @@ def test_paid_searches_are_collected_when_a_later_batch_fails(session: Session) 
     checks = session.scalars(select(FragrancePriceCheck)).all()
     assert sum(check.checked_at is not None for check in checks) == 100
     assert not any(check.task_id for check in checks)
+
+
+def test_a_service_that_does_not_answer_is_left_alone(session: Session) -> None:
+    for index in range(150):
+        scent(session, f"Scent{index}")
+    search = FakeSearch()
+    prices = service(session, search)
+    assert prices.request(150) == 150
+    search.error = "search_unavailable"
+    assert prices.collect() == {"checked": 0, "priced": 0, "failed": 0}
+    # A few more may already have been on their way.
+    assert search.asked < 20
+    search.error = None
+    # Nothing was lost, and a batch that would start too late waits for the next run.
+    assert prices.collect(NOW - timedelta(minutes=1))["checked"] == 0
+    assert prices.collect()["checked"] == 150
 
 
 def test_nothing_is_spent_until_a_budget_is_set(session: Session) -> None:

@@ -95,6 +95,36 @@ def test_an_impossible_size_is_left_out(size: str) -> None:
     assert match(SAUVAGE, listing(f"Dior Sauvage Eau de Parfum {size}ml")) is None
 
 
+def test_a_house_or_name_may_hold_a_word_that_is_otherwise_a_warning() -> None:
+    musk = Wanted("The Body Shop", "White Musk", "Eau de Toilette")
+    assert match(musk, listing("The Body Shop White Musk Eau de Toilette 60ml"))
+    assert match(musk, listing("The Body Shop White Musk Body Lotion 60ml")) is None
+    works = Wanted("Bath & Body Works", "Champagne Toast", "Eau de Parfum")
+    assert match(works, listing("Bath & Body Works Champagne Toast Eau de Parfum 50ml"))
+
+
+def test_a_year_in_a_name_must_be_in_the_title() -> None:
+    sade = Wanted("Histoires de Parfums", "1740 Marquis de Sade", "Eau de Parfum")
+    assert match(sade, listing("Histoires de Parfums 1740 Marquis de Sade Eau de Parfum 120ml"))
+    dated = Wanted("Dior", "Dior Homme 2020", "Eau de Toilette", release_year=2020)
+    plain = Wanted("Dior", "Dior Homme", "Eau de Toilette", release_year=2011)
+    for title, edition, other in (
+        ("Dior Homme Eau de Toilette 100ml", plain, dated),
+        ("Dior Homme 2020 Eau de Toilette 100ml", dated, plain),
+    ):
+        assert match(edition, listing(title))
+        assert match(other, listing(title)) is None
+
+
+@pytest.mark.parametrize(
+    ("remark", "new"),
+    [("Never used", True), ("Not used", True), ("Used", False), ("Pre-owned · Never used", False)],
+)
+def test_never_used_is_new(remark: str, new: bool) -> None:
+    title = "Dior Sauvage Eau de Parfum 100ml"
+    assert (match(SAUVAGE, listing(title, remarks=remark)) is not None) is new
+
+
 def test_an_unstated_strength_counts_only_when_the_house_sells_just_one() -> None:
     title = "Creed Aventus 3.3 oz for Men"
     alone = Wanted("Creed", "Aventus", "Eau de Parfum", gender="male")

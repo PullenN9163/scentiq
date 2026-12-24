@@ -177,7 +177,7 @@ export function TasteView({ insights, collection }: { insights: CollectionInsigh
         </div>
       ) : null}
 
-      {insights.costs?.entries.length ? <Costs costs={insights.costs} items={items} /> : null}
+      {insights.costs?.entries.length ? <Costs costs={insights.costs} items={new Map(collection.map((item) => [item.id, item]))} /> : null}
 
       <Sheet open={sheetSegment !== null} onOpenChange={(open) => { if (!open) setAccordSheet(null); }} title={sheetSegment ? `${sheetSegment.label} on your shelf` : "Accord"}>
         {sheetItems.length > 0 ? (
