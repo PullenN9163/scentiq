@@ -25,7 +25,7 @@ import { PerformanceScales, SeasonChart } from "./fragrance-charts";
 import { personalLine, weeklyWears } from "./fragrance-copy";
 import { dayShare, performanceScales, seasonBars } from "./fragrance-facts";
 import { NotePyramid } from "./note-pyramid";
-import { WhereToBuy } from "./where-to-buy";
+import { hasPrices, WhereToBuy } from "./where-to-buy";
 import styles from "./fragrance.module.css";
 
 /**
@@ -83,11 +83,11 @@ export function FragranceContent({
 
       {owned && item ? <Yours item={item} wears={wears} heading={Heading} /> : null}
 
-      {fragrance.is_custom ? null : (
+      {hasPrices(fragrance) ? (
         <section className={styles.section} data-area="prices" aria-labelledby={`${fragrance.id}-prices`}>
           <WhereToBuy key={fragrance.id} fragrance={fragrance} heading={(note) => <Heading {...headed("prices")}>Where to buy {note ? <span className="at-caption">{note}</span> : null}</Heading>} />
         </section>
-      )}
+      ) : null}
 
       <div className={styles.facets}>
         <div>

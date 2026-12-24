@@ -17,6 +17,7 @@ from statistics import median
 from scentiq_api.catalog_import.normalize import (
     fold,
     name_key,
+    normalize_gender,
     parse_concentration,
     without_concentrations,
 )
@@ -98,8 +99,14 @@ _STRENGTHS = {
     "Extrait de Parfum": "Parfum",
     "Eau de Cologne": "Cologne",
 }
-# "Cologne" alone is what American shops call anything for men, so it says nothing.
-_VAGUE = "Cologne"
+# What a title says outright. "Parfum" and "Cologne" on their own are left for `_stated`.
+_OUTRIGHT = (
+    (re.compile(r"\bextrait(?:\s+de\s+parfum)?\b"), "Parfum"),
+    (re.compile(r"\beau\s+de\s+parfum\b|\bedp\b"), "Eau de Parfum"),
+    (re.compile(r"\beau\s+de\s+toilette\b|\bedt\b"), "Eau de Toilette"),
+    (re.compile(r"\beau\s+de\s+cologne\b|\bedc\b"), "Cologne"),
+)
+_FOR_MEN, _FOR_WOMEN = _MEN - {"pour"}, _WOMEN - {"pour"}
 
 
 @dataclass(frozen=True)
@@ -127,14 +134,18 @@ class Offer:
 
 @dataclass(frozen=True)
 class Wanted:
-    """A fragrance to find, with the strengths that its house sells under other entries."""
+    """A fragrance to find, and what else its house sells that could be taken for it."""
 
     house: str
     name: str
     concentration: str | None = None
     gender: str | None = None
     release_year: int | None = None
+    # Of the house's other entries by the same name.
     other_strengths: frozenset[str] = frozenset()
+    other_genders: frozenset[str] = frozenset()
+    # `name_key` of everything else from the house.
+    other_names: frozenset[str] = frozenset()
 
     @property
     def strength(self) -> str | None:
@@ -204,6 +215,61 @@ def _house_words(house: str, title: set[str]) -> set[str] | None:
     return set().union(*names) if any(name <= title for name in names) else None
 
 
+def _stated(wanted: Wanted, title: str, house: set[str]) -> set[str]:
+    """The strengths a title states. More than one means that it is unclear."""
+    text, found = fold(title), set()
+    for pattern, strength in _OUTRIGHT:
+        text, count = pattern.subn(" ", text)
+        if count:
+            found.add(strength)
+    # "Cologne" alone is what American shops call anything for men, so it says nothing. "Parfum"
+    # alone says nothing either when it belongs to the house or the name.
+    loose = "parfum" in text.split() and "parfum" not in house
+    if loose and wanted.strength != "Parfum" and "parfum" in _loose_words(wanted.name):
+        loose = False
+    if loose and (not found or "Parfum" in wanted.other_strengths | {wanted.strength}):
+        found.add("Parfum")
+    return found
+
+
+def _loose_words(name: str) -> list[str]:
+    text = fold(name)
+    for pattern, _ in _OUTRIGHT:
+        text = pattern.sub(" ", text)
+    return text.split()
+
+
+def gender_of(gender: str | None, name: str) -> str | None:
+    """Who it is for, from its name when the catalog does not say."""
+    return gender or normalize_gender(" ".join(re.findall(r"\bfor (?:women|men)\b", fold(name))))
+
+
+def _gender_agrees(wanted: Wanted, extra: set[str]) -> bool:
+    """Whether the words beside the name could be about this one, for men or for women."""
+    said = {
+        gender for gender, words in (("male", _FOR_MEN), ("female", _FOR_WOMEN)) if extra & words
+    }
+    gender = gender_of(wanted.gender, wanted.name)
+    if gender in ("male", "female"):
+        if said - {gender}:
+            return False
+    elif len(said) == 1:
+        # "Guilty Pour Homme" is not the "Guilty" that is for everyone.
+        return False
+    return bool(said) or not wanted.other_genders - {gender}
+
+
+def _names_another(wanted: Wanted, named: set[str], house: set[str], title: set[str]) -> bool:
+    """Whether the title fits another fragrance from the house better, such as "Hugo The Scent"."""
+    telling = named - house - _SHOP_WORDS - _MEN - _WOMEN
+    for name in wanted.other_names:
+        other = set(name.split())
+        other = other - _SMALL_WORDS or other
+        if other <= title and other - named - house and (named < other or not telling):
+            return True
+    return False
+
+
 def match(wanted: Wanted, listing: Listing) -> Offer | None:
     """The listing as an offer for `wanted`, or None when that is not certain."""
     shop = " ".join(listing.shop.split())[:120]
@@ -224,29 +290,25 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     if size is None or size < _SMALLEST_BOTTLE_ML:
         return None
 
-    strength, stated = wanted.strength, strength_of(title)
-    if stated == _VAGUE and strength != _VAGUE:
-        stated = None
-    if stated is None:
-        if wanted.other_strengths:
-            return None
-    elif stated != strength if strength else stated in wanted.other_strengths:
-        return None
-
     bare = _OUNCES.sub(" ", _MILLILITRES.sub(" ", title))
     all_words = _words(bare)
     house = _house_words(wanted.house, all_words)
     if house is None:
         return None
+    strength, stated = wanted.strength, _stated(wanted, title, house)
+    if len(stated) > 1 or (not stated and wanted.other_strengths):
+        return None
+    if stated and (stated != {strength} if strength else stated <= wanted.other_strengths):
+        return None
     named = _words(name_key(wanted.name, wanted.house)) - _SMALL_WORDS or _words(wanted.name)
     words = _words(without_concentrations(fold(bare)))
     if not named <= words | (all_words & named):
         return None
-    allowed = _SHOP_WORDS | house
-    if wanted.gender != "female":
-        allowed = allowed | _MEN
-    if wanted.gender != "male":
-        allowed = allowed | _WOMEN
+    if not _gender_agrees(wanted, all_words - named - house):
+        return None
+    if _names_another(wanted, named, house, all_words):
+        return None
+    allowed = _SHOP_WORDS | house | _MEN | _WOMEN
     if wanted.release_year:
         allowed = allowed | {str(wanted.release_year)}
     if words - named - allowed:

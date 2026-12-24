@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Iterator
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from scentiq_api.catalog_import.normalize import fold
 from scentiq_api.database import mark_response_cache_hit
 from scentiq_api.errors import conflict, not_found
 from scentiq_api.models import Fragrance
+from scentiq_api.models.prices import is_current
 from scentiq_api.repositories import FragranceRepository
 from scentiq_api.schemas import (
     AccordResponse,
@@ -29,6 +36,58 @@ from scentiq_api.services.costs import money
 from scentiq_api.services.ttl_cache import TtlLruCache
 
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
+
+
+def _price(
+    lowest: Decimal | None, shop: str | None, seen_at: datetime | None
+) -> dict[str, str | None]:
+    if lowest is None or not is_current(seen_at):
+        return {"price_from": None, "price_from_shop": None}
+    return {"price_from": money(lowest), "price_from_shop": shop}
+
+
+def _summaries(value: object) -> Iterator[FragranceSummary]:
+    if isinstance(value, FragranceSummary):
+        yield value
+    elif isinstance(value, BaseModel):
+        for field in type(value).model_fields:
+            yield from _summaries(getattr(value, field))
+    elif isinstance(value, dict):
+        yield from _summaries(list(value.values()))
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _summaries(item)
+
+
+def bring_up_to_date(session: Session, saved: object) -> None:
+    """Give every fragrance in a saved result its current picture and price.
+
+    Neither counts as a change to the catalog, so a saved result may be older than both, and a
+    picture that was taken down must not come back with one.
+    """
+    found: defaultdict[UUID, list[FragranceSummary]] = defaultdict(list)
+    for summary in _summaries(saved):
+        found[summary.id].append(summary)
+    if not found:
+        return
+    for row in session.execute(
+        select(
+            Fragrance.id,
+            Fragrance.cutout_code,
+            Fragrance.cutout_foot,
+            Fragrance.price_from,
+            Fragrance.price_from_shop,
+            Fragrance.price_seen_at,
+        ).where(Fragrance.id.in_(found))
+    ):
+        current = {
+            "cutout_code": row.cutout_code,
+            "cutout_foot": row.cutout_foot,
+            **_price(row.price_from, row.price_from_shop, row.price_seen_at),
+        }
+        for summary in found[row.id]:
+            for field, value in current.items():
+                setattr(summary, field, value)
 
 
 def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
@@ -52,8 +111,7 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
         ),
         cutout_code=item.cutout_code,
         cutout_foot=item.cutout_foot,
-        price_from=money(item.price_from) if item.price_from is not None else None,
-        price_from_shop=item.price_from_shop,
+        **_price(item.price_from, item.price_from_shop, item.price_seen_at),
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,

@@ -1,11 +1,12 @@
 """Finds how far down its picture each catalog bottle stands, so every one can meet the shelf.
 
-    python measure.py CATALOG_ZIP LOG [--limit N] [--rate 10]
+    python measure.py CATALOG_ZIP LOG [--pairs PAIRS] [--limit N] [--rate 10]
 
 The catalog's cut-out pictures share one 3:4 frame, but a wide bottle floats in the middle of it.
 This reads the small picture of each record once, best known first, and adds one JSON line to LOG:
 the record, then the bottle's left, top, right and bottom edges as shares of the frame, or null
-when there is no picture. Run it again to carry on from where it stopped. It gives up as soon as
+when there is no picture. PAIRS, from pair.py, can name a few records that are not in the catalog
+file; those come first. Run it again to carry on from where it stopped. It gives up as soon as
 the site turns it away. Needs Pillow. See README.md.
 """
 
@@ -22,6 +23,7 @@ import zipfile
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
+from jsonl import read_lines
 from PIL import Image
 
 PICTURE = "https://fimgs.net/mdimg/perfume-thumbs/dark-375x500.{}.avif"
@@ -75,18 +77,17 @@ def main() -> int:
     arguments = argparse.ArgumentParser()
     arguments.add_argument("archive", type=Path)
     arguments.add_argument("log", type=Path)
+    arguments.add_argument("--pairs", type=Path)
     arguments.add_argument("--limit", type=int)
     arguments.add_argument("--rate", type=float, default=10, help="pictures a second, at most")
     options = arguments.parse_args()
 
     done = set()
     if options.log.exists():
-        for line in options.log.read_text("utf8").splitlines():
-            try:
-                done.add(json.loads(line)[0])
-            except ValueError:
-                continue  # Cut short when the last run stopped.
-    todo = [record for record in records(options.archive) if record not in done][: options.limit]
+        done = {record for record, _ in read_lines(options.log)}
+    paired = [pair["photo"] for pair in read_lines(options.pairs)] if options.pairs else []
+    wanted = dict.fromkeys([*paired, *records(options.archive)])
+    todo = [record for record in wanted if record not in done][: options.limit]
     print(f"{len(done)} measured before, {len(todo)} to go", flush=True)
 
     failures, finished, started = 0, 0, time.monotonic()

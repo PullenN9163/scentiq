@@ -1,5 +1,5 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -25,6 +25,7 @@ from scentiq_api.models import (
 )
 from scentiq_api.repositories import FragranceRepository
 from scentiq_api.services import FragranceService
+from scentiq_api.services.fragrances import bring_up_to_date, to_fragrance_summary
 from scentiq_api.services.price_matching import Listing
 from scentiq_api.services.prices import PriceService, shop_photos, want_prices
 
@@ -39,12 +40,21 @@ class FakeSearch:
         self.posted: list[str] = []
         self.ready = True
         self.error: str | None = None
+        # What becomes of a query that is not taken: True when it would be refused again.
+        self.not_taken: dict[str, bool] = {}
+        self.on_post: Callable[[], None] = lambda: None
 
     def post(self, queries: Sequence[str]) -> PostedSearches:
+        self.on_post()
         first = len(self.posted)
         self.posted.extend(queries)
+        taken = [query not in self.not_taken for query in queries]
         return PostedSearches(
-            [str(first + index) for index in range(len(queries))], len(queries) * SEARCH_MICROUSD
+            [str(first + index) if yes else None for index, yes in enumerate(taken)],
+            sum(taken) * SEARCH_MICROUSD,
+            frozenset(
+                index for index, query in enumerate(queries) if self.not_taken.get(query) is True
+            ),
         )
 
     def collect(self, task_id: str) -> list[Listing] | None:
@@ -172,6 +182,39 @@ def test_nothing_is_spent_until_a_budget_is_set(session: Session) -> None:
     assert search.posted == []
 
 
+def test_only_a_bad_query_counts_as_checked_when_a_search_is_not_taken(session: Session) -> None:
+    bad = scent(session, "Bad", popularity_score=2)
+    unlucky = scent(session, "Unlucky", popularity_score=1)
+    search = FakeSearch()
+    search.not_taken = {
+        "House Bad Bad Eau de Parfum": True,
+        "House Unlucky Unlucky Eau de Parfum": False,
+    }
+    prices = service(session, search)
+    assert prices.request(10) == 0
+    checks = {
+        row.fragrance_id: row.checked_at for row in session.scalars(select(FragrancePriceCheck))
+    }
+    assert checks[bad.id] is not None and checks[unlucky.id] is None
+    # Nothing was charged, and it is still due.
+    assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == 0
+    assert prices.due(10) == [unlucky.id]
+
+
+def test_opening_a_page_while_its_search_is_posted_loses_nothing(session: Session) -> None:
+    item = scent(session, "Amber")
+    search = FakeSearch()
+
+    def open_page() -> None:
+        want_prices(session, item.id, now=NOW)
+        session.commit()
+
+    search.on_post = open_page
+    assert service(session, search).request(10) == 1
+    check = session.get(FragrancePriceCheck, item.id)
+    assert check is not None and check.task_id == "0"
+
+
 def test_an_unfinished_search_waits_and_a_failed_one_is_let_go(session: Session) -> None:
     item = scent(session, "Amber")
     search = FakeSearch()
@@ -186,6 +229,45 @@ def test_an_unfinished_search_waits_and_a_failed_one_is_let_go(session: Session)
     assert prices.collect()["failed"] == 1
     check = session.get(FragrancePriceCheck, item.id)
     assert check is not None and check.task_id is None and check.checked_at is not None
+
+
+def test_a_saved_result_shows_the_current_picture_and_price(session: Session) -> None:
+    item = scent(session, "Amber", cutout_code="amber-old")
+    saved = {"modes": [to_fragrance_summary(item)]}
+    item.cutout_code = None
+    item.price_from, item.price_from_shop = Decimal(98), "Shop"
+    item.price_seen_at = datetime.now(UTC)
+    session.flush()
+    bring_up_to_date(session, saved)
+    summary = saved["modes"][0]
+    assert (summary.cutout_code, summary.price_from, summary.price_from_shop) == (
+        None,
+        "98.00",
+        "Shop",
+    )
+
+
+def test_old_prices_are_hidden_even_when_nobody_collects_new_ones(session: Session) -> None:
+    item = scent(session, "Amber", price_from=Decimal(98), price_from_shop="Shop")
+    user = make_user(session, email="prices@example.test")
+    session.add(FragrancePriceCheck(fragrance_id=item.id, checked_at=NOW))
+    details = FragranceService(FragranceRepository(session))
+    for age, price in ((10, "98.00"), (200, None)):
+        seen_at = datetime.now(UTC) - timedelta(days=age)
+        item.price_seen_at = seen_at
+        session.merge(
+            FragranceOffer(
+                fragrance_id=item.id,
+                shop="Shop",
+                size_ml=Decimal(100),
+                price=Decimal(98),
+                seen_at=seen_at,
+            )
+        )
+        session.flush()
+        detail = details.get(user.id, item.id)
+        assert detail.price_from == price
+        assert len(detail.offers) == (price is not None)
 
 
 def test_offers_that_have_grown_old_are_dropped(session: Session) -> None:
@@ -290,7 +372,7 @@ def test_searches_are_posted_with_their_place_and_cost() -> None:
 
     search = DataForSeoSearch("me:secret", transport=httpx.MockTransport(handle))
     posted = search.post(["100% Love", "Amber + Oud"])
-    assert posted == PostedSearches([None, "b"], 1_000)
+    assert posted == PostedSearches([None, "b"], 1_000, frozenset({0}))
     body = json.loads(seen[0].content)
     assert [task["keyword"] for task in body] == ["100%25 Love", "Amber %2B Oud"]
     assert seen[0].headers["authorization"].startswith("Basic ")
@@ -336,6 +418,16 @@ def test_only_unpaid_whole_prices_are_read() -> None:
 def test_a_search_can_be_running_or_find_nothing(code: int, found: list[Listing] | None) -> None:
     search = DataForSeoSearch("a:b", transport=answer(tasks=[{"status_code": code}]))
     assert search.collect("1") == found
+
+
+@pytest.mark.parametrize(
+    ("code", "lost"), [(40401, True), (40103, True), (40202, False), (50000, False)]
+)
+def test_a_paid_search_is_given_up_only_when_it_is_really_gone(code: int, lost: bool) -> None:
+    search = DataForSeoSearch("a:b", transport=answer(tasks=[{"status_code": code}]))
+    with pytest.raises(ShoppingSearchError) as caught:
+        search.collect("1")
+    assert str(caught.value).startswith("search_failed") is lost
 
 
 def test_errors_never_repeat_what_the_service_said() -> None:

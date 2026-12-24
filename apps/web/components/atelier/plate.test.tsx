@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { RemoteImagesProvider } from "@/components/catalog-image";
 
@@ -39,6 +39,15 @@ describe("Plate", () => {
     expect(screen.getByRole("img")).toHaveAttribute("src", expect.stringContaining(encodeURIComponent("/mdimg/perfume/375x500.1.jpg")));
     fireEvent.error(screen.getByRole("img"));
     expect(screen.getByTestId("plate-fallback")).toHaveTextContent("Le Labo");
+  });
+
+  it("moves on from a picture that failed before the page could listen", () => {
+    const image = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    const source = vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockReturnValue("https://fimgs.net/x.avif");
+    render(<Plate fragrance={fragrance} accord="woody" />);
+    expect(screen.queryByRole("img")?.getAttribute("src") ?? "").not.toContain("perfume-thumbs");
+    image.mockRestore();
+    source.mockRestore();
   });
 
   it("respects the remote image switch but still shows private uploads", () => {

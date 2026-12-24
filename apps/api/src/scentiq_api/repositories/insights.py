@@ -31,6 +31,7 @@ from scentiq_api.models import (
     UserPreference,
     WearLog,
 )
+from scentiq_api.models.prices import is_current
 from scentiq_api.repositories.fragrances import _catalog_options
 
 
@@ -114,7 +115,8 @@ class InsightsRepository:
             for offer in self._session.scalars(
                 select(FragranceOffer).where(FragranceOffer.fragrance_id.in_(fragrance_ids))
             ):
-                found[offer.fragrance_id].append(offer)
+                if is_current(offer.seen_at):
+                    found[offer.fragrance_id].append(offer)
         return found
 
     def item_wear_history(self, user_id: UUID) -> dict[UUID, tuple[int, datetime]]:

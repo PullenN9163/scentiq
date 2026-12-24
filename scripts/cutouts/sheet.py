@@ -8,9 +8,9 @@ CUTS/rejected.txt, one a line. OUT/codes.txt has the code for each number on the
 """
 
 import argparse
-import json
 from pathlib import Path
 
+from jsonl import read_lines
 from PIL import Image, ImageDraw, ImageFont
 
 ACROSS, DOWN, CELL = 8, 5, (230, 330)
@@ -24,7 +24,7 @@ options = arguments.parse_args()
 options.out.mkdir(parents=True, exist_ok=True)
 
 # The last line for a photo is the one that counts.
-tried = [json.loads(line) for line in (options.cuts / "cut.jsonl").read_text("utf8").splitlines()]
+tried = read_lines(options.cuts / "cut.jsonl")
 entries = [entry for entry in {(entry["source"], entry["record"]): entry for entry in tried}.values() if "code" in entry and bool(entry["doubt"]) == options.doubtful]
 small = ImageFont.truetype("arial.ttf", 11)
 for start in range(0, len(entries), ACROSS * DOWN):

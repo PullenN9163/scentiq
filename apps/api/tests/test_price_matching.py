@@ -41,6 +41,7 @@ def test_a_title_states_one_bottle_size_or_none(title: str, size: float | None) 
         "Sauvage by Christian Dior for Men 3.4 oz Eau de Parfum Spray New in Box",
         "Dior Sauvage 2018 Eau De Parfum, 100 mL",
         "DIOR Sauvage Eau de Parfum Cologne for Him 3.4 fl. oz.",
+        "Dior Sauvage Cologne EDP Spray 100ml",
     ],
 )
 def test_the_same_bottle_is_recognized_however_shops_write_it(title: str) -> None:
@@ -102,6 +103,75 @@ def test_an_entry_without_a_strength_leaves_the_others_to_their_own_entries() ->
     assert match(sauvage, listing("Dior Sauvage Eau de Toilette 100ml")) is not None
     assert match(sauvage, listing("Dior Sauvage Eau de Parfum 100ml")) is None
     assert match(sauvage, listing("Dior Sauvage 100ml")) is None
+
+
+def test_the_strength_is_the_one_the_title_states_outright() -> None:
+    others = frozenset({"Eau de Toilette", "Eau de Parfum"})
+    parfum = Wanted("Dior", "Sauvage", "Parfum", gender="male", other_strengths=others)
+    assert match(parfum, listing("Dior Sauvage Parfum 100ml")) is not None
+    assert match(parfum, listing("Christian Dior Parfum Sauvage EDT 100ml")) is None
+    eros = Wanted("Versace", "Eros", "Eau de Parfum", gender="male")
+    assert match(eros, listing("Versace Eros Cologne EDT 3.4 oz for men")) is None
+    assert match(eros, listing("Versace Eros Eau de Toilette Eau de Parfum 100ml")) is None
+    # The house's or the fragrance's own name says nothing about strength.
+    russe = Wanted("Parfum d'Empire", "Ambre Russe", "Eau de Parfum")
+    assert match(russe, listing("Parfum d'Empire Ambre Russe 100ml")) is not None
+    sacre = Wanted("Caron", "Parfum Sacre", "Eau de Parfum", gender="female")
+    assert match(sacre, listing("Caron Parfum Sacre 100ml")) is not None
+
+
+def test_eau_de_cologne_is_a_strength_but_cologne_is_not() -> None:
+    homme = Wanted("Dior", "Dior Homme", "Eau de Toilette", gender="male")
+    assert match(homme, listing("Dior Homme Eau de Cologne 125ml")) is None
+    assert match(homme, listing("Dior Homme Cologne 125ml")) is not None
+    aventus = Wanted(
+        "Creed",
+        "Aventus",
+        "Eau de Cologne",
+        gender="male",
+        other_strengths=frozenset({"Eau de Parfum"}),
+    )
+    assert match(aventus, listing("Creed Aventus Cologne for Men 100ml")) is None
+    assert match(aventus, listing("Creed Aventus Eau de Cologne 100ml")) is not None
+
+
+def test_mens_and_womens_versions_keep_their_own_prices() -> None:
+    for gender in (None, "unisex"):
+        guilty = Wanted("Gucci", "Guilty", "Eau de Parfum", gender=gender)
+        assert match(guilty, listing("Gucci Guilty Pour Homme Eau de Parfum 90ml")) is None
+        assert match(guilty, listing("Gucci Guilty Eau de Parfum for Men and Women 90ml"))
+        assert match(guilty, listing("Gucci Guilty Eau de Parfum 90ml"))
+    men = Wanted(
+        "Calvin Klein", "Eternity for Men", "Eau de Parfum", other_genders=frozenset({"female"})
+    )
+    assert match(men, listing("Calvin Klein Eternity Eau de Parfum 100ml")) is None
+    assert match(men, listing("Calvin Klein Eternity for Women Eau de Parfum 100ml")) is None
+    assert match(men, listing("Calvin Klein Eternity for Men Eau de Parfum 100ml")) is not None
+
+
+def test_another_fragrance_made_of_everyday_words_is_not_taken_for_this_one() -> None:
+    hugo = Wanted(
+        "Hugo Boss",
+        "Hugo",
+        "Eau de Toilette",
+        gender="male",
+        other_names=frozenset({"the scent", "boss", "boss bottled"}),
+    )
+    assert match(hugo, listing("Hugo Boss The Scent Eau de Toilette 100ml")) is None
+    assert match(hugo, listing("Hugo Boss Hugo Eau de Toilette 100ml for Men")) is not None
+    women = Wanted(
+        "Burberry", "Burberry for Women", "Eau de Parfum", other_names=frozenset({"her"})
+    )
+    assert match(women, listing("Burberry Her Eau de Parfum 100ml for Women")) is None
+    # A name of its own is enough, whatever else the house sells.
+    eros = Wanted(
+        "Versace",
+        "Eros",
+        "Eau de Toilette",
+        gender="male",
+        other_names=frozenset({"pour homme", "eros flame"}),
+    )
+    assert match(eros, listing("Versace Eros Pour Homme Eau de Toilette 100ml")) is not None
 
 
 def test_houses_are_found_by_their_short_names_and_accents_do_not_matter() -> None:

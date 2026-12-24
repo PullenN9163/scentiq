@@ -26,6 +26,10 @@ _OK = 20_000
 _CREATED = 20_100
 _NO_RESULTS = 40_102
 _WAITING = {40_601, 40_602}
+# The search itself is at fault, and would fail again. Anything else is about the account or the
+# service, and passes.
+_BAD_SEARCH = range(40_500, 40_600)
+_LOST = {40_101, 40_103, 40_105, 40_400, 40_401, 40_403, *_BAD_SEARCH}
 
 
 class ShoppingSearchError(Exception):
@@ -34,9 +38,11 @@ class ShoppingSearchError(Exception):
 
 @dataclass(frozen=True)
 class PostedSearches:
-    # One per query and in the same order; None where a query was refused.
+    # One per query and in the same order; None where a search was not taken.
     task_ids: list[str | None]
     cost_microusd: int
+    # Which queries would be refused again. The others can be tried another day.
+    refused: frozenset[int] = frozenset()
 
 
 class ShoppingSearch(Protocol):
@@ -78,11 +84,16 @@ class DataForSeoSearch:
             ],
         )
         task_ids: list[str | None] = [None] * len(queries)
+        refused: set[int] = set()
         for task in _dicts(payload.get("tasks")):
-            tag = str((task.get("data") or {}).get("tag"))
-            if task.get("status_code") == _CREATED and tag.isdecimal():
+            tag, code = str((task.get("data") or {}).get("tag")), task.get("status_code")
+            if not tag.isdecimal() or int(tag) >= len(queries):
+                continue
+            if code == _CREATED:
                 task_ids[int(tag)] = str(task["id"])
-        return PostedSearches(task_ids, _microusd(payload.get("cost")))
+            elif code in _BAD_SEARCH:
+                refused.add(int(tag))
+        return PostedSearches(task_ids, _microusd(payload.get("cost")), frozenset(refused))
 
     def collect(self, task_id: str) -> list[Listing] | None:
         payload = self._send("GET", f"/task_get/advanced/{task_id}")
@@ -92,8 +103,10 @@ class DataForSeoSearch:
             return None
         if code == _NO_RESULTS:
             return []
-        if code != _OK:
+        if code in _LOST:
             raise ShoppingSearchError(f"search_failed_{code}")
+        if code != _OK:
+            raise ShoppingSearchError(f"search_unavailable_{code}")
         return [
             listing
             for result in _dicts(task.get("result"))

@@ -34,16 +34,22 @@ from scentiq_api.models import (
     PriceSpendMonth,
     UserCollectionItem,
 )
+from scentiq_api.models.prices import OFFER_LIFETIME
 from scentiq_api.services.cutouts import has_no_picture
-from scentiq_api.services.price_matching import Listing, Offer, Wanted, best_offers, strength_of
+from scentiq_api.services.price_matching import (
+    Listing,
+    Offer,
+    Wanted,
+    best_offers,
+    gender_of,
+    strength_of,
+)
 
 logger = logging.getLogger("scentiq_api.diagnostic")
 
 SHELF_AGE = timedelta(days=7)
 PRICE_AGE = timedelta(days=30)
 POPULAR = 5_000
-# Too old to call a current price, whatever became of the shop.
-OFFER_LIFETIME = timedelta(days=180)
 # Results are kept by the search service for 30 days.
 _SEARCH_LIFETIME = timedelta(days=29)
 _COLLECTORS = 8
@@ -146,19 +152,30 @@ class PriceService:
             if month is None:
                 logger.warning(format_runtime_event("price_budget_reached", "WARNING"))
                 break
+            # The rows must exist before anything is paid for: a member opening one of these pages
+            # adds its row too, and losing that race would lose the searches.
+            self._add_checks(order)
             # If this fails the money may be spent, so the reservation stands.
             result = self.search.post([wanted[fragrance_id].query for fragrance_id in order])
-            now = self._clock()
-            for fragrance_id, task_id in zip(order, result.task_ids, strict=True):
+            now, turned_away = self._clock(), 0
+            for place, (fragrance_id, task_id) in enumerate(
+                zip(order, result.task_ids, strict=True)
+            ):
                 check = self._check(fragrance_id)
-                check.task_id, check.requested_at, check.wanted_at = task_id, now, None
-                if task_id is None:
-                    # Refused, and would be again: leave it until its next turn.
-                    check.checked_at = now
-                else:
+                if task_id is not None:
+                    check.task_id, check.requested_at, check.wanted_at = task_id, now, None
                     posted += 1
+                elif place in result.refused:
+                    # It would be refused again, so leave it until its next turn.
+                    check.checked_at, check.wanted_at = now, None
+                else:
+                    turned_away += 1
             self._charge(month, result.cost_microusd - reserved)
             self.session.commit()
+            if turned_away:
+                # The account or the service is the trouble, so the rest would go the same way.
+                logger.warning(format_runtime_event("price_search_turned_away", "WARNING"))
+                break
         return posted
 
     def collect(self) -> dict[str, int]:
@@ -204,7 +221,7 @@ class PriceService:
             return error
 
     def _wanted(self, ids: Sequence[UUID]) -> dict[UUID, Wanted]:
-        """What to look for, with the strengths each house sells under its other entries."""
+        """What to look for, and what else each house sells that could be taken for it."""
         items = self.session.scalars(
             select(Fragrance)
             .where(Fragrance.id.in_(ids))
@@ -220,15 +237,30 @@ class PriceService:
             )
         ).all()
         names = {item.brand_id: item.brand.name for item in items}
-        siblings: defaultdict[tuple[UUID, str], set[tuple[UUID, str | None]]] = defaultdict(set)
+        siblings: defaultdict[tuple[UUID, str], set[tuple[UUID, str | None, str | None]]]
+        siblings = defaultdict(set)
+        house_names: defaultdict[UUID, set[str]] = defaultdict(set)
         for row in self.session.execute(
-            select(Fragrance.id, Fragrance.brand_id, Fragrance.name, Fragrance.concentration).where(
-                Fragrance.brand_id.in_(names), Fragrance.owner_user_id.is_(None)
-            )
+            select(
+                Fragrance.id,
+                Fragrance.brand_id,
+                Fragrance.name,
+                Fragrance.concentration,
+                Fragrance.gender,
+            ).where(Fragrance.brand_id.in_(names), Fragrance.owner_user_id.is_(None))
         ):
             strength = strength_of(row.concentration) or strength_of(row.name)
-            key = (row.brand_id, name_key(row.name, names[row.brand_id]))
-            siblings[key].add((row.id, strength))
+            key = name_key(row.name, names[row.brand_id])
+            siblings[row.brand_id, key].add((row.id, strength, gender_of(row.gender, row.name)))
+            if key:
+                house_names[row.brand_id].add(key)
+        keys = {item.id: name_key(item.name, item.brand.name) for item in items}
+        others = {
+            item.id: [
+                entry for entry in siblings[item.brand_id, keys[item.id]] if entry[0] != item.id
+            ]
+            for item in items
+        }
         return {
             item.id: Wanted(
                 house=item.brand.name,
@@ -237,17 +269,26 @@ class PriceService:
                 gender=item.gender,
                 release_year=item.release_year,
                 other_strengths=frozenset(
-                    strength
-                    for sibling, strength in siblings[
-                        (item.brand_id, name_key(item.name, item.brand.name))
-                    ]
-                    if sibling != item.id and strength is not None
+                    strength for _, strength, _ in others[item.id] if strength is not None
                 ),
+                other_genders=frozenset(
+                    gender for _, _, gender in others[item.id] if gender is not None
+                ),
+                other_names=frozenset(house_names[item.brand_id] - {keys[item.id]}),
             )
             for item in items
         }
 
     # Saving
+
+    def _add_checks(self, ids: Sequence[UUID]) -> None:
+        insert = sqlite_insert if self.session.get_bind().dialect.name == "sqlite" else pg_insert
+        self.session.execute(
+            insert(FragrancePriceCheck)
+            .values([{"fragrance_id": fragrance_id} for fragrance_id in ids])
+            .on_conflict_do_nothing()
+        )
+        self.session.commit()
 
     def _check(self, fragrance_id: UUID) -> FragrancePriceCheck:
         check = self.session.get(FragrancePriceCheck, fragrance_id)
@@ -285,6 +326,7 @@ class PriceService:
             .values(
                 price_from=cheapest.price if cheapest else None,
                 price_from_shop=cheapest.shop if cheapest else None,
+                price_seen_at=self._clock() if cheapest else None,
                 updated_at=Fragrance.updated_at,
             )
             .execution_options(synchronize_session=False)

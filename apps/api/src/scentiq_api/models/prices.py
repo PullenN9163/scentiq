@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -6,6 +6,16 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Nu
 from sqlalchemy.orm import Mapped, mapped_column
 
 from scentiq_api.models.base import Base
+
+# Too old to call a current price, whatever became of the shop. Checked when prices are read, so
+# they also expire while nobody is collecting new ones.
+OFFER_LIFETIME = timedelta(days=180)
+
+
+def is_current(seen_at: datetime | None) -> bool:
+    if seen_at is None:
+        return False
+    return seen_at.replace(tzinfo=seen_at.tzinfo or UTC) >= datetime.now(UTC) - OFFER_LIFETIME
 
 
 class FragranceOffer(Base):

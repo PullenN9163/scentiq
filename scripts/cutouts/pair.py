@@ -4,7 +4,8 @@
 
 Sources often list one fragrance twice, a year apart or with its strength in the name. PAIRS gets one
 JSON line for each fragrance that can use a picture the catalog already shows. A wrong bottle is worse
-than a plain one, so anything with another strength, another product or two likely answers is left out.
+than a plain one, so anything with another strength, another product or two likely answers is left out,
+and one with no known strength is used only when the name comes in a single one.
 PHOTOS gets the rest that have a shop photo to cut out, for cut.py. Reads the raw datasets; takes three minutes.
 See README.md.
 """
@@ -59,8 +60,13 @@ def strength(item: CanonicalFragrance) -> str | None:
     return strength_of(item.concentration) or strength_of(item.name)
 
 
-def closeness(item: CanonicalFragrance, other: CanonicalFragrance) -> tuple[int, int] | None:
-    """How surely both are one fragrance, lowest first. None when they may well not be."""
+def closeness(
+    item: CanonicalFragrance, other: CanonicalFragrance, strengths: set[str]
+) -> tuple[int, int] | None:
+    """How surely both are one fragrance, lowest first. None when they may well not be.
+
+    `strengths` are all those known under this house and name.
+    """
     if products(item) != products(other):
         return None
     apart = (
@@ -75,6 +81,9 @@ def closeness(item: CanonicalFragrance, other: CanonicalFragrance) -> tuple[int,
     mine, its = strength(item), strength(other)
     if mine and its:
         return (0, 9 if apart is None else apart) if mine == its else None
+    # One that says nothing could be any of them, and an extrait usually has a bottle of its own.
+    if len(strengths) > 1 or "Parfum" in strengths:
+        return None
     return (1, 9 if apart is None else apart)
 
 
@@ -88,8 +97,12 @@ def main() -> int:
         accord_aliases=load_aliases_csv(datasets / "mappings" / "accord_aliases.csv"),
     )
     pictured: defaultdict[tuple[str, str], list[tuple[str, CanonicalFragrance]]] = defaultdict(list)
+    strengths: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
     missing = []
     for item in catalog.fragrances:
+        if known := strength(item):
+            for house in houses(item.brand):
+                strengths[house, bare_name(item.name, item.brand)].add(known)
         if found := CATALOG_PHOTO.match(item.image_url or ""):
             for house in houses(item.brand):
                 pictured[house, bare_name(item.name, item.brand)].append((found[1], item))
@@ -120,7 +133,7 @@ def main() -> int:
                     (close, photo, other.name, other.release_year or 0)
                     for house in houses(item.brand)
                     for photo, other in pictured.get((house, name), ())
-                    if (close := closeness(item, other)) is not None
+                    if (close := closeness(item, other, strengths[house, name])) is not None
                 }
             )
             if likely and (len(likely) == 1 or likely[0][0] < likely[1][0]):

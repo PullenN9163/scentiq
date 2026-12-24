@@ -19,6 +19,9 @@ export function offerHref(offer: ShopOffer, fragrance: Pick<FragranceDetail, "na
   return `https://www.google.com/search?${new URLSearchParams({ udm: "28", q: `${fragrance.brand.name} ${fragrance.name} ${offer.size_ml} ml ${offer.shop}` })}`;
 }
 
+/** Whether shops were ever searched for it. Until then there is nothing true to say about its price. */
+export const hasPrices = (fragrance: FragranceDetail) => !fragrance.is_custom && Boolean(fragrance.prices_checked_at || fragrance.offers?.length);
+
 /** What shops ask for it, cheapest first, one size at a time. */
 export function WhereToBuy({ fragrance, heading }: { fragrance: FragranceDetail; heading: (note: string | null) => ReactNode }) {
   const offers = fragrance.offers ?? [];
@@ -30,12 +33,12 @@ export function WhereToBuy({ fragrance, heading }: { fragrance: FragranceDetail;
   const size = chosen ?? usual;
   const shown = offers.filter((offer) => offer.size_ml === size);
 
-  if (fragrance.is_custom) return null;
+  if (!hasPrices(fragrance)) return null;
   if (offers.length === 0) {
     return (
       <>
         {heading(null)}
-        <p className={styles.none}>No current price found.{fragrance.prices_checked_at ? <span className="at-caption"> Last checked {day(fragrance.prices_checked_at)}.</span> : null}</p>
+        <p className={styles.none}>No current price found. <span className="at-caption">Last checked {day(fragrance.prices_checked_at!)}.</span></p>
       </>
     );
   }

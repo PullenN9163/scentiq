@@ -22,7 +22,7 @@ class FragranceBottle(Base):
     # cached for good.
     code: Mapped[str] = mapped_column(String(90), primary_key=True)
     name: Mapped[str] = mapped_column(String(255))
-    # Glass, liquid, cap and label art in millimetres; see apps/web/features/bottle/spec.ts.
+    # Glass, liquid, cap and label art in millimetres; see scripts/bottles/spec.ts.
     spec: Mapped[dict[str, Any]] = mapped_column(JSON)
     width_mm: Mapped[float] = mapped_column(Float)
     height_mm: Mapped[float] = mapped_column(Float)

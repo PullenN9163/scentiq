@@ -28,6 +28,7 @@ from scentiq_api.models import (
     FragranceSimilarity,
     Note,
 )
+from scentiq_api.models.prices import is_current
 
 MAX_SEARCH_LIMIT = 50
 # A rating counts as typical until about this many people have voted.
@@ -68,6 +69,7 @@ def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
             Fragrance.cutout_foot,
             Fragrance.price_from,
             Fragrance.price_from_shop,
+            Fragrance.price_seen_at,
             Fragrance.gender,
             Fragrance.olfactory_family,
             Fragrance.rating_average,
@@ -268,7 +270,9 @@ class FragranceRepository:
             .where(FragranceOffer.fragrance_id == fragrance_id)
             .order_by(FragranceOffer.price, FragranceOffer.shop, FragranceOffer.size_ml)
         )
-        return list(self._session.scalars(statement)), checked_at
+        return [offer for offer in self._session.scalars(statement) if is_current(offer.seen_at)], (
+            checked_at
+        )
 
     def find_custom_duplicate(
         self,

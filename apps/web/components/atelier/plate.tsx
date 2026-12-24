@@ -8,6 +8,7 @@ import { useRemoteImagesEnabled } from "@/components/catalog-image";
 import { houseLabel, houseStand, houseStill } from "@/features/bottle/house";
 import { accordVars, type AccordKey } from "@/lib/accord";
 import { cutoutOf } from "@/lib/cutout";
+import { reportFailed } from "@/lib/image-failed";
 import { cn } from "@/lib/utils";
 
 import type { PlateFragrance } from "./plate-fragrance";
@@ -71,6 +72,8 @@ export function Plate({
         // Already served in the two widths there are, so the image component has nothing to add.
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          key={cutout.src}
+          ref={reportFailed(() => fail(cutout.src))}
           className={styles.bottle}
           src={cutout.src}
           srcSet={cutout.srcSet}

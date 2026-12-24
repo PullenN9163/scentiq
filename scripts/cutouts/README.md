@@ -20,7 +20,7 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
    python scripts/cutouts/measure.py datasets/raw/fragrantica_full_kaggle.zip edges.jsonl
    ```
 
-2. **Pair** fragrances that have no picture with the same fragrance under another entry. The house, name and strength must agree, and the years must be at most three apart. The rest that have a shop photo go in `photos.jsonl`.
+2. **Pair** fragrances that have no picture with the same fragrance under another entry. The house and name must agree, the years must be at most three apart, and the strength must agree too, or be the only one sold under that name. The rest that have a shop photo go in `photos.jsonl`.
 
    ```sh
    apps/api/.venv/Scripts/python -X utf8 scripts/cutouts/pair.py datasets pairs.jsonl photos.jsonl
@@ -33,7 +33,7 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
    uv run --directory apps/api python -m scentiq_api.prices photos > found.jsonl
    ```
 
-   Load the catalog from the steps below first, or the search also pays for fragrances that already have a pair or a cut.
+   Finish the steps below for the pairs and shop photos first and load that catalog, or the search also pays for fragrances that have a pair or a cut waiting.
 
 4. **Cut** the bottles out. Run it once for each list of photos, into the same folder. Photos on white are traced, which keeps clear glass whole. Others need `--model` and a [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) model in ONNX form, which is slower and can tear clear glass.
 
@@ -48,15 +48,17 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
    python scripts/cutouts/sheet.py cuts sheets-doubtful --doubtful
    ```
 
-   Put the code of each one to leave out in `cuts/rejected.txt`. When a photo shows two bottles, or a box beside the bottle, name the part to keep in `cuts/windows.txt` and run `cut.py` again. `cut.py` explains the format.
+   `sheets/codes.txt` has the code for each number on the sheets. Put the code of each one to leave out in `cuts/rejected.txt`. When a photo shows two bottles, or a box beside the bottle, name the part to keep in `cuts/windows.txt` and run `cut.py` again. `cut.py` explains the format.
 
-6. **Pack** the catalog. The pictures to upload go in a `cutouts` folder beside it.
+6. **Measure** the few pairs that are not in the catalog file, by running step 1 again with `--pairs pairs.jsonl`. A pair whose picture was not measured is left out.
+
+7. **Pack** the catalog. The pictures to upload go in a `cutouts` folder beside it. Always give it both the pairs and the cuts: loading a catalog takes away every picture it does not name.
 
    ```sh
    python scripts/cutouts/pack.py edges.jsonl out/catalog.json --pairs pairs.jsonl --cuts cuts
    ```
 
-7. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
+8. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
 
 ## Loading
 
@@ -66,4 +68,4 @@ The API reads the catalog from private storage when it starts and makes the data
 
 ## Taking pictures down
 
-Remove an entry from the catalog, upload it again and restart the API to stop showing one stored picture. Each entry records the page its photo came from. Set `NEXT_PUBLIC_CATALOG_REMOTE_IMAGES` to `false` to stop showing every catalog photo and cut-out at once; members' own photos stay.
+To take down one stored picture, put its code in `cuts/rejected.txt`, pack and upload the catalog again, delete `cutouts/<code>/` from storage and restart the API. A browser that already has the picture can keep it for up to a year, but nothing will ask for it. Each entry records the page its photo came from. Set `NEXT_PUBLIC_CATALOG_REMOTE_IMAGES` to `false` to stop showing every catalog photo and cut-out at once; members' own photos stay.

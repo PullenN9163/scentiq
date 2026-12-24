@@ -409,7 +409,8 @@ class AgentTools:
             if name == "get_neglected_fragrances":
                 assert isinstance(args, RecentArgs)
                 return insights.model_dump(mode="json").get("neglected", [])[: args.limit]
-            return insights
+            # One row for every bottle would crowd everything else out of what the model reads.
+            return insights.model_dump(mode="json", exclude={"costs": {"entries"}})
         if name == "get_recent_wears":
             assert isinstance(args, RecentArgs)
             return WearLogService(

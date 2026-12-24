@@ -21,10 +21,13 @@ describe("WhereToBuy", () => {
     expect(within(screen.getByRole("list", { name: "Shops selling 50 ml" })).getAllByRole("link")).toHaveLength(1);
   });
 
-  it("says when nothing was found, and nothing at all for a member's own entry", () => {
+  it("says when nothing was found, and nothing at all when nobody looked", () => {
     const { unmount } = show({ offers: [], prices_checked_at: "2026-12-01T00:00:00Z" });
     expect(screen.getByText("No current price found.")).toHaveTextContent("Last checked 1 December 2026.");
     unmount();
+    const never = show({ offers: [], prices_checked_at: null });
+    expect(never.container).toBeEmptyDOMElement();
+    never.unmount();
     const { container } = show({ is_custom: true, offers: [] });
     expect(container).toBeEmptyDOMElement();
   });
