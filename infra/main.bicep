@@ -47,18 +47,8 @@ param hybridBridgeJobName string = 'scentiq-hybrid-bridge-${environmentName}'
 param hybridBridgeCronExpression string = '*/2 * * * *'
 @description('Optional Azure Arc managed identity principal for the home worker.')
 param hybridWorkerPrincipalId string = ''
-@minLength(2)
-@maxLength(32)
-param pricesJobName string = 'scentiq-prices-${environmentName}'
-@description('Runs the nightly shop price search. It also needs priceSearchCredentialsSecretUri.')
-param pricesEnabled bool = false
-@description('Most US dollars the price searches may cost in a calendar month.')
-@minValue(0)
-@maxValue(250)
-param priceMonthlyBudgetUsd int = 15
-@description('Key Vault secret URI for the DataForSEO "login:password" pair. Empty keeps the price job undeployed.')
-@secure()
-param priceSearchCredentialsSecretUri string = ''
+@description('Shows catalog photos and bottle pictures. Turn off to take them all down at once.')
+param catalogPicturesEnabled bool = true
 param hybridCatalogVersion string = 'catalog-v1'
 param hybridAlgorithmVersion string = 'v1'
 param recommendationMaxAgeSeconds int = 21600
@@ -659,7 +649,7 @@ module web 'modules/container-app.bicep' = if (deployApplications) {
     environmentVariables: [
       { name: 'PUBLIC_APP_URL', value: 'https://${webAppName}.${containerEnvironment.outputs.defaultDomain}' }
       { name: 'API_INTERNAL_URL', value: 'https://${api!.outputs.fqdn}' }
-      { name: 'NEXT_PUBLIC_CATALOG_REMOTE_IMAGES', value: 'true' }
+      { name: 'NEXT_PUBLIC_CATALOG_REMOTE_IMAGES', value: catalogPicturesEnabled ? 'true' : 'false' }
       { name: 'SCENTIQ_FAST_DISCOVERY_ENABLED', value: string(fastDiscoveryEnabled) }
       { name: 'SCENTIQ_PREMIUM_UI_ENABLED', value: string(premiumUiEnabled) }
       { name: 'SCENTIQ_ATELIER_UI_ENABLED', value: string(atelierUiEnabled) }
@@ -701,24 +691,6 @@ module hybridBridge 'modules/scheduled-hybrid-bridge.bicep' = if (deployApplicat
     storageAccountUrl: storageBlobEndpoint
     applicationInsightsConnectionString: monitoring.outputs.applicationInsightsConnectionString
     databaseSecretUri: databaseSecretUri
-    commonTags: commonTags
-  }
-}
-
-module prices 'modules/scheduled-prices.bicep' = if (deployApplications && pricesEnabled && !empty(priceSearchCredentialsSecretUri)) {
-  name: 'prices-${environmentName}'
-  params: {
-    location: location
-    name: pricesJobName
-    environmentId: containerEnvironment.outputs.id
-    identityId: useExistingFoundation ? adoptedIdentity!.outputs.id : identity!.outputs.id
-    registryServer: registryLoginServer
-    image: apiImage
-    environmentName: environmentName
-    monthlyBudgetUsd: priceMonthlyBudgetUsd
-    applicationInsightsConnectionString: monitoring.outputs.applicationInsightsConnectionString
-    databaseSecretUri: databaseSecretUri
-    searchCredentialsSecretUri: priceSearchCredentialsSecretUri
     commonTags: commonTags
   }
 }

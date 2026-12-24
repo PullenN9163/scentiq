@@ -35,8 +35,6 @@ def _discovery_options() -> tuple[ExecutableOption, ...]:
             Fragrance.image_url,
             Fragrance.cutout_code,
             Fragrance.cutout_foot,
-            Fragrance.price_from,
-            Fragrance.price_from_shop,
             Fragrance.gender,
             Fragrance.olfactory_family,
             Fragrance.rating_average,

@@ -10,6 +10,8 @@ const HEADERS = { "Cache-Control": "private, max-age=31536000, immutable", "X-Co
 
 /** Bottle pictures ScentIQ cut out itself, for signed-in members only. */
 export async function GET(_request: Request, context: Context): Promise<Response> {
+  // The switch that hides every catalog picture. Read when asked, so changing it needs no new build.
+  if (process.env["NEXT_PUBLIC_CATALOG_REMOTE_IMAGES"] === "false") return Response.json({ message: "Bottle picture not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
   const { code, width } = await context.params;
   if (!/^[a-z0-9][a-z0-9-]{2,89}$/.test(code) || !/^(375|750)$/.test(width)) return Response.json({ message: "Bottle picture not found." }, { status: 404 });
   const token = await (await auth()).getToken();

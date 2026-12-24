@@ -38,7 +38,6 @@ from scentiq_api.services import (
     WearLogService,
     to_fragrance_summary,
 )
-from scentiq_api.services.prices import prices_are_old, want_prices
 
 
 def create_page_data_router(
@@ -145,9 +144,10 @@ def create_page_data_router(
         user: Annotated[AuthenticatedUser, Depends(current_user)],
     ) -> FragrancePageResponse:
         item = CollectionRepository(session).find_existing(user.user_id, fragrance_id)
-        detail = FragranceService(FragranceRepository(session)).get(user.user_id, fragrance_id)
-        page = FragrancePageResponse(
-            fragrance=detail,
+        return FragrancePageResponse(
+            fragrance=FragranceService(FragranceRepository(session)).get(
+                user.user_id, fragrance_id
+            ),
             collection_item=(collection(session).get(user.user_id, item.id) if item else None),
             recent_wears=wears(session).list_for_user(
                 user.user_id,
@@ -156,9 +156,5 @@ def create_page_data_router(
                 limit=90,
             ),
         )
-        if not detail.is_custom and prices_are_old(detail.prices_checked_at):
-            want_prices(session, fragrance_id)
-            session.commit()
-        return page
 
     return router

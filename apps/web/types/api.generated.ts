@@ -1694,13 +1694,10 @@ export interface components {
             by_accord: components["schemas"]["CostSlice"][];
             /** By House */
             by_house: components["schemas"]["CostSlice"][];
-            cost: components["schemas"]["CostTotal"];
             /** Entries */
             entries: components["schemas"]["CostEntry"][];
-            estimated: components["schemas"]["CostTotal"];
             left: components["schemas"]["CostTotal"];
             paid: components["schemas"]["CostTotal"];
-            today: components["schemas"]["CostTotal"];
         };
         /**
          * CostEntry
@@ -1716,8 +1713,6 @@ export interface components {
             collection_item_id: string;
             /** Cost */
             cost: string | null;
-            /** Estimated */
-            estimated: boolean;
             /**
              * Fragrance Id
              * Format: uuid
@@ -1727,10 +1722,6 @@ export interface components {
             fragrance_name: string;
             /** Per Ml */
             per_ml: string | null;
-            /** Price Today */
-            price_today: string | null;
-            /** Shop */
-            shop: string | null;
             /** Size Ml */
             size_ml: number | null;
             /** Value Left */
@@ -1943,18 +1934,10 @@ export interface components {
             notes: components["schemas"]["NoteResponse"][];
             /** Occasions */
             occasions: components["schemas"]["OccasionResponse"][];
-            /** Offers */
-            offers?: components["schemas"]["OfferResponse"][];
             /** Olfactory Family */
             olfactory_family?: string | null;
             /** Perfumers */
             perfumers: components["schemas"]["PerfumerResponse"][];
-            /** Price From */
-            price_from?: string | null;
-            /** Price From Shop */
-            price_from_shop?: string | null;
-            /** Prices Checked At */
-            prices_checked_at?: string | null;
             /** Product Line */
             product_line: string | null;
             /** Projection Level */
@@ -2012,10 +1995,6 @@ export interface components {
             name: string;
             /** Olfactory Family */
             olfactory_family?: string | null;
-            /** Price From */
-            price_from?: string | null;
-            /** Price From Shop */
-            price_from_shop?: string | null;
             /** Projection Level */
             projection_level: ("intimate" | "moderate" | "strong") | null;
             /** Rating Average */
@@ -2476,27 +2455,6 @@ export interface components {
             occasion: "work" | "casual" | "date" | "dinner" | "party" | "formal" | "gym" | "travel" | "other";
             /** Weight */
             weight: number;
-        };
-        /**
-         * OfferResponse
-         * @description What one shop asked for one bottle size, in US dollars.
-         */
-        OfferResponse: {
-            /** Price */
-            price: string;
-            /** Price Per Ml */
-            price_per_ml: string;
-            /**
-             * Seen At
-             * Format: date-time
-             */
-            seen_at: string;
-            /** Shop */
-            shop: string;
-            /** Size Ml */
-            size_ml: number;
-            /** Url */
-            url: string | null;
         };
         /** OwnedInsightEntry */
         OwnedInsightEntry: {
@@ -3198,10 +3156,6 @@ export interface components {
             occasions?: components["schemas"]["OccasionResponse"][];
             /** Olfactory Family */
             olfactory_family?: string | null;
-            /** Price From */
-            price_from?: string | null;
-            /** Price From Shop */
-            price_from_shop?: string | null;
             /** Projection Level */
             projection_level: ("intimate" | "moderate" | "strong") | null;
             /** Rating Average */

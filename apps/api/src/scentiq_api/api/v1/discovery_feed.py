@@ -13,6 +13,7 @@ from scentiq_api.repositories import DiscoveryRepository, HybridJobRepository
 from scentiq_api.schemas.discovery import DiscoveryFeedResponse, DiscoveryMode, DiscoveryResult
 from scentiq_api.services import DiscoveryService, HybridJobService
 from scentiq_api.services.discovery_pool import POOL_VERSION, PoolFilters, pool_rows
+from scentiq_api.services.fragrances import bring_up_to_date
 from scentiq_api.services.taste_profile import TasteProfileService
 from scentiq_api.services.ttl_cache import TtlLruCache
 
@@ -383,6 +384,7 @@ def create_discovery_feed_router(
                 force_refresh=snapshot is not None and snapshot.input_version == input_version,
             )
             session.commit()
+        bring_up_to_date(session, results)
         return DiscoveryFeedResponse(
             items=results,
             mode=mode,

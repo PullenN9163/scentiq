@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { ActionState } from "@/lib/action-state";
+import { typedAmount } from "@/lib/price";
 import { ApiError, apiClient } from "@/lib/server/api-client";
 import type {
   FragranceSummary,
@@ -76,6 +77,9 @@ const optionalText = z
   .string()
   .trim()
   .transform((value) => (value === "" ? null : value));
+
+/** "1.120" is $1,120 to some and $1.12 to others, and the API would quietly take the second. */
+const optionalAmount = optionalText.refine((value) => value === null || !/\.\d{3,}$/.test(value), "Use at most two decimals, such as 1120 or 129.50");
 
 const optionalNumber = z
   .string()
@@ -233,7 +237,7 @@ const addToCollectionSchema = z.object({
   status: z.enum(["owned", "wishlist", "finished", "sold"]),
   bottle_size_ml: optionalNumber,
   remaining_ml: optionalNumber,
-  purchase_price: optionalText,
+  purchase_price: optionalAmount,
   purchase_date: optionalText,
   user_rating: optionalNumber,
 });
@@ -260,7 +264,7 @@ export async function addToCollection(
     status: textOf(formData, "status") || "owned",
     bottle_size_ml: textOf(formData, "bottle_size_ml"),
     remaining_ml: textOf(formData, "remaining_ml"),
-    purchase_price: textOf(formData, "purchase_price"),
+    purchase_price: typedAmount(textOf(formData, "purchase_price")),
     purchase_date: textOf(formData, "purchase_date"),
     user_rating: textOf(formData, "user_rating"),
   });
@@ -332,7 +336,7 @@ const updateCollectionSchema = z.object({
   status: z.enum(["owned", "wishlist", "finished", "sold"]).optional(),
   bottle_size_ml: optionalNumber.optional(),
   remaining_ml: optionalNumber,
-  purchase_price: optionalText,
+  purchase_price: optionalAmount,
   user_rating: optionalNumber,
 });
 
@@ -356,7 +360,7 @@ export async function updateCollectionItem(
   // Not every form that edits an item asks for its size.
   if (formData.has("bottle_size_ml")) submitted.bottle_size_ml = textOf(formData, "bottle_size_ml");
   submitted.remaining_ml = textOf(formData, "remaining_ml");
-  submitted.purchase_price = textOf(formData, "purchase_price");
+  submitted.purchase_price = typedAmount(textOf(formData, "purchase_price"));
   submitted.user_rating = textOf(formData, "user_rating");
 
   const parsed = updateCollectionSchema.safeParse(submitted);

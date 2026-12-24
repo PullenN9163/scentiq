@@ -73,23 +73,16 @@ class CostEntry(BaseModel):
     fragrance_name: str
     brand_name: str
     size_ml: float | None
+    # What the member entered.
     cost: str | None
-    # True when `cost` is a shop's price because the member entered none.
-    estimated: bool
     per_ml: str | None
-    price_today: str | None
-    # Who asks `price_today`.
-    shop: str | None
     value_left: str | None
 
 
 class CostAnalysis(BaseModel):
     bottles: int
     paid: CostTotal
-    estimated: CostTotal
-    # `paid` and `estimated` together.
-    cost: CostTotal
-    today: CostTotal
+    # The share of what was paid that is still in the bottles.
     left: CostTotal
     average_per_bottle: str | None
     average_per_ml: str | None

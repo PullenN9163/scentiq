@@ -7,7 +7,7 @@ from domain_fixtures import make_brand, make_collection_item, make_fragrance, ma
 from sqlalchemy.orm import Session
 
 from scentiq_api.errors import ApiError
-from scentiq_api.models import User
+from scentiq_api.models import Fragrance, User
 from scentiq_api.schemas.wear_recommendations import (
     RecommendationNextRequest,
     WearRecommendationResponse,
@@ -41,7 +41,10 @@ def test_next_is_unseen_idempotent_and_stable_on_reload(session: Session) -> Non
     following = service.next(user.id, original.id, request)
     assert following.fragrance.id != original.fragrance.id
     assert following.remaining_options == 1
-    assert service.next(user.id, original.id, request).fragrance.id == following.fragrance.id
+    session.get_one(Fragrance, following.fragrance.id).cutout_code = "new-picture"
+    session.flush()
+    again = service.next(user.id, original.id, request).fragrance
+    assert (again.id, again.cutout_code) == (following.fragrance.id, "new-picture")
     assert (
         service.current(
             user.id, engine._response(user.id, engine.get(user.id, original.id))

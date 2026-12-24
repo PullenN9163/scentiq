@@ -11,8 +11,7 @@ def test_intelligence_migration_extends_the_hybrid_schema_head() -> None:
 
     scripts = ScriptDirectory.from_config(config)
 
-    assert scripts.get_heads() == ["20261223_0021"]
-    assert scripts.get_revision("20261223_0021").down_revision == "20261223_0020"
+    assert scripts.get_heads() == ["20261223_0020"]
     assert scripts.get_revision("20261223_0020").down_revision == "20261223_0019"
     assert scripts.get_revision("20261223_0019").down_revision == "20261222_0018"
     assert scripts.get_revision("20261222_0018").down_revision == "20261121_0017"

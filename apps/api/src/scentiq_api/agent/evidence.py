@@ -11,8 +11,6 @@ _NOISE = {
     "image_url",
     "cutout_code",
     "cutout_foot",
-    "offers",
-    "prices_checked_at",
     "slug",
     "is_custom",
     "algorithm_version",
@@ -34,6 +32,21 @@ _NOISE = {
     "evidence_label",
     "purchase_date",
 }
+
+
+class Shortened(list[Any]):
+    """The first of a longer list, and how long that was when anyone counted."""
+
+    def __init__(self, rows: list[Any], total: int | None = None) -> None:
+        super().__init__(rows)
+        self.total = total
+
+
+def shortened(rows: list[Any], source: list[Any]) -> list[Any]:
+    """`rows`, marked as the first of `source` when they are not all of it."""
+    if isinstance(source, Shortened):
+        return Shortened(rows, source.total)
+    return Shortened(rows) if len(rows) < len(source) else rows
 
 
 def _compact(value: Any, items: int) -> Any:
@@ -60,7 +73,15 @@ def _compact(value: Any, items: int) -> Any:
 def evidence(result: Any) -> str:
     """The result as short JSON. Long lists are cut further until it fits."""
     for items in (30, 20, 12, 8, 5, 3):
-        text = json.dumps(_compact(result, items), ensure_ascii=False, separators=(",", ":"))
+        body = _compact(result, items)
+        if isinstance(result, list):
+            # Without this, part of a shelf reads as all of it.
+            part = shortened(body, result)
+            if isinstance(part, Shortened) and part.total != len(part):
+                body = {"showing_first": len(part), "rows": body}
+                if part.total is not None:
+                    body = {"total": part.total, **body}
+        text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         if len(text) <= MAX_EVIDENCE_CHARS:
             return text
     return text[:MAX_EVIDENCE_CHARS]
@@ -68,6 +89,10 @@ def evidence(result: Any) -> str:
 
 def _rows(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _found(result: Any, rows: list[dict[str, Any]]) -> int:
+    return (result.total if isinstance(result, Shortened) else None) or len(rows)
 
 
 def _picks(result: Any) -> list[dict[str, Any]]:
@@ -113,8 +138,9 @@ def _sentence(text: str) -> str:
 def detail(name: str, result: Any) -> str | None:
     """A few words on what a tool found, for the "what I checked" trail."""
     rows = _rows(result)
+    found_rows = _found(result, rows)
     if name in {"get_collection", "search_catalog"}:
-        return _count(len(rows), "fragrance") if rows else "Nothing found"
+        return _count(found_rows, "fragrance") if rows else "Nothing found"
     if name in {"get_today_recommendations", "preview_recommendation"}:
         context = (_picks(result) or [{}])[0].get("context") or {}
         facts = [context.get("condition"), context.get("occasion")]
@@ -125,13 +151,13 @@ def detail(name: str, result: Any) -> str | None:
         owned = _count(int(result.get("owned_items") or 0), "bottle")
         return f"{owned}, {_count(int(result.get('total_wears') or 0), 'wear')}"
     if name == "get_recent_wears":
-        return _count(len(rows), "wear")
+        return _count(found_rows, "wear")
     if name == "get_neglected_fragrances":
-        return _count(len(rows), "bottle")
+        return _count(found_rows, "bottle")
     if name in {"get_layering_suggestions", "evaluate_layering_stack"}:
-        return _count(len(rows) if rows else 1 if isinstance(result, dict) else 0, "blend")
+        return _count(found_rows if rows else 1 if isinstance(result, dict) else 0, "blend")
     if name == "get_discover_recommendations":
-        return _count(len(rows), "suggestion")
+        return _count(found_rows, "suggestion")
     if name == "get_fragrance_detail" and isinstance(result, dict):
         found = result.get("name")
         return found if isinstance(found, str) else None
@@ -254,8 +280,8 @@ def narrate(name: str, result: Any) -> str:
         return text
     if name == "get_collection":
         return (
-            f"Here are {_count(len(rows), 'bottle')} from your shelf."
+            f"I found {_count(_found(result, rows), 'fragrance')} in your collection."
             if rows
-            else ("Your shelf is empty. Add your first bottle in Collection.")
+            else "I found nothing like that in your collection. You can add bottles in Collection."
         )
     return "Here is what ScentIQ has on that."

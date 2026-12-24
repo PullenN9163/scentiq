@@ -1,13 +1,14 @@
 """Cut-out bottle pictures, and loading what is known about them into the catalog."""
 
+import re
 from collections.abc import Iterable, Iterator
 from itertools import batched
 from typing import Annotated, Literal
 from uuid import UUID
 
 from azure.core.exceptions import AzureError, ResourceNotFoundError
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Table, bindparam, func, or_, select, update
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import ColumnElement, Table, and_, bindparam, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from scentiq_api.errors import not_found, service_unavailable
@@ -23,6 +24,10 @@ STORED_CATALOG = "cutouts/catalog.json"
 # Any fixed number: it keeps two starting replicas from loading at the same moment.
 _LOAD_LOCK = 7_203_114
 CODE_PATTERN = r"^[a-z0-9][a-z0-9-]{2,89}$"
+# A code that means "the cut-out the catalog site keeps under this number", for a fragrance that
+# has no page of its own there. The web app turns it into an address (apps/web/lib/cutout.ts).
+SHARED_CODE = "catalog-{}"
+_SHARED_CODE_PATTERN = re.compile(r"catalog-\d+")
 CutoutWidth = Literal["375", "750"]
 Foot = Annotated[float, Field(gt=0, le=1)]
 
@@ -43,6 +48,24 @@ class StoredCutout(BaseModel):
     page_url: str
     image_url: str
 
+    @field_validator("code")
+    @classmethod
+    def is_not_shared(cls, code: str) -> str:
+        if _SHARED_CODE_PATTERN.fullmatch(code):
+            raise ValueError("Codes of this form belong to the catalog site's pictures")
+        return code
+
+
+class SharedCutout(BaseModel):
+    """A fragrance listed twice, whose other entry is the one with a picture."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    record: str
+    # The other entry's number on the catalog site.
+    like: str = Field(pattern=r"^\d{1,9}$")
+
 
 class CutoutCatalog(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -51,6 +74,18 @@ class CutoutCatalog(BaseModel):
     # somewhere unusual are listed; the web app knows the usual place.
     feet: dict[str, Foot] = Field(default_factory=dict)
     stored: list[StoredCutout] = Field(default_factory=list)
+    shared: list[SharedCutout] = Field(default_factory=list)
+
+
+def has_no_picture() -> ColumnElement[bool]:
+    """True of a fragrance that the app can only show as a plain bottle."""
+    return and_(
+        Fragrance.cutout_code.is_(None),
+        or_(
+            Fragrance.image_url.is_(None),
+            Fragrance.image_url.not_like(CATALOG_PHOTO.format("%")),
+        ),
+    )
 
 
 class CutoutService:
@@ -80,10 +115,19 @@ class CutoutService:
 
     def load(self, catalog: CutoutCatalog) -> dict[str, int]:
         """Make the stored cut-outs match `catalog`. Running it again changes nothing."""
-        codes: dict[str, dict[str, str]] = {}
-        for cutout in catalog.stored:
-            records = codes.setdefault(cutout.source, {})
-            if records.setdefault(cutout.record, cutout.code) != cutout.code:
+        pictures: dict[str, dict[str, tuple[str, float | None]]] = {}
+        for source, record, picture in (
+            *((item.source, item.record, (item.code, None)) for item in catalog.stored),
+            *(
+                (
+                    item.source,
+                    item.record,
+                    (SHARED_CODE.format(item.like), catalog.feet.get(item.like)),
+                )
+                for item in catalog.shared
+            ),
+        ):
+            if pictures.setdefault(source, {}).setdefault(record, picture) != picture:
                 raise ValueError("A fragrance is linked to two cut-outs")
 
         wanted: dict[UUID, tuple[str | None, float | None]] = {}
@@ -91,9 +135,9 @@ class CutoutService:
             # Merged rows carry several records; only the one pictured says where it stands.
             if image_url == CATALOG_PHOTO.format(record):
                 wanted[fragrance_id] = (None, catalog.feet[record])
-        for source, records in codes.items():
+        for source, records in pictures.items():
             for fragrance_id, record, _ in self._linked(source, records):
-                wanted[fragrance_id] = (records[record], None)
+                wanted[fragrance_id] = records[record]
 
         current: dict[UUID, tuple[str | None, float | None]] = {
             row.id: (row.cutout_code, row.cutout_foot)
@@ -128,19 +172,23 @@ class CutoutService:
         return {
             "changed": len(changes),
             "feet": sum(foot is not None for _, foot in wanted.values()),
-            "stored": sum(code is not None for code, _ in wanted.values()),
+            "shared": sum(
+                bool(code and _SHARED_CODE_PATTERN.fullmatch(code)) for code, _ in wanted.values()
+            ),
+            "stored": sum(
+                bool(code and not _SHARED_CODE_PATTERN.fullmatch(code))
+                for code, _ in wanted.values()
+            ),
         }
 
     def owned_without_picture(self) -> list[UUID]:
         """Shared catalog fragrances on any shelf that have no bottle picture, never whose."""
-        pictured = Fragrance.image_url.like(CATALOG_PHOTO.format("%"))
         return list(
             self.session.scalars(
                 select(Fragrance.id)
                 .where(
                     Fragrance.owner_user_id.is_(None),
-                    Fragrance.cutout_code.is_(None),
-                    or_(Fragrance.image_url.is_(None), ~pictured),
+                    has_no_picture(),
                     Fragrance.id.in_(
                         select(UserCollectionItem.fragrance_id).where(
                             UserCollectionItem.status.in_(("owned", "wishlist"))
@@ -154,7 +202,7 @@ class CutoutService:
 
 def read_catalog(data: bytes) -> CutoutCatalog:
     catalog = CutoutCatalog.model_validate_json(data)
-    if not catalog.feet and not catalog.stored:
+    if not (catalog.feet or catalog.stored or catalog.shared):
         raise ValueError("The cut-out catalog is empty")
     return catalog
 

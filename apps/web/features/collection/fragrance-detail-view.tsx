@@ -285,6 +285,7 @@ export function FragranceDetailView({
                 <Field
                   name="purchase_price"
                   label="Purchase price"
+                  hint="In US dollars."
                   state={editState}
                   fallbackValue={ownedItem.purchase_price ?? ""}
                 >

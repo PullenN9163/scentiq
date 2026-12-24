@@ -16,6 +16,7 @@ from scentiq_api.schemas.agent import (
     AgentThreadDetail,
     AgentThreadSummary,
 )
+from scentiq_api.services.fragrances import bring_up_to_date
 
 MAX_THREADS_LISTED = 200
 MAX_MESSAGES = 200
@@ -104,6 +105,7 @@ class AgentThreadService:
     def get(self, user_id: UUID, thread_id: UUID) -> AgentThreadDetail:
         thread = self._owned(user_id, thread_id)
         messages = [AgentMessageResponse.model_validate(row) for row in self._messages(thread_id)]
+        bring_up_to_date(self.session, [card.data for row in messages for card in row.cards])
         cutoff = datetime.now(UTC) - PENDING_GRACE
         for message in messages:
             created = message.created_at

@@ -1,17 +1,14 @@
-"""What a member's bottles cost, what they would cost today, and what is left in them."""
+"""What a member's bottles cost, and what is left in them."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
-from uuid import UUID
 
-from scentiq_api.models import FragranceOffer, UserCollectionItem
+from scentiq_api.models import UserCollectionItem
 from scentiq_api.schemas.insights import CostAnalysis, CostEntry, CostSlice, CostTotal
 
 UNRECORDED = "Not recorded"
-# A 98 ml label and a 100 ml listing are the same bottle.
-_SAME_SIZE = Decimal("0.06")
 
 
 def money(value: Decimal) -> str:
@@ -21,14 +18,6 @@ def money(value: Decimal) -> str:
 def _total(amounts: Iterable[Decimal | None]) -> CostTotal:
     known = [amount for amount in amounts if amount is not None]
     return CostTotal(total=money(sum(known, Decimal(0))), bottles=len(known))
-
-
-def shop_price(size: Decimal | None, offers: Sequence[FragranceOffer]) -> FragranceOffer | None:
-    """The lowest price for a bottle of this size. Other sizes say nothing certain about it."""
-    if not size:
-        return None
-    same = [offer for offer in offers if abs(offer.size_ml - size) <= size * _SAME_SIZE]
-    return min(same, key=lambda offer: (offer.price, offer.shop), default=None)
 
 
 def _leading_accord(item: UserCollectionItem) -> str:
@@ -55,35 +44,23 @@ def _slices(
     ]
 
 
-def analyze_costs(
-    owned: Sequence[UserCollectionItem], offers: Mapping[UUID, Sequence[FragranceOffer]]
-) -> CostAnalysis:
-    """Costs of the owned bottles, in US dollars.
+def analyze_costs(owned: Sequence[UserCollectionItem]) -> CostAnalysis:
+    """Costs of the owned bottles, in US dollars, from the prices the member entered.
 
-    A bottle whose price was never entered counts at a shop's price for its size, and is always
-    marked as an estimate. One with neither is listed without a cost and left out of the totals.
+    A bottle without a price is listed without a cost and left out of the totals.
     """
     entries: list[CostEntry] = []
     costed: list[tuple[UserCollectionItem, Decimal]] = []
-    paid, estimated, today, left = [], [], [], []
+    left: list[Decimal] = []
     for item in owned:
-        size = item.bottle_size_ml or None
-        offer = shop_price(size, offers.get(item.fragrance_id, ()))
-        cost = item.purchase_price
-        if cost is not None:
-            paid.append(cost)
-        elif offer is not None:
-            cost = offer.price
-            estimated.append(cost)
-        if offer is not None:
-            today.append(offer.price)
-        worth = offer.price if offer is not None else cost
+        size, cost = item.bottle_size_ml or None, item.purchase_price
         remaining = None
-        if worth is not None and size and item.remaining_ml is not None:
-            remaining = worth * min(item.remaining_ml / size, Decimal(1))
-            left.append(remaining)
         if cost is not None:
             costed.append((item, cost))
+            # A gift cost nothing, which says nothing about what is left in it.
+            if cost > 0 and size and item.remaining_ml is not None:
+                remaining = cost * min(item.remaining_ml / size, Decimal(1))
+                left.append(remaining)
         entries.append(
             CostEntry(
                 collection_item_id=item.id,
@@ -92,10 +69,7 @@ def analyze_costs(
                 brand_name=item.fragrance.brand.name,
                 size_ml=float(size) if size else None,
                 cost=money(cost) if cost is not None else None,
-                estimated=item.purchase_price is None and cost is not None,
                 per_ml=money(cost / size) if cost and size else None,
-                price_today=money(offer.price) if offer is not None else None,
-                shop=offer.shop if offer is not None else None,
                 value_left=money(remaining) if remaining is not None else None,
             )
         )
@@ -105,10 +79,7 @@ def analyze_costs(
     volume = sum((size for size, _ in sized), Decimal(0))
     return CostAnalysis(
         bottles=len(owned),
-        paid=_total(paid),
-        estimated=_total(estimated),
-        cost=_total(cost for _, cost in costed),
-        today=_total(today),
+        paid=_total(cost for _, cost in costed),
         left=_total(left),
         average_per_bottle=(
             money(sum((cost for _, cost in bought), Decimal(0)) / len(bought)) if bought else None

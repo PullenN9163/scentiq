@@ -183,5 +183,3 @@
   .heart svg, .moodPlate, .housePlate, .pick, .stale, .notes button { transition: none; }
   .mood:hover .moodPlate, .house:hover .housePlate { transform: none; }
 }
-
-.price { color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

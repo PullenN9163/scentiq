@@ -28,6 +28,8 @@
   background: radial-gradient(closest-side, rgb(30 20 10 / 0.42), transparent);
   content: "";
 }
+.stand { display: none; margin: 12px 0 0; text-align: center; }
+.niche[data-shows="house"] + .stand { display: block; }
 .alcove::before {
   position: absolute;
   z-index: -1;

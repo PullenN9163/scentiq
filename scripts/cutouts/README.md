@@ -3,14 +3,14 @@
 Every fragrance is shown as its real bottle, cut out of its background and standing on the shelf or plate. In order of preference the app shows:
 
 1. the member's own photo
-2. a cut-out ScentIQ made and keeps in private storage (`fragrances.cutout_code`)
+2. the picture named by `fragrances.cutout_code`: a cut-out ScentIQ made and keeps in private storage, or, for `catalog-<number>`, the catalog site's cut-out of the same fragrance listed under another entry
 3. the cut-out the catalog site keeps beside each of its photos, in 375 and 750 pixel widths (`apps/web/lib/cutout.ts`)
 4. on plates only, the catalog photo with its background
 5. an unbranded bottle with the name on its label (`scripts/bottles`)
 
 All cut-outs share a 3:4 frame. Most bottles stand 96.8% of the way down it. Wide ones float in the middle, so the shelf needs to know where each one stands (`fragrances.cutout_foot`).
 
-These tools are not project dependencies. They need Python 3.13 or later and Pillow 11.3 or later. Keep their output out of the repository.
+These tools are not project dependencies. They need Python 3.13 or later and Pillow 11.3 or later. `cut.py` also needs NumPy and SciPy, and ONNX Runtime when given a model. `pair.py` uses the API's own packages, so run it with the API's Python. Keep their output out of the repository.
 
 ## Steps
 
@@ -20,13 +20,36 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
    python scripts/cutouts/measure.py datasets/raw/fragrantica_full_kaggle.zip edges.jsonl
    ```
 
-2. **Pack** the catalog:
+2. **Pair** fragrances that have no picture with the same fragrance under another entry. The house and name must agree, the years must be at most three apart, and the strength must agree too, or be the only one sold under that name. The rest that have a shop photo go in `photos.jsonl`.
 
    ```sh
-   python scripts/cutouts/pack.py edges.jsonl catalog.json
+   apps/api/.venv/Scripts/python -X utf8 scripts/cutouts/pair.py datasets pairs.jsonl photos.jsonl
    ```
 
-3. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
+3. **Cut** the bottles out. Photos on white are traced, which keeps clear glass whole. Others need `--model` and a [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) model in ONNX form, which is slower and can tear clear glass.
+
+   ```sh
+   python scripts/cutouts/cut.py photos.jsonl cuts
+   ```
+
+4. **Look** at every bottle before it is used. A wrong or ragged bottle is worse than a plain one.
+
+   ```sh
+   python scripts/cutouts/sheet.py cuts sheets
+   python scripts/cutouts/sheet.py cuts sheets-doubtful --doubtful
+   ```
+
+   `sheets/codes.txt` has the code for each number on the sheets. Put the code of each one to leave out in `cuts/rejected.txt`. When a photo shows two bottles, or a box beside the bottle, name the part to keep in `cuts/windows.txt` and run `cut.py` again. `cut.py` explains the format.
+
+5. **Measure** the few pairs that are not in the catalog file, by running step 1 again with `--pairs pairs.jsonl`. A pair whose picture was not measured is left out.
+
+6. **Pack** the catalog. The pictures to upload go in a `cutouts` folder beside it. Always give it both the pairs and the cuts: loading a catalog takes away every picture it does not name.
+
+   ```sh
+   python scripts/cutouts/pack.py edges.jsonl out/catalog.json --pairs pairs.jsonl --cuts cuts
+   ```
+
+7. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
 
 ## Loading
 
@@ -36,4 +59,4 @@ The API reads the catalog from private storage when it starts and makes the data
 
 ## Taking pictures down
 
-Remove an entry from the catalog, upload it again and restart the API to stop showing one stored picture. Each entry records the page its photo came from. Set `NEXT_PUBLIC_CATALOG_REMOTE_IMAGES` to `false` to stop showing every catalog photo and cut-out at once; members' own photos stay.
+To take down one stored picture, put its code in `cuts/rejected.txt`, pack and upload the catalog again, delete `cutouts/<code>/` from storage, then restart the API and the web app, which both keep pictures in memory. A browser that already has the picture can keep it for up to a year, but nothing will ask for it. Each entry records the page its photo came from. Set the GitHub variable `CATALOG_PICTURES_ENABLED` to `false` and deploy to stop showing every catalog photo and cut-out at once; members' own photos stay.

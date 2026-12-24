@@ -183,19 +183,10 @@ if ($Mode -eq 'dev') {
         $null -ne $hybridBridgeAzureClientId -and
         $hybridBridgeAzureClientId.value -eq "[parameters('identityClientId')]"
     ) 'the hybrid bridge must select its user-assigned managed identity for Azure SDK authentication'
-    $pricesDeployment = @($resources | Where-Object { $_.type -eq 'Microsoft.Resources/deployments' -and $_.name -match "'prices-" }) | Select-Object -First 1
-    $pricesResources = if ($null -ne $pricesDeployment) { @(Get-ArmResources $pricesDeployment.properties.template.resources) } else { @() }
-    $pricesJob = @($pricesResources | Where-Object { $_.type -eq 'Microsoft.App/jobs' }) | Select-Object -First 1
     Assert-True (
-        $null -ne $pricesJob -and
-        $pricesDeployment.condition -match "parameters\('pricesEnabled'\)" -and
-        $pricesDeployment.condition -match "empty\(parameters\('priceSearchCredentialsSecretUri'\)\)" -and
-        $template.parameters.pricesEnabled.defaultValue -eq $false -and
-        $template.parameters.priceMonthlyBudgetUsd.maxValue -eq 250 -and
-        $template.parameters.priceSearchCredentialsSecretUri.type -eq 'securestring'
-    ) 'the price job spends money, so it must stay off by default, capped, and undeployed without its Key Vault secret'
-    $pricesCredentials = @($pricesJob.properties.template.containers[0].env | Where-Object { $_.name -eq 'PRICE_SEARCH_CREDENTIALS' }) | Select-Object -First 1
-    Assert-True ($pricesCredentials.secretRef -eq 'price-search-credentials' -and $null -eq $pricesCredentials.value) 'the price search credentials must come from Key Vault'
+        $template.parameters.catalogPicturesEnabled.defaultValue -eq $true -and
+        ($template | ConvertTo-Json -Depth 100 -Compress) -match 'NEXT_PUBLIC_CATALOG_REMOTE_IMAGES[^}]*catalogPicturesEnabled'
+    ) 'catalog pictures must have a deployment switch, so they can all be taken down at once'
     $createdWorkloadIdentities = @($resources | Where-Object { $_.type -eq 'Microsoft.ManagedIdentity/userAssignedIdentities' -and -not $_.existing })
     $adoptedWorkloadIdentities = @($resources | Where-Object { $_.type -eq 'Microsoft.ManagedIdentity/userAssignedIdentities' -and $_.existing })
     Assert-True ($createdWorkloadIdentities.Count -eq 3 -and $adoptedWorkloadIdentities.Count -eq 3) 'development must declare dedicated API, web, migration, and GitHub deployment identities without duplicate create/adopt declarations'

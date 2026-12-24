@@ -18,7 +18,6 @@ import { AlcoveSkeleton } from "@/features/bottle/alcove";
 import { useRegisterFragranceList } from "@/features/fragrance/fragrance-list-context";
 import { accordFor } from "@/lib/accord";
 import { motionTokens } from "@/lib/motion";
-import { priceFrom } from "@/lib/price";
 import { cn } from "@/lib/utils";
 import type { DiscoveryResult, DiscoveryShelves, FragranceSummary } from "@/types/api";
 
@@ -126,7 +125,6 @@ export function DiscoverAtelier({
         href={detailHref(fragrance.id, view.query)}
         selected={picking && picked}
         onOpen={() => { if (result) rememberSuits(fragrance.id, suitsWords(result)); }}
-        footer={priceFrom(fragrance) ? <span className={cn("at-caption", styles.price)}>{priceFrom(fragrance)}</span> : null}
         corner={picking ? (
           <button type="button" className={styles.heart} aria-pressed={picked} aria-label={`Compare ${fragrance.name}`} disabled={!picked && compared.length >= MOST_COMPARED} onClick={() => toggleCompared(fragrance)}>{picked ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}</button>
         ) : <HeartButton fragranceId={fragrance.id} name={fragrance.name} saved={wishlist.includes(fragrance.id)} unavailable={wishlistUnavailable} onSaved={discover.markSaved} />}
