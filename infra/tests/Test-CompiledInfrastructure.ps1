@@ -183,6 +183,10 @@ if ($Mode -eq 'dev') {
         $null -ne $hybridBridgeAzureClientId -and
         $hybridBridgeAzureClientId.value -eq "[parameters('identityClientId')]"
     ) 'the hybrid bridge must select its user-assigned managed identity for Azure SDK authentication'
+    Assert-True (
+        $template.parameters.catalogPicturesEnabled.defaultValue -eq $true -and
+        ($template | ConvertTo-Json -Depth 100 -Compress) -match 'NEXT_PUBLIC_CATALOG_REMOTE_IMAGES[^}]*catalogPicturesEnabled'
+    ) 'catalog pictures must have a deployment switch, so they can all be taken down at once'
     $createdWorkloadIdentities = @($resources | Where-Object { $_.type -eq 'Microsoft.ManagedIdentity/userAssignedIdentities' -and -not $_.existing })
     $adoptedWorkloadIdentities = @($resources | Where-Object { $_.type -eq 'Microsoft.ManagedIdentity/userAssignedIdentities' -and $_.existing })
     Assert-True ($createdWorkloadIdentities.Count -eq 3 -and $adoptedWorkloadIdentities.Count -eq 3) 'development must declare dedicated API, web, migration, and GitHub deployment identities without duplicate create/adopt declarations'

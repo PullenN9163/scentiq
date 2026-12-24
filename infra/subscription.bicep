@@ -67,6 +67,7 @@ param migrationJobName string
 @maxLength(32)
 param hybridBridgeJobName string = 'scentiq-hybrid-bridge-${environmentName}'
 param hybridWorkerPrincipalId string = ''
+param catalogPicturesEnabled bool = true
 param hybridCatalogVersion string = 'catalog-v1'
 param hybridAlgorithmVersion string = 'v1'
 param recommendationMaxAgeSeconds int = 21600
@@ -237,6 +238,7 @@ module platform 'main.bicep' = {
     migrationJobName: migrationJobName
     hybridBridgeJobName: hybridBridgeJobName
     hybridWorkerPrincipalId: hybridWorkerPrincipalId
+    catalogPicturesEnabled: catalogPicturesEnabled
     hybridCatalogVersion: hybridCatalogVersion
     hybridAlgorithmVersion: hybridAlgorithmVersion
     recommendationMaxAgeSeconds: recommendationMaxAgeSeconds

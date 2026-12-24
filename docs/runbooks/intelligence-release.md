@@ -2,7 +2,7 @@
 
 ## Release contents
 
-Today and My Week use persisted deterministic recommendations with alternatives, evidence, contextual spray guidance and wear feedback. Layering Lab supports owned pairs and triples, goals, saved stacks and wear/rating history. Insights reports recorded rotation, ratings, cost per wear and collection coverage; Discover offers balance, taste, exploration and seasonal modes with saved wishlist state. Custom fragrance images use authenticated private storage. The advisor streams Azure v1 Responses through server-owned tools and falls back to deterministic results when inference is unavailable.
+Today and My Week use persisted deterministic recommendations with alternatives, evidence, contextual spray guidance and wear feedback. Layering Lab supports owned pairs and triples, goals, saved stacks and wear/rating history. Insights reports recorded rotation, ratings, collection costs and collection coverage; Discover offers balance, taste, exploration and seasonal modes with saved wishlist state. Custom fragrance images use authenticated private storage. The advisor streams Azure v1 Responses through server-owned tools and falls back to deterministic results when inference is unavailable.
 
 See the [wear formula](../architecture/wear-intelligence.md), [layering formula](../architecture/layering-intelligence.md), [advisor architecture](../architecture/fragrance-advisor.md), [advisor operations](fragrance-advisor.md) and [image operations](custom-fragrance-images.md).
 

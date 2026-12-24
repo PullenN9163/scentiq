@@ -1,9 +1,11 @@
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 from test_recommendation_choices import batch
 
+from scentiq_api.models import Fragrance
 from scentiq_api.schemas.layering import LayeringStackSuggestion
 from scentiq_api.schemas.surface_choices import SurfaceChoiceRequest
 from scentiq_api.services.surface_choices import SurfaceChoiceService
@@ -29,6 +31,27 @@ def test_layering_options_are_canonical_stable_and_idempotent(session: Session) 
     )
     assert reload.batch_id == initial.batch_id
     assert reload.candidate_id == second.candidate_id
+
+
+def test_saved_options_show_the_current_picture(session: Session) -> None:
+    user, _, _ = batch(session)
+    service = SurfaceChoiceService(session)
+    request = SurfaceChoiceRequest(idempotency_key=uuid4(), advance=False)
+    initial = service.choose(user.id, "layering", request)
+    assert isinstance(initial.selected, LayeringStackSuggestion)
+    item = session.get_one(Fragrance, initial.selected.items[0].fragrance.id)
+    # Pictures leave `updated_at` alone, so the saved options stay in use.
+    session.execute(
+        update(Fragrance)
+        .where(Fragrance.id == item.id)
+        .values(cutout_code="new-picture", updated_at=Fragrance.updated_at)
+    )
+    again = SurfaceChoiceRequest(idempotency_key=uuid4(), advance=False)
+    for asked in (request, again):
+        shown = service.choose(user.id, "layering", asked)
+        assert shown.batch_id == initial.batch_id
+        assert isinstance(shown.selected, LayeringStackSuggestion)
+        assert shown.selected.items[0].fragrance.cutout_code == "new-picture"
 
 
 def test_layering_algorithm_upgrade_replaces_incompatible_saved_batch(

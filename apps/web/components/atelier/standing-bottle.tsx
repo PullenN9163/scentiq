@@ -6,6 +6,7 @@ import { useRemoteImagesEnabled } from "@/components/catalog-image";
 import { houseLabel, houseStand, houseStill } from "@/features/bottle/house";
 import type { AccordKey } from "@/lib/accord";
 import { cutoutOf } from "@/lib/cutout";
+import { reportFailed } from "@/lib/image-failed";
 import { cn } from "@/lib/utils";
 
 import type { PlateFragrance } from "./plate-fragrance";
@@ -31,7 +32,7 @@ export function StandingBottle({ fragrance, accord, size = 1, className }: { fra
     return (
       <span className={cn(styles.bottle, className)} style={place(112, 1)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.print} src={own} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(own)} />
+        <img key={own} ref={reportFailed(() => setFailed(own))} className={styles.print} src={own} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(own)} />
       </span>
     );
   }
@@ -39,7 +40,7 @@ export function StandingBottle({ fragrance, accord, size = 1, className }: { fra
     return (
       <span className={cn(styles.bottle, className)} style={place(CUTOUT_TALL, cutout.foot)} data-shows="cutout">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={cutout.src} srcSet={cutout.srcSet} sizes="180px" alt="" width={375} height={500} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(cutout.src)} />
+        <img key={cutout.src} ref={reportFailed(() => setFailed(cutout.src))} src={cutout.src} srcSet={cutout.srcSet} referrerPolicy="no-referrer" sizes="180px" alt="" width={375} height={500} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(cutout.src)} />
       </span>
     );
   }

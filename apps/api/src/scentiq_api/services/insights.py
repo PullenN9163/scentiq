@@ -21,6 +21,7 @@ from scentiq_api.schemas import (
     WeightedSlice,
 )
 from scentiq_api.schemas.insights import NoteFrequency, OwnedInsightEntry, RedundancyPair
+from scentiq_api.services.costs import analyze_costs
 from scentiq_api.services.identity import ProfileService
 
 RECENT_WINDOW = timedelta(days=30)
@@ -119,11 +120,6 @@ class InsightsService:
                     wear_count=count,
                     last_worn_at=last,
                     user_rating=item.user_rating,
-                    cost_per_wear=(
-                        format((item.purchase_price / count).quantize(Decimal("0.01")), "f")
-                        if count and item.purchase_price is not None
-                        else None
-                    ),
                 )
             )
         neglected = [
@@ -229,10 +225,6 @@ class InsightsService:
                     entry.fragrance_name,
                 ),
             )[:5],
-            cost_per_wear=sorted(
-                (entry for entry in entries if entry.cost_per_wear is not None),
-                key=lambda entry: (Decimal(entry.cost_per_wear or "0"), entry.fragrance_name),
-            )[:10],
             note_frequency=[
                 NoteFrequency(
                     label=label, stage=stage, count=count, share=round(count / note_items, 3)
@@ -252,4 +244,5 @@ class InsightsService:
             if season_items
             else [],
             occasion_behavior=_weighted(self._repository.occasion_behavior(user_id)),
+            costs=analyze_costs(owned),
         )

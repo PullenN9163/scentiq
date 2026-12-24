@@ -21,6 +21,12 @@ describe("cutoutOf", () => {
     expect(cutoutOf({ imageUrl, cutoutCode: "scent-1a2b", cutoutFoot: 0.7 })).toEqual({ src: "/api/cutouts/scent-1a2b/375", srcSet: "/api/cutouts/scent-1a2b/375 375w, /api/cutouts/scent-1a2b/750 750w", foot: 0.968 });
   });
 
+  it("uses the picture of a fragrance's other entry on the catalog site", () => {
+    const shared = cutoutOf({ imageUrl: null, cutoutCode: "catalog-9828", cutoutFoot: 0.88 });
+    expect(shared).toEqual({ ...cutoutOf({ imageUrl }), foot: 0.88 });
+    expect(cutoutOf({ imageUrl: null, cutoutCode: "catalog-noir-1a2b3c" })?.src).toBe("/api/cutouts/catalog-noir-1a2b3c/375");
+  });
+
   it("has none for a member's own photo, another shop's photo, or no photo", () => {
     for (const other of [null, "/api/fragrances/1/image", "https://static.luckyscent.com/images/1.jpg", "https://fimgs.net.evil.example/mdimg/perfume/375x500.1.jpg"]) expect(cutoutOf({ imageUrl: other })).toBeNull();
   });

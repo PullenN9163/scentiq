@@ -29,7 +29,7 @@ from scentiq_api.schemas.shelves import (
     MoodShelf,
     NoteTile,
 )
-from scentiq_api.services.fragrances import to_fragrance_summary
+from scentiq_api.services.fragrances import bring_up_to_date, to_fragrance_summary
 from scentiq_api.services.ttl_cache import TtlLruCache
 
 SHELF = 12
@@ -164,12 +164,22 @@ class ShelfService:
             )
             for mood, pool in catalog.moods
         ]
-        return DiscoveryShelvesResponse(
+        response = DiscoveryShelvesResponse(
             like=self._like(user_id, owned, hidden),
-            moods=[mood for mood in moods if len(mood.items) >= _FEWEST],
-            houses=list(catalog.houses),
+            moods=[
+                mood.model_copy(update={"items": [item.model_copy() for item in mood.items]})
+                for mood in moods
+                if len(mood.items) >= _FEWEST
+            ],
+            houses=[
+                house.model_copy(update={"cover": house.cover.model_copy()})
+                for house in catalog.houses
+            ],
             notes=list(catalog.notes),
         )
+        # What everyone shares is hours old, and may be from before the pictures were loaded.
+        bring_up_to_date(self._repository._session, [response.moods, response.houses])
+        return response
 
     def refresh(self) -> _Catalog:
         """Work out what is the same for everyone, and keep it."""

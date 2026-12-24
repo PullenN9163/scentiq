@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { collectionInsights, fragranceSummary } from "@/test/catalog-fixtures";
 import type { CollectionItem } from "@/types/api";
 
-import { money, notWornLine, seasonGapSentence, sharedWords, tasteCaption, tasteStatement, thinnestSeason } from "./taste-copy";
+import { notWornLine, seasonGapSentence, sharedWords, tasteCaption, tasteStatement, thinnestSeason } from "./taste-copy";
 import { TasteView } from "./taste-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -20,12 +20,11 @@ const insights = collectionInsights({
   total_items: 26, total_wears: 42, wears_last_30_days: 12,
   accords: [{ label: "Woody", count: 18, share: 0.38 }, { label: "Fresh", count: 12, share: 0.25 }, { label: "Amber", count: 8, share: 0.17 }],
   most_worn: [{ collection_item_id: "item-a", fragrance_id: "a", fragrance_name: "Another 13", brand_name: "Le Labo", wear_count: 22 }],
-  neglected: [{ collection_item_id: "item-c", fragrance_id: "c", fragrance_name: "Wood Sage", brand_name: "Jo Malone", wear_count: 0, last_worn_at: null, user_rating: null, cost_per_wear: null }],
+  neglected: [{ collection_item_id: "item-c", fragrance_id: "c", fragrance_name: "Wood Sage", brand_name: "Jo Malone", wear_count: 0, last_worn_at: null, user_rating: null }],
   seasons: [{ label: "Spring", count: 12, share: 0.25 }, { label: "Summer", count: 3, share: 0.06 }, { label: "Fall", count: 18, share: 0.38 }, { label: "Winter", count: 14, share: 0.3 }],
   season_gaps: ["summer"],
   redundancy_pairs: [{ first_id: "b", first_name: "Thé Noir 29", second_id: "c", second_name: "Wood Sage", overlap: 0.82, shared_accords: ["Cedar", "Tea"] }],
   priced_items: 1,
-  cost_per_wear: [{ collection_item_id: "item-a", fragrance_id: "a", fragrance_name: "Another 13", brand_name: "Le Labo", wear_count: 4, last_worn_at: null, user_rating: null, cost_per_wear: "30.00" }],
 });
 
 beforeEach(() => vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -46,8 +45,6 @@ describe("taste copy", () => {
     expect(thinnestSeason(insights.seasons)).toBe("Summer");
     expect(seasonGapSentence(["summer", "winter"])).toBe("Your shelf is thin for summer and winter.");
     expect(sharedWords(["Cedar", "Tea"])).toBe("share cedar and tea");
-    expect(money("120.00")).toBe("120");
-    expect(money("29.5")).toBe("29.50");
   });
 });
 
@@ -61,7 +58,7 @@ describe("TasteView", () => {
     expect(overlooked.querySelector("[data-photo='true']")).not.toBeNull();
     expect(screen.getByText("and Wood Sage share cedar and tea")).toBeInTheDocument();
     expect(screen.getByText("82% overlap")).toBeInTheDocument();
-    expect(screen.getByText("30 a wear")).toBeInTheDocument();
+    expect(screen.queryByText(/a wear|per wear/i)).not.toBeInTheDocument();
     expect(screen.getByText("Summer")).toBeInTheDocument();
     expect(screen.getByText("Your shelf is thin for summer.")).toBeInTheDocument();
   });

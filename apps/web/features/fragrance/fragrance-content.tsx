@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { AccordStrip } from "@/components/atelier/accord-strip";
@@ -16,6 +16,7 @@ import { CustomImageUpload } from "@/features/collection/custom-image-upload";
 import { suitsFor } from "@/features/discover-atelier/suits-memory";
 import { accordFor, accordVars } from "@/lib/accord";
 import { CATALOG_ATTRIBUTION } from "@/lib/attribution";
+import { shopSearch } from "@/lib/price";
 import { cn } from "@/lib/utils";
 import type { CollectionItem, FragrancePageData, WearLogEntry } from "@/types/api";
 
@@ -81,6 +82,12 @@ export function FragranceContent({
       </header>
 
       {owned && item ? <Yours item={item} wears={wears} heading={Heading} /> : null}
+
+      {fragrance.is_custom ? null : (
+        <a className={styles.shops} href={shopSearch(fragrance.brand.name, fragrance.name)} target="_blank" rel="noreferrer nofollow">
+          Compare shop prices <ArrowUpRight aria-hidden="true" /><span className="sr-only">Opens Google Shopping in a new tab</span>
+        </a>
+      )}
 
       <div className={styles.facets}>
         <div>

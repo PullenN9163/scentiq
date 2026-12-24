@@ -1126,12 +1126,15 @@
             ],
             "title": "Average Rating"
           },
-          "cost_per_wear": {
-            "items": {
-              "$ref": "#/components/schemas/OwnedInsightEntry"
-            },
-            "title": "Cost Per Wear",
-            "type": "array"
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "custom_items": {
             "title": "Custom Items",
@@ -1960,6 +1963,196 @@
           }
         },
         "title": "CommunityResponse",
+        "type": "object"
+      },
+      "CostAnalysis": {
+        "properties": {
+          "average_per_bottle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Bottle"
+          },
+          "average_per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Ml"
+          },
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "by_accord": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By Accord",
+            "type": "array"
+          },
+          "by_house": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By House",
+            "type": "array"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CostEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "left": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/CostTotal"
+          }
+        },
+        "required": [
+          "bottles",
+          "paid",
+          "left",
+          "average_per_bottle",
+          "average_per_ml",
+          "by_house",
+          "by_accord",
+          "entries"
+        ],
+        "title": "CostAnalysis",
+        "type": "object"
+      },
+      "CostEntry": {
+        "description": "One owned bottle. Money is a decimal string in US dollars; null when it is not known.",
+        "properties": {
+          "brand_name": {
+            "title": "Brand Name",
+            "type": "string"
+          },
+          "collection_item_id": {
+            "format": "uuid",
+            "title": "Collection Item Id",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "fragrance_id": {
+            "format": "uuid",
+            "title": "Fragrance Id",
+            "type": "string"
+          },
+          "fragrance_name": {
+            "title": "Fragrance Name",
+            "type": "string"
+          },
+          "per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Ml"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "value_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Left"
+          }
+        },
+        "required": [
+          "collection_item_id",
+          "fragrance_id",
+          "fragrance_name",
+          "brand_name",
+          "size_ml",
+          "cost",
+          "per_ml",
+          "value_left"
+        ],
+        "title": "CostEntry",
+        "type": "object"
+      },
+      "CostSlice": {
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles",
+          "label"
+        ],
+        "title": "CostSlice",
+        "type": "object"
+      },
+      "CostTotal": {
+        "description": "An amount in US dollars, and how many bottles it covers.",
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles"
+        ],
+        "title": "CostTotal",
         "type": "object"
       },
       "CountSlice": {
@@ -4272,17 +4465,6 @@
             "title": "Collection Item Id",
             "type": "string"
           },
-          "cost_per_wear": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cost Per Wear"
-          },
           "fragrance_id": {
             "format": "uuid",
             "title": "Fragrance Id",
@@ -4327,8 +4509,7 @@
           "brand_name",
           "wear_count",
           "last_worn_at",
-          "user_rating",
-          "cost_per_wear"
+          "user_rating"
         ],
         "title": "OwnedInsightEntry",
         "type": "object"

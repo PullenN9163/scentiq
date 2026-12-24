@@ -277,6 +277,42 @@ def test_grounded_cards_and_text_stream(session: Session) -> None:
     assert events[-1] == {"type": "done", "grounded": True}
 
 
+def test_insights_give_the_model_cost_totals_without_a_row_for_every_bottle(
+    session: Session,
+) -> None:
+    from scentiq_api.agent.tools import AgentTools
+
+    user = make_user(session, email="costs-agent@example.com")
+    scent = make_fragrance(session, brand=make_brand(session, name="House"), name="Amber")
+    make_collection_item(session, user=user, fragrance=scent)
+    costs = AgentTools(session, user.id).execute("get_collection_insights", "{}")["costs"]
+    assert costs["bottles"] == 1
+    assert "entries" not in costs
+
+
+def test_a_shelf_too_long_to_read_whole_is_cut_short(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scentiq_api.agent import tools
+    from scentiq_api.agent.evidence import detail, evidence
+
+    user = make_user(session, email="long-agent@example.com")
+    brand = make_brand(session, name="House")
+    for index in range(12):
+        scent = make_fragrance(session, brand=brand, name=f"Amber {index}")
+        make_collection_item(session, user=user, fragrance=scent)
+    few = tools.AgentTools(session, user.id).execute("get_collection", '{"limit": 3}')
+    seen = json.loads(evidence(few))
+    assert (seen["total"], seen["showing_first"]) == (12, 3)
+    monkeypatch.setattr(tools, "MAX_TOOL_OUTPUT_CHARS", 5000)
+    found = tools.AgentTools(session, user.id).execute("get_collection", "{}")
+    assert 1 < len(found) < 12
+    # Neither the model nor the member may take part of it for all of it.
+    seen = json.loads(evidence(found))
+    assert (seen["total"], seen["showing_first"]) == (12, len(seen["rows"]))
+    assert detail("get_collection", found) == "12 fragrances"
+
+
 def test_six_owned_fragrances_week_tool_and_fallback_fit_payload_budget(session: Session) -> None:
     from scentiq_api.agent.tools import AgentTools
     from scentiq_api.schemas.wear_recommendations import WearRecommendationResponse
