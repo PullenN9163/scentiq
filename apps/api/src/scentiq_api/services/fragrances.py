@@ -20,10 +20,12 @@ from scentiq_api.schemas import (
     FragranceSummary,
     NoteResponse,
     OccasionResponse,
+    OfferResponse,
     PerfumerResponse,
     SeasonResponse,
     SourceResponse,
 )
+from scentiq_api.services.costs import money
 from scentiq_api.services.ttl_cache import TtlLruCache
 
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
@@ -50,6 +52,8 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
         ),
         cutout_code=item.cutout_code,
         cutout_foot=item.cutout_foot,
+        price_from=money(item.price_from) if item.price_from is not None else None,
+        price_from_shop=item.price_from_shop,
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,
@@ -195,6 +199,7 @@ class FragranceService:
         sources = [
             SourceResponse(source=link.source, url=link.source_url) for link in ordered_sources
         ]
+        offers, prices_checked_at = self._repository.offers(fragrance_id)
         return FragranceDetail(
             **to_fragrance_summary(item).model_dump(),
             description=item.description,
@@ -207,6 +212,18 @@ class FragranceService:
             community=community,
             similar=similar,
             sources=sources,
+            offers=[
+                OfferResponse(
+                    shop=offer.shop,
+                    size_ml=float(offer.size_ml),
+                    price=money(offer.price),
+                    price_per_ml=money(offer.price / offer.size_ml),
+                    url=offer.url,
+                    seen_at=offer.seen_at,
+                )
+                for offer in offers
+            ],
+            prices_checked_at=prices_checked_at,
         )
 
     def create_custom(self, user_id: UUID, request: FragranceCreateRequest) -> FragranceSummary:

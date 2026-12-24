@@ -171,13 +171,16 @@ export function FragranceActions({ fragrance, item, compact = false }: { fragran
             <form id={`${id}-edit`} action={editAction} className={styles.form} noValidate>
               {editState.status === "error" && editState.message ? <p className={styles.error} role="alert">{editState.message}</p> : null}
               <input type="hidden" name="item_id" value={item.id} />
+              <Field label="Bottle size (ml)" htmlFor={`${id}-size`} error={editState.fieldErrors?.bottle_size_ml}>
+                <TextInput id={`${id}-size`} name="bottle_size_ml" type="number" inputMode="decimal" min={0} step={0.01} defaultValue={valueOf(editState, "bottle_size_ml", item.bottle_size_ml?.toString() ?? "")} />
+              </Field>
               <Field label="Remaining (ml)" htmlFor={`${id}-remaining`} error={editState.fieldErrors?.remaining_ml}>
                 <TextInput id={`${id}-remaining`} name="remaining_ml" type="number" inputMode="decimal" min={0} step={0.01} defaultValue={valueOf(editState, "remaining_ml", item.remaining_ml?.toString() ?? "")} />
               </Field>
               <Field label="Your rating (1 to 5)" htmlFor={`${id}-rating`} error={editState.fieldErrors?.user_rating}>
                 <TextInput id={`${id}-rating`} name="user_rating" type="number" min={1} max={5} step={1} defaultValue={valueOf(editState, "user_rating", item.user_rating?.toString() ?? "")} />
               </Field>
-              <Field label="Purchase price" htmlFor={`${id}-price`} error={editState.fieldErrors?.purchase_price}>
+              <Field label="Purchase price" htmlFor={`${id}-price`} hint="In US dollars." error={editState.fieldErrors?.purchase_price}>
                 <TextInput id={`${id}-price`} name="purchase_price" inputMode="decimal" defaultValue={valueOf(editState, "purchase_price", item.purchase_price ?? "")} />
               </Field>
               <Field label="Format" htmlFor={`${id}-format`} error={editState.fieldErrors?.ownership_type}>

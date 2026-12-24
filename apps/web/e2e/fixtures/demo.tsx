@@ -61,7 +61,7 @@ function week(of: (fragrance: DemoFragrance) => FragranceSummary) {
 
 function taste(shelf: FragranceSummary[]) {
   const wears = DEMO_SHELF.map(fragrance => Object.values(fragrance.sample.occasions).length * 4 + fragrance.sample.wearsLast30Days * 5);
-  const entry = (index: number) => ({collection_item_id: `demo-${index}`, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears[index], last_worn_at: new Date(Date.now() - DEMO_SHELF[index].sample.daysSinceWear * 864e5).toISOString(), user_rating: DEMO_SHELF[index].sample.rating, cost_per_wear: (120 / Math.max(1, wears[index])).toFixed(2)});
+  const entry = (index: number) => ({collection_item_id: `demo-${index}`, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears[index], last_worn_at: new Date(Date.now() - DEMO_SHELF[index].sample.daysSinceWear * 864e5).toISOString(), user_rating: DEMO_SHELF[index].sample.rating});
   const order = DEMO_SHELF.map((_, index) => index);
   const counts = new Map<string, number>();
   for (const fragrance of DEMO_SHELF) for (const family of new Set(fragrance.accords.map(accordFromLabel))) if (family !== "neutral") counts.set(ACCORD_LABELS[family], (counts.get(ACCORD_LABELS[family]) ?? 0) + 1);
@@ -75,7 +75,6 @@ function taste(shelf: FragranceSummary[]) {
     neglected: [...order].sort((a, b) => DEMO_SHELF[b].sample.daysSinceWear - DEMO_SHELF[a].sample.daysSinceWear).slice(0, 5).map(entry),
     seasons, season_gaps: [],
     redundancy_pairs: [{first_id: shelf[pair[0]].id, first_name: shelf[pair[0]].name, second_id: shelf[pair[1]].id, second_name: shelf[pair[1]].name, overlap: .71, shared_accords: readBlend(DEMO_SHELF[pair[0]], DEMO_SHELF[pair[1]]).shared.slice(0, 2)}],
-    cost_per_wear: [...order].sort((a, b) => wears[b] - wears[a]).slice(0, 4).map(entry),
   });
   return <TasteView insights={insights} collection={owned(shelf)}/>;
 }

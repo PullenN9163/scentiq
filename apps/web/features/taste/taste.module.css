@@ -66,7 +66,6 @@
 .alikeText { display: grid; min-width: 0; gap: 2px; padding: var(--space-4) 0 var(--space-4) var(--space-5); }
 .overlap { padding-right: var(--space-5); font: 400 20px/1.1 var(--font-serif); white-space: nowrap; }
 
-.costs { display: grid; column-gap: var(--space-8); }
 .costRow { border-bottom: 1px solid var(--line); padding: 14px 0; }
 .sheetList { display: grid; }
 
@@ -75,7 +74,6 @@
   .words { grid-column: 1 / -1; }
   .ring { grid-column: 2; }
   .legendBlock { grid-row: 2; grid-column: 1; }
-  .costs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1100px) {
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); grid-template-rows: auto auto; column-gap: var(--space-9); padding-top: var(--space-5); }

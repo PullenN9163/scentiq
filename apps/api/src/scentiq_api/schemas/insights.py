@@ -36,7 +36,6 @@ class MostWornEntry(BaseModel):
 class OwnedInsightEntry(MostWornEntry):
     last_worn_at: datetime | None
     user_rating: int | None
-    cost_per_wear: str | None
 
 
 class NoteFrequency(BaseModel):
@@ -53,6 +52,52 @@ class RedundancyPair(BaseModel):
     second_name: str
     overlap: float
     shared_accords: list[str]
+
+
+class CostTotal(BaseModel):
+    """An amount in US dollars, and how many bottles it covers."""
+
+    total: str
+    bottles: int
+
+
+class CostSlice(CostTotal):
+    label: str
+
+
+class CostEntry(BaseModel):
+    """One owned bottle. Money is a decimal string in US dollars; null when it is not known."""
+
+    collection_item_id: UUID
+    fragrance_id: UUID
+    fragrance_name: str
+    brand_name: str
+    size_ml: float | None
+    cost: str | None
+    # True when `cost` is a shop's price because the member entered none.
+    estimated: bool
+    per_ml: str | None
+    price_today: str | None
+    # Who asks `price_today`.
+    shop: str | None
+    value_left: str | None
+
+
+class CostAnalysis(BaseModel):
+    bottles: int
+    paid: CostTotal
+    estimated: CostTotal
+    # `paid` and `estimated` together.
+    cost: CostTotal
+    today: CostTotal
+    left: CostTotal
+    average_per_bottle: str | None
+    average_per_ml: str | None
+    by_house: list[CostSlice]
+    # Each bottle counts once, under its strongest accord.
+    by_accord: list[CostSlice]
+    # Every owned bottle, most expensive first and unpriced ones last.
+    entries: list[CostEntry]
 
 
 class CollectionInsightsResponse(BaseModel):
@@ -79,10 +124,11 @@ class CollectionInsightsResponse(BaseModel):
     least_worn: list[OwnedInsightEntry] = Field(default_factory=list)
     neglected: list[OwnedInsightEntry] = Field(default_factory=list)
     highest_rated: list[OwnedInsightEntry] = Field(default_factory=list)
-    cost_per_wear: list[OwnedInsightEntry] = Field(default_factory=list)
     note_frequency: list[NoteFrequency] = Field(default_factory=list)
     redundancy_pairs: list[RedundancyPair] = Field(default_factory=list)
     season_coverage_score: float | None = None
     season_evidence_coverage: float = 0
     season_gaps: list[str] = Field(default_factory=list)
     occasion_behavior: list[WeightedSlice] = Field(default_factory=list)
+    # Only in the full report.
+    costs: CostAnalysis | None = None

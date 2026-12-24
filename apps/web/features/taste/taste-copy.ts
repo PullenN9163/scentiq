@@ -49,10 +49,3 @@ export function sharedWords(shared: readonly string[]): string {
   if (list.length === 1) return `share ${list[0]}`;
   return `share ${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 }
-
-/** Decimal string money without assuming a currency symbol. */
-export function money(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number.toLocaleString("en-GB", { minimumFractionDigits: number % 1 ? 2 : 0, maximumFractionDigits: 2 }) : null;
-}

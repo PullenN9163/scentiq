@@ -6,6 +6,7 @@ so a user with many wear logs does not multiply catalog rows.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -23,6 +24,7 @@ from scentiq_api.models import (
     Fragrance,
     FragranceAccord,
     FragranceOccasion,
+    FragranceOffer,
     FragranceSeason,
     User,
     UserCollectionItem,
@@ -105,6 +107,15 @@ class InsightsRepository:
                 .order_by(UserCollectionItem.id)
             )
         )
+
+    def offers(self, fragrance_ids: set[UUID]) -> dict[UUID, list[FragranceOffer]]:
+        found: defaultdict[UUID, list[FragranceOffer]] = defaultdict(list)
+        if fragrance_ids:
+            for offer in self._session.scalars(
+                select(FragranceOffer).where(FragranceOffer.fragrance_id.in_(fragrance_ids))
+            ):
+                found[offer.fragrance_id].append(offer)
+        return found
 
     def item_wear_history(self, user_id: UUID) -> dict[UUID, tuple[int, datetime]]:
         rows = self._session.execute(

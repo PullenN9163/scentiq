@@ -330,6 +330,7 @@ export async function getLayeringPair(
 const updateCollectionSchema = z.object({
   ownership_type: z.enum(["bottle", "decant", "sample"]).optional(),
   status: z.enum(["owned", "wishlist", "finished", "sold"]).optional(),
+  bottle_size_ml: optionalNumber.optional(),
   remaining_ml: optionalNumber,
   purchase_price: optionalText,
   user_rating: optionalNumber,
@@ -340,7 +341,7 @@ export async function updateCollectionItem(
   formData: FormData,
 ): Promise<ActionState> {
   const itemId = textOf(formData, "item_id");
-  const fields = ["ownership_type", "status", "remaining_ml", "purchase_price", "user_rating"];
+  const fields = ["ownership_type", "status", "bottle_size_ml", "remaining_ml", "purchase_price", "user_rating"];
   const values = echo(formData, fields);
 
   if (!itemId) {
@@ -352,6 +353,8 @@ export async function updateCollectionItem(
   const status = textOf(formData, "status").trim();
   if (ownership) submitted.ownership_type = ownership;
   if (status) submitted.status = status;
+  // Not every form that edits an item asks for its size.
+  if (formData.has("bottle_size_ml")) submitted.bottle_size_ml = textOf(formData, "bottle_size_ml");
   submitted.remaining_ml = textOf(formData, "remaining_ml");
   submitted.purchase_price = textOf(formData, "purchase_price");
   submitted.user_rating = textOf(formData, "user_rating");

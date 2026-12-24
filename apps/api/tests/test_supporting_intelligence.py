@@ -25,7 +25,6 @@ def test_insights_cost_neglect_rating_and_evidence_are_member_scoped(session: Se
     make_wear(session, user=user, item=worn, days_ago=1)
     make_wear(session, user=user, item=worn, days_ago=2)
     result = InsightsService(InsightsRepository(session)).for_user(user.id)
-    assert result.cost_per_wear[0].cost_per_wear == "50.00"
     assert result.neglected[0].collection_item_id == neglected.id
     assert result.highest_rated[0].collection_item_id == worn.id
     assert result.season_coverage_score == 0.2

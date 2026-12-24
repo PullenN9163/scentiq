@@ -239,30 +239,6 @@ export function InsightsView({ insights }: { insights: CollectionInsights }) {
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardContent>
-            <p className="eyebrow">Recorded value</p>
-            <h2 className="serif">Cost per wear</h2>
-            {(insights.cost_per_wear ?? []).length ? (
-              insights.cost_per_wear?.map((entry) => (
-                <div key={entry.collection_item_id}>
-                  <Link href={`/collection/${entry.fragrance_id}`}>
-                    {entry.fragrance_name}
-                  </Link>
-                  <p>
-                    {entry.cost_per_wear} per wear · {entry.wear_count} logged
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p>Record purchase prices and a wear to see value per wear.</p>
-            )}
-            <p className="data-note">
-              Recorded purchase price divided by logged wears. Unpriced or
-              unworn bottles are excluded.
-            </p>
-          </CardContent>
-        </Card>
       </div>
       <div className="grid grid-2 insight-notes">
         <Card>

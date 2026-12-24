@@ -11,6 +11,7 @@ import { plateFragrance } from "@/components/atelier/plate-fragrance";
 import { Sheet } from "@/components/atelier/sheet";
 import { accordFor } from "@/lib/accord";
 import { motionTokens } from "@/lib/motion";
+import { priceFrom } from "@/lib/price";
 import type { FragranceSummary } from "@/types/api";
 
 import { communityRating, detailHref, trail, wearTime } from "./discover-copy";
@@ -32,6 +33,7 @@ const ROWS: { label: string; value: (fragrance: FragranceSummary) => string | nu
   { label: "Led by", value: (fragrance) => accordsOf(fragrance).join(", ") || null },
   { label: "Wear time", value: wearTime },
   { label: "Trail", value: trail },
+  { label: "Price", value: priceFrom },
   { label: "Rated", value: communityRating },
   { label: "Launched", value: (fragrance) => fragrance.release_year?.toString() ?? null },
   { label: "Strength", value: (fragrance) => fragrance.concentration?.replaceAll("_", " ") ?? null },

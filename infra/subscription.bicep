@@ -67,6 +67,15 @@ param migrationJobName string
 @maxLength(32)
 param hybridBridgeJobName string = 'scentiq-hybrid-bridge-${environmentName}'
 param hybridWorkerPrincipalId string = ''
+@minLength(2)
+@maxLength(32)
+param pricesJobName string = 'scentiq-prices-${environmentName}'
+param pricesEnabled bool = false
+@minValue(0)
+@maxValue(250)
+param priceMonthlyBudgetUsd int = 15
+@secure()
+param priceSearchCredentialsSecretUri string = ''
 param hybridCatalogVersion string = 'catalog-v1'
 param hybridAlgorithmVersion string = 'v1'
 param recommendationMaxAgeSeconds int = 21600
@@ -237,6 +246,10 @@ module platform 'main.bicep' = {
     migrationJobName: migrationJobName
     hybridBridgeJobName: hybridBridgeJobName
     hybridWorkerPrincipalId: hybridWorkerPrincipalId
+    pricesJobName: pricesJobName
+    pricesEnabled: pricesEnabled
+    priceMonthlyBudgetUsd: priceMonthlyBudgetUsd
+    priceSearchCredentialsSecretUri: priceSearchCredentialsSecretUri
     hybridCatalogVersion: hybridCatalogVersion
     hybridAlgorithmVersion: hybridAlgorithmVersion
     recommendationMaxAgeSeconds: recommendationMaxAgeSeconds

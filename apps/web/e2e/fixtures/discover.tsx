@@ -27,8 +27,9 @@ export function shelvesFixture(shelf: FragranceSummary[]): DiscoveryShelves {
 }
 
 export function discoverFixture(shelf: FragranceSummary[], params: URLSearchParams) {
+  const priced = (many: FragranceSummary[]) => params.has("prices") ? many.map((fragrance, index) => index % 4 === 3 ? fragrance : {...fragrance, price_from: (38 + index * 17.5).toFixed(2), price_from_shop: ["FragranceNet", "Jomashop", "Saks Fifth Avenue"][index % 3]}) : many;
   const pictured = (many: FragranceSummary[]) => params.has("cutouts") ? many.map((fragrance, index) => ({...fragrance, ...CUTOUTS[index % CUTOUTS.length]})) : many;
-  const suggested = [...(params.has("photos") ? shelf : []), ...pictured(manyFragrances(shelf[0], 30))];
+  const suggested = [...(params.has("photos") ? shelf : []), ...priced(pictured(manyFragrances(shelf[0], 30)))];
   const results: DiscoveryResult[] = suggested.map((fragrance, index) => ({fragrance, taste_match: Math.max(.1, .85 - index * .03), collection_expansion: .3 + (index % 5) * .1, redundancy_risk: .2, score: 1 - index * .02, reasons: index === 0 ? ["Adds a fresh, airy side to your woody shelf"] : []}));
   return <DiscoverAtelier results={params.has("empty") ? [] : results} shelves={params.has("empty") ? undefined : shelvesFixture(shelf)} wishlistIds={[suggested[7].id]} query={params.get("q") ?? ""} catalogResults={params.get("q") ? suggested.slice(2, 16) : []}/>;
 }

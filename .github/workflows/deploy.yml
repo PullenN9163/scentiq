@@ -132,6 +132,9 @@ jobs:
           AI_RANKING_DISCOVERY_ENABLED: ${{ vars.AI_RANKING_DISCOVERY_ENABLED }}
           AI_RANKING_LAYERING_ENABLED: ${{ vars.AI_RANKING_LAYERING_ENABLED }}
           AI_RANKING_ADVISOR_ENABLED: ${{ vars.AI_RANKING_ADVISOR_ENABLED }}
+          PRICES_ENABLED: ${{ vars.PRICES_ENABLED }}
+          PRICE_MONTHLY_BUDGET_USD: ${{ vars.PRICE_MONTHLY_BUDGET_USD }}
+          PRICE_SEARCH_CREDENTIALS_SECRET_URI: ${{ secrets.PRICE_SEARCH_CREDENTIALS_SECRET_URI }}
         run: >-
           az deployment sub create
           --name "scentiq-apps-${GITHUB_SHA::8}"
@@ -163,6 +166,9 @@ jobs:
           aiRankingDiscoveryEnabled="${AI_RANKING_DISCOVERY_ENABLED:-false}"
           aiRankingLayeringEnabled="${AI_RANKING_LAYERING_ENABLED:-false}"
           aiRankingAdvisorEnabled="${AI_RANKING_ADVISOR_ENABLED:-false}"
+          pricesEnabled="${PRICES_ENABLED:-false}"
+          priceMonthlyBudgetUsd="${PRICE_MONTHLY_BUDGET_USD:-15}"
+          priceSearchCredentialsSecretUri="$PRICE_SEARCH_CREDENTIALS_SECRET_URI"
           alertEmails="$ALERT_EMAILS"
           --only-show-errors
 

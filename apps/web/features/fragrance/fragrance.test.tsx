@@ -72,7 +72,7 @@ describe("action matrix", () => {
     await user.click(screen.getByRole("button", { name: "I own this" }));
     await waitFor(() => expect(server.updateCollectionItem).toHaveBeenCalled());
     const form = server.updateCollectionItem.mock.calls[0][1] as FormData;
-    expect(Object.fromEntries(form)).toEqual({ item_id: "item1", ownership_type: "bottle", status: "owned", remaining_ml: "60", purchase_price: "120.00", user_rating: "4" });
+    expect(Object.fromEntries(form)).toEqual({ item_id: "item1", ownership_type: "bottle", status: "owned", bottle_size_ml: "100", remaining_ml: "60", purchase_price: "120.00", user_rating: "4" });
   });
 
   it("adds a catalog fragrance to the wishlist or the shelf", async () => {

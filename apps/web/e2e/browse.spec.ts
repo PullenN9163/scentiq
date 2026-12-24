@@ -127,6 +127,44 @@ test.describe("Your taste", () => {
   });
 });
 
+test.describe("Prices", () => {
+  test("Discover names the shop with the lowest price", async ({ page }) => {
+    await page.goto("/?view=discover-atelier&prices");
+    await expect(page.getByTestId("discover-hero")).toContainText("From $38 at FragranceNet");
+    await expect(cards(page).filter({ hasText: /From \$[\d.]+ at \w/ }).first()).toBeVisible();
+  });
+
+  test("a fragrance lists its shops by size, lowest first", async ({ page }) => {
+    await page.goto("/?view=fragrance");
+    const section = page.getByRole("region", { name: /^Where to buy/ });
+    const shops = section.getByRole("listitem");
+    await expect(shops.first()).toContainText("FragranceNet");
+    await expect(shops).toHaveCount(6);
+    await section.getByRole("button", { name: "Show all 7 shops" }).click();
+    await expect(shops).toHaveCount(7);
+    await section.getByRole("button", { name: "50 ml" }).click();
+    await expect(shops).toHaveCount(1);
+    await page.goto("/?view=fragrance&sparse");
+    await expect(page.getByText("No current price found.")).toBeVisible();
+  });
+
+  test("Your taste shows costs before any wear is logged, and keeps a price that did not save", async ({ page }) => {
+    const found = problems(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?view=insights-atelier&nowears");
+    const costs = page.getByRole("region", { name: "What your shelf cost" });
+    await expect(costs).toContainText("6 bottles, 3 estimated");
+    await expect(page.getByText(/per wear|a wear/i)).toHaveCount(0);
+    await costs.getByRole("button", { name: /^Add what you paid for/ }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("What you paid, in US dollars").fill("180");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet.getByRole("alert")).toBeVisible();
+    await expect(sheet.getByLabel("What you paid, in US dollars")).toHaveValue("180");
+    expect(found).toEqual([]);
+  });
+});
+
 test.describe("Settings", () => {
   test("a phone goes from the list into a section and back", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -139,7 +177,7 @@ test.describe("Settings", () => {
   });
 });
 
-for (const view of ["collection-atelier", "discover-atelier", "fragrance", "today-atelier", "week-atelier", "insights-atelier", "settings-atelier", "settings-atelier&section=taste", "settings-atelier&section=appearance", "insights-atelier&nothing", "week-atelier&unavailable"]) {
+for (const view of ["collection-atelier", "discover-atelier", "fragrance", "today-atelier", "week-atelier", "insights-atelier", "settings-atelier", "settings-atelier&section=taste", "settings-atelier&section=appearance", "insights-atelier&nothing", "discover-atelier&prices", "fragrance&sparse", "week-atelier&unavailable"]) {
   for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1180, 820], [1440, 1000]]) {
     test(`${view} fits at ${width} px, with room for a finger`, async ({ page }) => {
       await page.setViewportSize({ width, height });

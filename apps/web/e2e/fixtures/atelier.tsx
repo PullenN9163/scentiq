@@ -5,7 +5,7 @@ import {Button, Chip, FragranceCard, FragranceRow, Plate, Sheet} from "@/compone
 import {accordFor} from "@/lib/accord";
 import {demoSummaries, demoView} from "./demo";
 import {toast} from "sonner";
-import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
+import type {CollectionItem, CostAnalysis, CostEntry, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, ShopOffer, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
 import {FragranceContent, FragranceSkeleton} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
@@ -169,6 +169,9 @@ function todayFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   return <TodayView plan={plan} me={me} insights={collectionInsights({total_items: params.has("empty") ? 0 : 26})} recentWears={wears} weather={weather} calendar={calendar} timeZone="America/New_York" week={<WeekGlance plan={params.has("noweek") ? null : week} today={FIXTURE_DAY} unit="fahrenheit"/>}/>;
 }
 
+const SHOP_OFFERS: ShopOffer[] = ([["Jomashop", 50, 142], ["FragranceNet", 100, 198.99], ["Neiman Marcus", 100, 240], ["Saks Fifth Avenue", 100, 240], ["Bloomingdale's", 100, 245], ["Nordstrom", 100, 245], ["Bergdorf Goodman", 100, 252], ["Le Labo", 100, 310], ["Sephora", 15, 92]] as const)
+  .map(([shop, size_ml, price], index) => ({shop, size_ml, price: price.toFixed(2), price_per_ml: (price / size_ml).toFixed(2), url: index % 3 ? "https://shop.example/bottle" : null, seen_at: "2026-12-20T07:20:00Z"}));
+
 function fragranceFixture(shelf: FragranceSummary[], params: URLSearchParams, variant: "sheet" | "page") {
   const base = shelf[0] as FragranceDetail;
   const fragrance: FragranceDetail = {
@@ -180,6 +183,8 @@ function fragranceFixture(shelf: FragranceSummary[], params: URLSearchParams, va
     perfumers: [{id: "p", name: "Frank Voelkl", slug: "frank-voelkl"}],
     similar: params.has("sparse") ? [] : shelf.slice(1, 6),
     sources: [{source: "Fragrantica", url: null}],
+    offers: params.has("sparse") ? [] : SHOP_OFFERS,
+    prices_checked_at: "2026-12-20T07:20:00Z",
     seasons: params.has("sparse") ? [] : [{season: "spring", weight: .83}, {season: "summer", weight: .52}, {season: "fall", weight: 1}, {season: "winter", weight: .92}],
     community: params.has("sparse") ? null : {longevity_average: 3.86, longevity_votes: 4182, sillage_average: 2.31, sillage_votes: 4460, price_value_average: 2.6, price_value_votes: 3105, have_count: 9120, had_count: 1800, want_count: 7300, perceived_female: 310, perceived_female_leaning: 520, perceived_unisex: 2740, perceived_male_leaning: 410, perceived_male: 190, day_votes: 5210, night_votes: 3120, voters: 9800, captured_at: null},
   };
@@ -289,9 +294,26 @@ function weekFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   return <WeekView plan={plan} calendar={calendar} forecast={forecast} location="Philadelphia" timeZone="America/New_York" unit="fahrenheit" emptyCollection={params.has("empty")}/>;
 }
 
+/** Two bottles with the price paid, one gift, one with neither price, and the rest estimated from a shop. */
+function costsFixture(owned: CollectionItem[]): CostAnalysis {
+  const shops = ["FragranceNet", "Jomashop", "Sephora"];
+  const entries: CostEntry[] = owned.map((item, index) => {
+    const today = index === 3 ? null : 62 + index * 31;
+    const paid = index === 0 ? 120 : index === 1 ? 0 : index === 4 ? 285.5 : null;
+    const cost = paid ?? today;
+    return {collection_item_id: item.id, fragrance_id: item.fragrance.id, fragrance_name: item.fragrance.name, brand_name: item.fragrance.brand.name, size_ml: 100, cost: cost?.toFixed(2) ?? null, estimated: paid === null && today !== null, per_ml: cost === null ? null : (cost / 100).toFixed(2), price_today: today?.toFixed(2) ?? null, shop: today === null ? null : shops[index % 3], value_left: today === null ? null : (today * .6).toFixed(2)};
+  }).sort((a, b) => Number(b.cost ?? -1) - Number(a.cost ?? -1));
+  const total = (picked: CostEntry[], key: "cost" | "price_today" | "value_left") => ({total: picked.reduce((sum, entry) => sum + Number(entry[key] ?? 0), 0).toFixed(2), bottles: picked.filter(entry => entry[key] !== null).length});
+  const spent = entries.filter(entry => Number(entry.cost) > 0);
+  const by = (label: (entry: CostEntry) => string) => [...new Set(spent.map(label))].map(name => ({label: name, ...total(spent.filter(entry => label(entry) === name), "cost")})).sort((a, b) => Number(b.total) - Number(a.total));
+  const accordOf = new Map(owned.map(item => [item.fragrance.id, item.fragrance.top_accords[0]]));
+  const cost = total(entries, "cost");
+  return {bottles: entries.length, paid: total(entries.filter(entry => !entry.estimated), "cost"), estimated: total(entries.filter(entry => entry.estimated), "cost"), cost, today: total(entries, "price_today"), left: total(entries, "value_left"), average_per_bottle: (Number(cost.total) / Math.max(1, cost.bottles)).toFixed(2), average_per_ml: (Number(cost.total) / Math.max(1, cost.bottles * 100)).toFixed(2), by_house: by(entry => entry.brand_name), by_accord: by(entry => accordOf.get(entry.fragrance_id) ?? "Other"), entries};
+}
+
 function tasteFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   const owned: CollectionItem[] = shelf.map((fragrance, index) => ({id: `t-${index}`, fragrance, ownership_type: "bottle", status: "owned", bottle_size_ml: 100, remaining_ml: 60, user_rating: 4, purchase_price: index === 0 ? "120" : null, purchase_date: null, custom_longevity: null, custom_projection: null}));
-  const entry = (index: number, wears: number, lastDays: number | null) => ({collection_item_id: owned[index].id, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears, last_worn_at: lastDays === null ? null : new Date(Date.now() - lastDays * 864e5).toISOString(), user_rating: 4, cost_per_wear: index === 0 ? "30" : null});
+  const entry = (index: number, wears: number, lastDays: number | null) => ({collection_item_id: owned[index].id, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears, last_worn_at: lastDays === null ? null : new Date(Date.now() - lastDays * 864e5).toISOString(), user_rating: 4});
   const insights = collectionInsights({
     total_items: 26, owned_items: 22, total_wears: params.has("nowears") ? 0 : 42, wears_last_30_days: 12, distinct_fragrances_worn: 9, priced_items: 1, unclassified_items: params.has("unclassified") ? 26 : 2,
     accords: [{label: "Woody", count: 18, share: .38}, {label: "Fresh", count: 12, share: .25}, {label: "Amber", count: 8, share: .17}, {label: "Floral", count: 6, share: .13}, {label: "Green", count: 3, share: .07}],
@@ -300,7 +322,7 @@ function tasteFixture(shelf: FragranceSummary[], params: URLSearchParams) {
     seasons: [{label: "Spring", count: 12, share: .26}, {label: "Summer", count: 3, share: .06}, {label: "Fall", count: 18, share: .38}, {label: "Winter", count: 14, share: .3}],
     season_gaps: ["summer"],
     redundancy_pairs: [{first_id: shelf[4].id, first_name: shelf[4].name, second_id: shelf[6].id, second_name: shelf[6].name, overlap: .82, shared_accords: ["Cedar", "Tea"]}],
-    cost_per_wear: [entry(0, 4, 2)],
+    costs: params.has("nocosts") ? null : costsFixture(owned),
   });
   return <TasteView insights={insights} collection={owned}/>;
 }

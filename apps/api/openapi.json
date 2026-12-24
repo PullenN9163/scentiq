@@ -1126,12 +1126,15 @@
             ],
             "title": "Average Rating"
           },
-          "cost_per_wear": {
-            "items": {
-              "$ref": "#/components/schemas/OwnedInsightEntry"
-            },
-            "title": "Cost Per Wear",
-            "type": "array"
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "custom_items": {
             "title": "Custom Items",
@@ -1962,6 +1965,237 @@
         "title": "CommunityResponse",
         "type": "object"
       },
+      "CostAnalysis": {
+        "properties": {
+          "average_per_bottle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Bottle"
+          },
+          "average_per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Ml"
+          },
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "by_accord": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By Accord",
+            "type": "array"
+          },
+          "by_house": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By House",
+            "type": "array"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CostEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "estimated": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "left": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "today": {
+            "$ref": "#/components/schemas/CostTotal"
+          }
+        },
+        "required": [
+          "bottles",
+          "paid",
+          "estimated",
+          "cost",
+          "today",
+          "left",
+          "average_per_bottle",
+          "average_per_ml",
+          "by_house",
+          "by_accord",
+          "entries"
+        ],
+        "title": "CostAnalysis",
+        "type": "object"
+      },
+      "CostEntry": {
+        "description": "One owned bottle. Money is a decimal string in US dollars; null when it is not known.",
+        "properties": {
+          "brand_name": {
+            "title": "Brand Name",
+            "type": "string"
+          },
+          "collection_item_id": {
+            "format": "uuid",
+            "title": "Collection Item Id",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "fragrance_id": {
+            "format": "uuid",
+            "title": "Fragrance Id",
+            "type": "string"
+          },
+          "fragrance_name": {
+            "title": "Fragrance Name",
+            "type": "string"
+          },
+          "per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Ml"
+          },
+          "price_today": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Today"
+          },
+          "shop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shop"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "value_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Left"
+          }
+        },
+        "required": [
+          "collection_item_id",
+          "fragrance_id",
+          "fragrance_name",
+          "brand_name",
+          "size_ml",
+          "cost",
+          "estimated",
+          "per_ml",
+          "price_today",
+          "shop",
+          "value_left"
+        ],
+        "title": "CostEntry",
+        "type": "object"
+      },
+      "CostSlice": {
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles",
+          "label"
+        ],
+        "title": "CostSlice",
+        "type": "object"
+      },
+      "CostTotal": {
+        "description": "An amount in US dollars, and how many bottles it covers.",
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles"
+        ],
+        "title": "CostTotal",
+        "type": "object"
+      },
       "CountSlice": {
         "properties": {
           "count": {
@@ -2543,6 +2777,13 @@
             "title": "Occasions",
             "type": "array"
           },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/OfferResponse"
+            },
+            "title": "Offers",
+            "type": "array"
+          },
           "olfactory_family": {
             "anyOf": [
               {
@@ -2560,6 +2801,40 @@
             },
             "title": "Perfumers",
             "type": "array"
+          },
+          "price_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From"
+          },
+          "price_from_shop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Shop"
+          },
+          "prices_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices Checked At"
           },
           "product_line": {
             "anyOf": [
@@ -2813,6 +3088,28 @@
               }
             ],
             "title": "Olfactory Family"
+          },
+          "price_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From"
+          },
+          "price_from_shop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Shop"
           },
           "projection_level": {
             "anyOf": [
@@ -4261,6 +4558,53 @@
         "title": "OccasionResponse",
         "type": "object"
       },
+      "OfferResponse": {
+        "description": "What one shop asked for one bottle size, in US dollars.",
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_per_ml": {
+            "title": "Price Per Ml",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "shop": {
+            "title": "Shop",
+            "type": "string"
+          },
+          "size_ml": {
+            "title": "Size Ml",
+            "type": "number"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "shop",
+          "size_ml",
+          "price",
+          "price_per_ml",
+          "url",
+          "seen_at"
+        ],
+        "title": "OfferResponse",
+        "type": "object"
+      },
       "OwnedInsightEntry": {
         "properties": {
           "brand_name": {
@@ -4271,17 +4615,6 @@
             "format": "uuid",
             "title": "Collection Item Id",
             "type": "string"
-          },
-          "cost_per_wear": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cost Per Wear"
           },
           "fragrance_id": {
             "format": "uuid",
@@ -4327,8 +4660,7 @@
           "brand_name",
           "wear_count",
           "last_worn_at",
-          "user_rating",
-          "cost_per_wear"
+          "user_rating"
         ],
         "title": "OwnedInsightEntry",
         "type": "object"
@@ -6531,6 +6863,28 @@
               }
             ],
             "title": "Olfactory Family"
+          },
+          "price_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From"
+          },
+          "price_from_shop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Shop"
           },
           "projection_level": {
             "anyOf": [

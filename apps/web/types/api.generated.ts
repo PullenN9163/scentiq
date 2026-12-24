@@ -1486,8 +1486,7 @@ export interface components {
             accords: components["schemas"]["WeightedSlice"][];
             /** Average Rating */
             average_rating: number | null;
-            /** Cost Per Wear */
-            cost_per_wear?: components["schemas"]["OwnedInsightEntry"][];
+            costs?: components["schemas"]["CostAnalysis"] | null;
             /** Custom Items */
             custom_items: number;
             /** Distinct Fragrances Worn */
@@ -1683,6 +1682,79 @@ export interface components {
             /** Want Count */
             want_count?: number | null;
         };
+        /** CostAnalysis */
+        CostAnalysis: {
+            /** Average Per Bottle */
+            average_per_bottle: string | null;
+            /** Average Per Ml */
+            average_per_ml: string | null;
+            /** Bottles */
+            bottles: number;
+            /** By Accord */
+            by_accord: components["schemas"]["CostSlice"][];
+            /** By House */
+            by_house: components["schemas"]["CostSlice"][];
+            cost: components["schemas"]["CostTotal"];
+            /** Entries */
+            entries: components["schemas"]["CostEntry"][];
+            estimated: components["schemas"]["CostTotal"];
+            left: components["schemas"]["CostTotal"];
+            paid: components["schemas"]["CostTotal"];
+            today: components["schemas"]["CostTotal"];
+        };
+        /**
+         * CostEntry
+         * @description One owned bottle. Money is a decimal string in US dollars; null when it is not known.
+         */
+        CostEntry: {
+            /** Brand Name */
+            brand_name: string;
+            /**
+             * Collection Item Id
+             * Format: uuid
+             */
+            collection_item_id: string;
+            /** Cost */
+            cost: string | null;
+            /** Estimated */
+            estimated: boolean;
+            /**
+             * Fragrance Id
+             * Format: uuid
+             */
+            fragrance_id: string;
+            /** Fragrance Name */
+            fragrance_name: string;
+            /** Per Ml */
+            per_ml: string | null;
+            /** Price Today */
+            price_today: string | null;
+            /** Shop */
+            shop: string | null;
+            /** Size Ml */
+            size_ml: number | null;
+            /** Value Left */
+            value_left: string | null;
+        };
+        /** CostSlice */
+        CostSlice: {
+            /** Bottles */
+            bottles: number;
+            /** Label */
+            label: string;
+            /** Total */
+            total: string;
+        };
+        /**
+         * CostTotal
+         * @description An amount in US dollars, and how many bottles it covers.
+         */
+        CostTotal: {
+            /** Bottles */
+            bottles: number;
+            /** Total */
+            total: string;
+        };
         /** CountSlice */
         CountSlice: {
             /** Count */
@@ -1871,10 +1943,18 @@ export interface components {
             notes: components["schemas"]["NoteResponse"][];
             /** Occasions */
             occasions: components["schemas"]["OccasionResponse"][];
+            /** Offers */
+            offers?: components["schemas"]["OfferResponse"][];
             /** Olfactory Family */
             olfactory_family?: string | null;
             /** Perfumers */
             perfumers: components["schemas"]["PerfumerResponse"][];
+            /** Price From */
+            price_from?: string | null;
+            /** Price From Shop */
+            price_from_shop?: string | null;
+            /** Prices Checked At */
+            prices_checked_at?: string | null;
             /** Product Line */
             product_line: string | null;
             /** Projection Level */
@@ -1932,6 +2012,10 @@ export interface components {
             name: string;
             /** Olfactory Family */
             olfactory_family?: string | null;
+            /** Price From */
+            price_from?: string | null;
+            /** Price From Shop */
+            price_from_shop?: string | null;
             /** Projection Level */
             projection_level: ("intimate" | "moderate" | "strong") | null;
             /** Rating Average */
@@ -2393,6 +2477,27 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /**
+         * OfferResponse
+         * @description What one shop asked for one bottle size, in US dollars.
+         */
+        OfferResponse: {
+            /** Price */
+            price: string;
+            /** Price Per Ml */
+            price_per_ml: string;
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
+            /** Shop */
+            shop: string;
+            /** Size Ml */
+            size_ml: number;
+            /** Url */
+            url: string | null;
+        };
         /** OwnedInsightEntry */
         OwnedInsightEntry: {
             /** Brand Name */
@@ -2402,8 +2507,6 @@ export interface components {
              * Format: uuid
              */
             collection_item_id: string;
-            /** Cost Per Wear */
-            cost_per_wear: string | null;
             /**
              * Fragrance Id
              * Format: uuid
@@ -3095,6 +3198,10 @@ export interface components {
             occasions?: components["schemas"]["OccasionResponse"][];
             /** Olfactory Family */
             olfactory_family?: string | null;
+            /** Price From */
+            price_from?: string | null;
+            /** Price From Shop */
+            price_from_shop?: string | null;
             /** Projection Level */
             projection_level: ("intimate" | "moderate" | "strong") | null;
             /** Rating Average */

@@ -1,0 +1,137 @@
+from decimal import Decimal
+
+import pytest
+
+from scentiq_api.services.price_matching import Listing, Wanted, best_offers, match, size_of
+
+SAUVAGE = Wanted("Dior", "Sauvage", "Eau de Parfum", gender="male", release_year=2018)
+
+
+def listing(title: str, price: str = "120", shop: str = "FragranceNet", **more: str) -> Listing:
+    return Listing(
+        title=title, shop=shop, price=Decimal(price), currency=more.pop("currency", "USD"), **more
+    )
+
+
+@pytest.mark.parametrize(
+    ("title", "size"),
+    [
+        ("Sauvage 100ml", 100),
+        ("Sauvage 3.4 oz", 100),
+        ("Sauvage 3.3 FL. OZ.", 100),
+        ("Sauvage 1.6oz", 50),
+        ("Sauvage 1.7 fl oz / 50 ml", 50),
+        ("Sauvage 6.8 Ounces", 200),
+        ("Sauvage .33 oz", 10),
+        ("Sauvage 7,5 ml", 7.5),
+        ("Sauvage", None),
+        ("Sauvage 100 ml and 10 ml", None),
+        ("Sauvage 100 ml 1.7 oz", None),
+    ],
+)
+def test_a_title_states_one_bottle_size_or_none(title: str, size: float | None) -> None:
+    assert size_of(title) == (None if size is None else Decimal(str(size)))
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Dior Sauvage Eau de Parfum 100ml",
+        "Christian Dior Men's Sauvage EDP Spray 3.4 oz",
+        "Sauvage by Christian Dior for Men 3.4 oz Eau de Parfum Spray New in Box",
+        "Dior Sauvage 2018 Eau De Parfum, 100 mL",
+        "DIOR Sauvage Eau de Parfum Cologne for Him 3.4 fl. oz.",
+    ],
+)
+def test_the_same_bottle_is_recognized_however_shops_write_it(title: str) -> None:
+    offer = match(SAUVAGE, listing(title))
+    assert offer is not None and offer.size_ml == 100
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # Another fragrance from the same house, or another strength.
+        "Dior Sauvage Elixir 100ml Eau de Parfum",
+        "Dior Sauvage Eau de Toilette 100ml",
+        "Dior Sauvage Parfum 100ml",
+        "Dior Eau Sauvage Eau de Parfum Extreme 100ml",
+        "Dior Homme Eau de Parfum 100ml",
+        # Another house.
+        "Lattafa Sauvage Eau de Parfum 100ml",
+        "Inspired by Dior Sauvage Eau de Parfum 100ml",
+        # Not one new full bottle.
+        "Dior Sauvage Eau de Parfum 100ml Tester",
+        "Dior Sauvage Eau de Parfum Gift Set 100ml",
+        "Dior Sauvage Eau de Parfum Sample 1ml",
+        "Dior Sauvage Eau de Parfum 2 x 50ml",
+        "Dior Sauvage Eau de Parfum Refill 300ml",
+        "Dior Sauvage Eau de Parfum 100ml no box",
+        "Dior Sauvage Eau de Parfum 100ml pre-owned",
+        "Dior Sauvage Eau de Parfum 100ml After Shave Lotion",
+        "Dior Sauvage Eau de Parfum for Women 100ml",
+        "Dior Sauvage Eau de Parfum 2ml",
+        "Dior Sauvage Eau de Parfum",
+    ],
+)
+def test_anything_uncertain_is_left_out(title: str) -> None:
+    assert match(SAUVAGE, listing(title)) is None
+
+
+def test_resellers_other_currencies_and_used_bottles_are_left_out() -> None:
+    title = "Dior Sauvage Eau de Parfum 100ml"
+    assert match(SAUVAGE, listing(title, shop="eBay - perfumeseller")) is None
+    assert match(SAUVAGE, listing(title, shop="Poshmark")) is None
+    assert match(SAUVAGE, listing(title, currency="EUR")) is None
+    assert match(SAUVAGE, listing(title, price="0")) is None
+    assert match(SAUVAGE, listing(title, remarks="Used · Free delivery")) is None
+
+
+def test_an_unstated_strength_counts_only_when_the_house_sells_just_one() -> None:
+    title = "Creed Aventus 3.3 oz for Men"
+    alone = Wanted("Creed", "Aventus", "Eau de Parfum", gender="male")
+    assert match(alone, listing(title)) is not None
+    with_cologne = Wanted(
+        "Creed", "Aventus", "Eau de Parfum", other_strengths=frozenset({"Cologne"})
+    )
+    assert match(with_cologne, listing(title)) is None
+
+
+def test_an_entry_without_a_strength_leaves_the_others_to_their_own_entries() -> None:
+    sauvage = Wanted("Dior", "Sauvage", other_strengths=frozenset({"Eau de Parfum", "Parfum"}))
+    assert match(sauvage, listing("Dior Sauvage Eau de Toilette 100ml")) is not None
+    assert match(sauvage, listing("Dior Sauvage Eau de Parfum 100ml")) is None
+    assert match(sauvage, listing("Dior Sauvage 100ml")) is None
+
+
+def test_houses_are_found_by_their_short_names_and_accents_do_not_matter() -> None:
+    libre = Wanted("Yves Saint Laurent", "Libre", "Eau de Parfum", gender="female")
+    assert match(libre, listing("YSL Libre Eau de Parfum 1.6 oz")) is not None
+    belle = Wanted("Lancome", "La Vie Est Belle", "Eau de Parfum", gender="female")
+    assert match(belle, listing("Lancôme La Vie est Belle Eau de Parfum 50ml")) is not None
+    one = Wanted("Dolce&Gabbana", "The One", "Eau de Parfum")
+    assert match(one, listing("Dolce & Gabbana The One EDP 100ml")) is not None
+
+
+def test_offers_keep_each_shops_lowest_price_and_drop_the_implausible() -> None:
+    title = "Dior Sauvage Eau de Parfum {}ml"
+    offers = best_offers(
+        SAUVAGE,
+        [
+            listing(title.format(100), "130", "Sephora"),
+            listing(title.format(100), "118", "sephora"),
+            listing(title.format(100), "125", "Macy's"),
+            listing(title.format(100), "19.99", "Too Good"),
+            listing(title.format(60), "95", "Sephora"),
+        ],
+    )
+    assert [(offer.shop, int(offer.size_ml), str(offer.price)) for offer in offers] == [
+        ("Sephora", 60, "95"),
+        ("sephora", 100, "118"),
+        ("Macy's", 100, "125"),
+    ]
+
+
+def test_the_search_names_the_house_and_strength_once() -> None:
+    assert SAUVAGE.query == "Dior Sauvage Eau de Parfum"
+    assert Wanted("Dior", "Dior Homme Parfum", "Parfum").query == "Dior Homme Parfum"

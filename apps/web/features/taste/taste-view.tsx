@@ -17,12 +17,13 @@ import { PageScene } from "@/components/atmosphere/page-scene";
 import { useRegisterFragranceList } from "@/features/fragrance/fragrance-list-context";
 import { WearLogSheet } from "@/features/fragrance/wear-log-sheet";
 import { DaySpot } from "@/features/today/day-spot";
-import { accordFor, accordFromLabel, accordVars } from "@/lib/accord";
+import { accordFor, accordVars } from "@/lib/accord";
 import { cn } from "@/lib/utils";
 import type { CollectionInsights, CollectionItem, OwnedInsightEntry } from "@/types/api";
 
 import { AccordRing, segmentColor } from "./accord-ring";
-import { byFragranceId, money, notWornLine, seasonGapSentence, sharedWords, tasteCaption, tasteStatement, thinnestSeason } from "./taste-copy";
+import { Costs } from "./costs";
+import { byFragranceId, notWornLine, seasonGapSentence, sharedWords, tasteCaption, tasteStatement, thinnestSeason } from "./taste-copy";
 import styles from "./taste.module.css";
 
 const METHOD = "Each share is the share of recorded accord occurrences across the fragrances you own, not the percentage of bottles. A fragrance with several recorded accords counts toward each of them.";
@@ -57,7 +58,6 @@ export function TasteView({ insights, collection }: { insights: CollectionInsigh
   const thin = thinnestSeason(insights.seasons);
   const gaps = seasonGapSentence(insights.season_gaps);
   const pairs = (insights.redundancy_pairs ?? []).slice(0, 2);
-  const costs = insights.priced_items > 0 ? (insights.cost_per_wear ?? []).filter((entry) => entry.cost_per_wear) : [];
 
   return (
     <PageScene accord={lead} tall>
@@ -177,28 +177,7 @@ export function TasteView({ insights, collection }: { insights: CollectionInsigh
         </div>
       ) : null}
 
-      {!noWears && costs.length > 0 ? (
-        <section className={styles.section} aria-labelledby="cost">
-          <div className={styles.sectionHead}><h2 id="cost" className={styles.subhead}>Cost per wear</h2><span className={styles.caption}>Priced bottles only</span></div>
-          <div className={styles.costs}>
-            {costs.slice(0, 6).map((entry) => {
-              const item = items.get(entry.fragrance_id);
-              const price = money(item?.purchase_price);
-              return (
-                <FragranceRow
-                  key={entry.collection_item_id}
-                  className={styles.costRow}
-                  fragrance={item ? plateFragrance(item.fragrance) : { id: entry.fragrance_id, name: entry.fragrance_name, brand: entry.brand_name, imageUrl: null }}
-                  accord={item ? accordFor(item.fragrance) : accordFromLabel(null)}
-                  caption={[price, `${entry.wear_count} ${entry.wear_count === 1 ? "wear" : "wears"}`].filter(Boolean).join(" · ")}
-                  href={`/collection/${entry.fragrance_id}`}
-                  trailing={<span className="at-tabular">{money(entry.cost_per_wear)} a wear</span>}
-                />
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+      {insights.costs?.entries.length ? <Costs costs={insights.costs} items={items} /> : null}
 
       <Sheet open={sheetSegment !== null} onOpenChange={(open) => { if (!open) setAccordSheet(null); }} title={sheetSegment ? `${sheetSegment.label} on your shelf` : "Accord"}>
         {sheetItems.length > 0 ? (
