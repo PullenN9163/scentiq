@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from scentiq_api.agent.evidence import Shortened, total_of
 from scentiq_api.repositories import (
     CollectionRepository,
     DiscoveryRepository,
@@ -337,7 +338,7 @@ class AgentTools:
             and len(result) > 1
             and len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS
         ):
-            result = result[: len(result) * 9 // 10]
+            result = Shortened(result[: len(result) * 9 // 10], total_of(result))
         if len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS:
             raise ToolRejected("Tool output too large")
         return result

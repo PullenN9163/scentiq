@@ -418,7 +418,8 @@ def test_evidence_is_compact_and_valid() -> None:
     text = evidence(rows)
     assert len(text) <= MAX_EVIDENCE_CHARS
     parsed = json.loads(text)
-    assert parsed[0]["fragrance"]["brand"] == "House"
+    assert parsed["total"] == 60 and parsed["showing_first"] == len(parsed["rows"]) < 60
+    assert parsed["rows"][0]["fragrance"]["brand"] == "House"
     assert "image_url" not in text
 
 

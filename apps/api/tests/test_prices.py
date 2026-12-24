@@ -188,6 +188,26 @@ def test_an_unstated_cost_still_counts_toward_the_limit(session: Session) -> Non
     assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == SEARCH_MICROUSD
 
 
+@pytest.mark.parametrize(
+    ("error", "charged"),
+    [("search_refused_40200", 0), ("search_unavailable", SEARCH_MICROUSD)],
+)
+def test_only_a_clear_refusal_gives_the_money_back(
+    session: Session, error: str, charged: int
+) -> None:
+    scent(session, "Amber")
+    search = FakeSearch()
+
+    def fail() -> None:
+        raise ShoppingSearchError(error)
+
+    search.on_post = fail
+    with pytest.raises(ShoppingSearchError):
+        service(session, search).request(10)
+    session.expire_all()
+    assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == charged
+
+
 def test_paid_searches_are_collected_when_a_later_batch_fails(session: Session) -> None:
     for index in range(150):
         scent(session, f"Scent{index}")

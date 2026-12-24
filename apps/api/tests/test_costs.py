@@ -54,7 +54,7 @@ def test_costs_keep_real_and_estimated_prices_apart(session: Session) -> None:
 
     own(woody, 100, "100", left=50)
     own(fresh, 50, left=50)
-    own(gift, 50, "0")
+    own(gift, 50, "0", left=25)
     own(rare, 100)
     own(wished, 100, "999", status="wishlist")
 
@@ -80,6 +80,7 @@ def test_costs_keep_real_and_estimated_prices_apart(session: Session) -> None:
         ("Gift", "0.00", False, None),
         ("Rare", None, False, None),
     ]
+    assert [one.value_left for one in costs.entries] == ["200.00", "70.00", None, None]
 
 
 def test_an_empty_shelf_has_costs_of_nothing(session: Session) -> None:

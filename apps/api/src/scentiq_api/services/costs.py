@@ -78,7 +78,8 @@ def analyze_costs(
             estimated.append(cost)
         if offer is not None:
             today.append(offer.price)
-        worth = offer.price if offer is not None else cost
+        # A gift cost nothing, which says nothing about what it is worth.
+        worth = offer.price if offer is not None else cost or None
         remaining = None
         if worth is not None and size and item.remaining_ml is not None:
             remaining = worth * min(item.remaining_ml / size, Decimal(1))

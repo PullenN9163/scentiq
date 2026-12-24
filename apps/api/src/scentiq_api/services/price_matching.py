@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from statistics import median
 
 from scentiq_api.catalog_import.normalize import (
@@ -128,6 +129,7 @@ _OUTRIGHT = (
 # A year in a name is an edition, as in "Dior Homme 2020", or the name itself, as in "1740".
 _YEAR = re.compile(r"\b(?:17|18|19|20)\d{2}\b")
 _USED = re.compile(r"(?<!never )(?<!not )(?<!un)\bused\b|\bpre\s*-?\s*owned\b|\brefurbished\b")
+_LOOSE = {"cologne": "Cologne", "extrait": "Parfum", "parfum": "Parfum"}
 _ARTICLES = {"l", "la", "le", "les"}
 _FOR_MEN, _FOR_WOMEN = _MEN - {"pour"}, _WOMEN - {"pour"}
 
@@ -169,6 +171,8 @@ class Wanted:
     # Of the house's other entries by the same name.
     other_strengths: frozenset[str] = frozenset()
     other_genders: frozenset[str] = frozenset()
+    # The `strength_words` in those entries' names.
+    other_words: frozenset[str] = frozenset()
     # `key_of` everything else from the house.
     other_names: frozenset[str] = frozenset()
 
@@ -218,15 +222,15 @@ def _bottle_size(value: Decimal, rounding: Decimal) -> Decimal:
 
 def _sizes(
     pattern: re.Pattern[str], text: str, unit: Decimal, rounding: Decimal = _ROUNDING
-) -> set[Decimal]:
-    found = set()
+) -> list[Decimal]:
+    found = []
     for match in pattern.findall(text):
         try:
             value = Decimal(match.replace(",", ".")) * unit
         except InvalidOperation:
             continue
         if value > 0:
-            found.add(_bottle_size(value, rounding))
+            found.append(_bottle_size(value, rounding))
     return found
 
 
@@ -236,9 +240,10 @@ def size_of(title: str) -> Decimal | None:
     metric = _sizes(_MILLILITRES, text, Decimal(1), _METRIC_ROUNDING)
     imperial = _sizes(_OUNCES, text, _ML_PER_OUNCE)
     if len(metric) > 1 or len(imperial) > 1:
+        # Also when both are alike: "50ml + 50ml" is two bottles.
         return None
     if metric and imperial:
-        ml, ounces = next(iter(metric)), next(iter(imperial))
+        ml, ounces = metric[0], imperial[0]
         return ml if abs(ml - ounces) <= ml * Decimal("0.12") else None
     return next(iter(metric or imperial), None)
 
@@ -283,6 +288,11 @@ def _loose_words(name: str) -> list[str]:
     return text.split()
 
 
+def strength_words(name: str) -> frozenset[str]:
+    """Strengths that are part of a name, as in "Allure Homme Sport Cologne", an eau de toilette."""
+    return frozenset(_LOOSE.keys() & _loose_words(name))
+
+
 def gender_of(gender: str | None, name: str) -> str | None:
     """Who it is for, from its name when the catalog does not say."""
     return gender or normalize_gender(" ".join(re.findall(r"\bfor (?:women|men)\b", fold(name))))
@@ -309,19 +319,38 @@ def _telling(name: str) -> Counter[str]:
     return Counter(word for word in words if word not in _SMALL_WORDS) or Counter(words)
 
 
-def _names_another(wanted: Wanted, own: Counter[str], house: set[str], title: list[str]) -> bool:
+@dataclass(frozen=True)
+class _Prepared:
+    """What every listing is compared with, worked out once."""
+
+    wanted: Wanted
+    # The words that say which fragrance it is, counted. None for "Eau de Parfum".
+    own: Counter[str]
+    key: str
+    # The same for everything else from the house.
+    others: tuple[tuple[str, Counter[str]], ...]
+
+
+@lru_cache(maxsize=256)
+def _prepared(wanted: Wanted) -> _Prepared:
+    wanted = replace(wanted, name=_plain(wanted.name))
+    key = key_of(wanted.name, wanted.house)
+    others = {_plain(name) for name in wanted.other_names}
+    return _Prepared(wanted, _telling(key), key, tuple((name, _telling(name)) for name in others))
+
+
+def _names_another(ready: _Prepared, house: set[str], title: list[str]) -> bool:
     """Whether the title fits another fragrance from the house better, such as "Hugo The Scent"."""
     written, text = Counter(title), f" {' '.join(title)} "
+    own, name = ready.own, ready.key
     everyday = not set(own) - house - _SHOP_WORDS - _MEN - _WOMEN
-    name = key_of(wanted.name, wanted.house)
     fit = len(name) if f" {name} " in text else 0
 
     def repeated(words: set[str]) -> bool:
         return all(written[word] > 1 for word in words)
 
-    for key in wanted.other_names:
-        other = _telling(key)
-        if other - written:
+    for key, other in ready.others:
+        if any(written[word] < count for word, count in other.items()):
             continue
         # "Noir de Noir" is not "Noir".
         if any(0 < own[word] < count for word, count in other.items()):
@@ -349,11 +378,8 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
 
     title = _plain(listing.title)
-    wanted = replace(
-        wanted,
-        name=_plain(wanted.name),
-        other_names=frozenset(_plain(name) for name in wanted.other_names),
-    )
+    ready = _prepared(wanted)
+    wanted, own = ready.wanted, ready.own
     kind = _KINDS.get(wanted.strength or "")
     if kind is not None:
         title, count = kind.subn(" ", title)
@@ -383,19 +409,27 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
     if stated and (stated != {strength} if strength else stated <= wanted.other_strengths):
         return None
+    inside, loose = strength_words(wanted.name) - house, strength_words(title) - house
+    if any(word not in loose and _LOOSE[word] not in stated for word in inside):
+        return None
+    if loose & (wanted.other_words - inside):
+        # "Allure Homme Sport" is not "Allure Homme Sport Cologne".
+        return None
+    if not stated and kind is None and any(found.search(wanted.name) for found, _ in _OUTRIGHT):
+        # "Sauvage Eau de Parfum" is named apart from a plain "Sauvage".
+        return None
     # Without the strength, whose "Eau" would otherwise make "Sauvage" an "Eau Sauvage".
     spelled = without_concentrations(fold(bare)).split()
     written, words = Counter(spelled), set(spelled)
     years = set(_YEAR.findall(fold(wanted.name)))
-    key = key_of(wanted.name, wanted.house)
-    own, named = _telling(key), set(_telling(key)) or _words(wanted.name)
+    named = set(own) or _words(wanted.name)
     if own:
         # The house's own words count for the name only when they are there twice.
         spare = 1 if named <= house else 0
         if any(written[word] < count + spare for word, count in own.items()):
             return None
         # "Le Male Le Parfum" is not "Le Male".
-        articles = Counter(word for word in key.split() if word in _ARTICLES)
+        articles = Counter(word for word in ready.key.split() if word in _ARTICLES)
         if any(written[word] > articles[word] + (word in house) for word in _ARTICLES):
             return None
     elif not named or not named <= all_words:
@@ -405,7 +439,7 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
     if not _gender_agrees(wanted, all_words - set(own) - house):
         return None
-    if _names_another(wanted, own, house, spelled):
+    if _names_another(ready, house, spelled):
         return None
     allowed = _SHOP_WORDS | house | years | _MEN | _WOMEN
     if wanted.release_year:

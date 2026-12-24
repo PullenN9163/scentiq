@@ -36,6 +36,18 @@ _NOISE = {
 }
 
 
+class Shortened(list[Any]):
+    """The first of a list that was too long to send, which remembers how long it was."""
+
+    def __init__(self, rows: list[Any], total: int) -> None:
+        super().__init__(rows)
+        self.total = total
+
+
+def total_of(rows: list[Any]) -> int:
+    return rows.total if isinstance(rows, Shortened) else len(rows)
+
+
 def _compact(value: Any, items: int) -> Any:
     if isinstance(value, dict):
         brand = value.get("brand")
@@ -60,7 +72,11 @@ def _compact(value: Any, items: int) -> Any:
 def evidence(result: Any) -> str:
     """The result as short JSON. Long lists are cut further until it fits."""
     for items in (30, 20, 12, 8, 5, 3):
-        text = json.dumps(_compact(result, items), ensure_ascii=False, separators=(",", ":"))
+        body = _compact(result, items)
+        if isinstance(result, list) and total_of(result) > len(body):
+            # Without this, part of a shelf reads as all of it.
+            body = {"total": total_of(result), "showing_first": len(body), "rows": body}
+        text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         if len(text) <= MAX_EVIDENCE_CHARS:
             return text
     return text[:MAX_EVIDENCE_CHARS]
@@ -113,8 +129,9 @@ def _sentence(text: str) -> str:
 def detail(name: str, result: Any) -> str | None:
     """A few words on what a tool found, for the "what I checked" trail."""
     rows = _rows(result)
+    found_rows = total_of(result) if isinstance(result, Shortened) else len(rows)
     if name in {"get_collection", "search_catalog"}:
-        return _count(len(rows), "fragrance") if rows else "Nothing found"
+        return _count(found_rows, "fragrance") if rows else "Nothing found"
     if name in {"get_today_recommendations", "preview_recommendation"}:
         context = (_picks(result) or [{}])[0].get("context") or {}
         facts = [context.get("condition"), context.get("occasion")]
@@ -125,13 +142,13 @@ def detail(name: str, result: Any) -> str | None:
         owned = _count(int(result.get("owned_items") or 0), "bottle")
         return f"{owned}, {_count(int(result.get('total_wears') or 0), 'wear')}"
     if name == "get_recent_wears":
-        return _count(len(rows), "wear")
+        return _count(found_rows, "wear")
     if name == "get_neglected_fragrances":
-        return _count(len(rows), "bottle")
+        return _count(found_rows, "bottle")
     if name in {"get_layering_suggestions", "evaluate_layering_stack"}:
-        return _count(len(rows) if rows else 1 if isinstance(result, dict) else 0, "blend")
+        return _count(found_rows if rows else 1 if isinstance(result, dict) else 0, "blend")
     if name == "get_discover_recommendations":
-        return _count(len(rows), "suggestion")
+        return _count(found_rows, "suggestion")
     if name == "get_fragrance_detail" and isinstance(result, dict):
         found = result.get("name")
         return found if isinstance(found, str) else None
@@ -254,7 +271,7 @@ def narrate(name: str, result: Any) -> str:
         return text
     if name == "get_collection":
         return (
-            f"Here are {_count(len(rows), 'bottle')} from your shelf."
+            f"Here are {_count(total_of(result), 'bottle')} from your shelf."
             if rows
             else ("Your shelf is empty. Add your first bottle in Collection.")
         )

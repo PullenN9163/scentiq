@@ -323,6 +323,7 @@ def test_a_shelf_too_long_to_read_whole_is_cut_short(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from scentiq_api.agent import tools
+    from scentiq_api.agent.evidence import detail, evidence
 
     user = make_user(session, email="long-agent@example.com")
     brand = make_brand(session, name="House")
@@ -332,6 +333,10 @@ def test_a_shelf_too_long_to_read_whole_is_cut_short(
     monkeypatch.setattr(tools, "MAX_TOOL_OUTPUT_CHARS", 5000)
     found = tools.AgentTools(session, user.id).execute("get_collection", "{}")
     assert 1 < len(found) < 12
+    # Neither the model nor the member may take part of it for all of it.
+    seen = json.loads(evidence(found))
+    assert (seen["total"], seen["showing_first"]) == (12, len(seen["rows"]))
+    assert detail("get_collection", found) == "12 fragrances"
 
 
 def test_six_owned_fragrances_week_tool_and_fallback_fit_payload_budget(session: Session) -> None:

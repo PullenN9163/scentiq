@@ -33,6 +33,8 @@ def listing(title: str, price: str = "120", shop: str = "FragranceNet", **more: 
         ("Sauvage 29.6 ml", 30),
         ("Sauvage", None),
         ("Sauvage 100 ml and 10 ml", None),
+        ("Sauvage 50ml + 50ml", None),
+        ("Sauvage 1.7 oz and 1.7 oz", None),
         ("Sauvage 100 ml 1.7 oz", None),
         ("Sauvage 100000 ml 3.4 oz", None),
     ],
@@ -243,6 +245,26 @@ def test_the_strength_is_the_one_the_title_states_outright() -> None:
     assert match(russe, listing("Parfum d'Empire Ambre Russe 100ml")) is not None
     sacre = Wanted("Caron", "Parfum Sacre", "Eau de Parfum", gender="female")
     assert match(sacre, listing("Caron Parfum Sacre 100ml")) is not None
+
+
+def test_a_strength_inside_a_name_tells_it_apart() -> None:
+    sport = Wanted(
+        "Chanel",
+        "Allure Homme Sport",
+        "Eau de Toilette",
+        gender="male",
+        other_strengths=frozenset({"Eau de Toilette"}),
+        other_words=frozenset({"cologne"}),
+    )
+    cologne = replace(sport, name="Allure Homme Sport Cologne", other_words=frozenset())
+    plain = listing("Chanel Allure Homme Sport Eau de Toilette 100ml")
+    named = listing("Chanel Allure Homme Sport Cologne Eau de Toilette 100ml")
+    assert match(sport, plain) is not None and match(sport, named) is None
+    assert match(cologne, named) is not None and match(cologne, plain) is None
+    # One named after its strength is not whatever has only the rest of its name.
+    sauvage = Wanted("Dior", "Sauvage Eau de Parfum", gender="male")
+    assert match(sauvage, listing("Dior Sauvage 100ml")) is None
+    assert match(sauvage, listing("Dior Sauvage EDP 100ml")) is not None
 
 
 def test_eau_de_cologne_is_a_strength_but_cologne_is_not() -> None:

@@ -43,6 +43,7 @@ from scentiq_api.services.price_matching import (
     gender_of,
     key_of,
     strength_of,
+    strength_words,
 )
 
 logger = logging.getLogger("scentiq_api.diagnostic")
@@ -177,7 +178,14 @@ class PriceService:
             # adds its row too, and losing that race would lose the searches.
             self._add_checks(order)
             # If this fails the money may be spent, so the reservation stands.
-            result = self.search.post([wanted[fragrance_id].query for fragrance_id in order])
+            try:
+                result = self.search.post([wanted[fragrance_id].query for fragrance_id in order])
+            except ShoppingSearchError as error:
+                if str(error).startswith("search_refused_4"):
+                    # An answer that nothing was taken, such as an account without credit.
+                    self._charge(month, -reserved)
+                    self.session.commit()
+                raise
             now, turned_away = self._clock(), 0
             for place, (fragrance_id, task_id) in enumerate(
                 zip(order, result.task_ids, strict=True)
@@ -271,7 +279,9 @@ class PriceService:
             )
         ).all()
         names = {item.brand_id: item.brand.name for item in items}
-        siblings: defaultdict[tuple[UUID, str], set[tuple[UUID, str | None, str | None]]]
+        siblings: defaultdict[
+            tuple[UUID, str], set[tuple[UUID, str | None, str | None, frozenset[str]]]
+        ]
         siblings = defaultdict(set)
         house_names: defaultdict[UUID, set[str]] = defaultdict(set)
         for row in self.session.execute(
@@ -285,7 +295,9 @@ class PriceService:
         ):
             strength = strength_of(row.concentration) or strength_of(row.name)
             key = key_of(row.name, names[row.brand_id])
-            siblings[row.brand_id, key].add((row.id, strength, gender_of(row.gender, row.name)))
+            siblings[row.brand_id, key].add(
+                (row.id, strength, gender_of(row.gender, row.name), strength_words(row.name))
+            )
             if key:
                 house_names[row.brand_id].add(key)
         keys = {item.id: key_of(item.name, item.brand.name) for item in items}
@@ -303,11 +315,12 @@ class PriceService:
                 gender=item.gender,
                 release_year=item.release_year,
                 other_strengths=frozenset(
-                    strength for _, strength, _ in others[item.id] if strength is not None
+                    strength for _, strength, _, _ in others[item.id] if strength is not None
                 ),
                 other_genders=frozenset(
-                    gender for _, _, gender in others[item.id] if gender is not None
+                    gender for _, _, gender, _ in others[item.id] if gender is not None
                 ),
+                other_words=frozenset[str]().union(*(words for *_, words in others[item.id])),
                 other_names=frozenset(house_names[item.brand_id] - {keys[item.id]}),
             )
             for item in items
