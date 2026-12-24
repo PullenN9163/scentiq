@@ -25,6 +25,12 @@ def listing(title: str, price: str = "120", shop: str = "FragranceNet", **more: 
         ("Sauvage 6.8 Ounces", 200),
         ("Sauvage .33 oz", 10),
         ("Sauvage 7,5 ml", 7.5),
+        ("Sauvage 95ml", 95),
+        ("Sauvage 105ml", 105),
+        ("Sauvage 240 ml", 240),
+        ("Sauvage 3.2 oz / 95 ml", 95),
+        ("Sauvage 98 ml", 100),
+        ("Sauvage 29.6 ml", 30),
         ("Sauvage", None),
         ("Sauvage 100 ml and 10 ml", None),
         ("Sauvage 100 ml 1.7 oz", None),
@@ -150,6 +156,13 @@ def test_names_made_of_the_same_words_are_told_apart() -> None:
     ):
         assert match(one, listing(title))
         assert match(other, listing(title)) is None
+
+
+def test_a_name_in_another_alphabet_is_never_guessed() -> None:
+    oud = Wanted("Ajmal", "عود", "Eau de Parfum")
+    assert match(oud, listing("Ajmal Eau de Parfum 100ml")) is None
+    assert not oud.recognizable
+    assert match(Wanted("Новая Заря", "Only You"), listing("Only You 100ml")) is None
 
 
 def test_a_year_in_a_name_must_be_in_the_title() -> None:

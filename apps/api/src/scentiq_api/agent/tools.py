@@ -331,6 +331,13 @@ class AgentTools:
         if name in {"get_week_plan", "get_today_recommendations", "preview_recommendation"}:
             raw = compact_wear_result(name, raw)
         result = minimized(raw)
+        # The first of a long list say more than a refusal would.
+        while (
+            isinstance(result, list)
+            and len(result) > 1
+            and len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS
+        ):
+            result = result[: len(result) * 9 // 10]
         if len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS:
             raise ToolRejected("Tool output too large")
         return result

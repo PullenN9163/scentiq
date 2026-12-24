@@ -158,6 +158,14 @@ class PriceService:
         posted = 0
         for ids in batched(self.due(limit) if limit > 0 else [], MAX_SEARCHES, strict=False):
             wanted = self._wanted(ids)
+            for fragrance_id, item in list(wanted.items()):
+                if not item.recognizable:
+                    # Nothing found could count, so it is not worth paying for.
+                    self._check(fragrance_id).tried_at = self._clock()
+                    del wanted[fragrance_id]
+            if not wanted:
+                self.session.commit()
+                continue
             affordable = max(0, self._ceiling - self._spent()) // SEARCH_MICROUSD
             order = [fragrance_id for fragrance_id in ids if fragrance_id in wanted][:affordable]
             reserved = len(order) * SEARCH_MICROUSD
@@ -463,15 +471,21 @@ def shop_photos(session: Session) -> Iterator[dict[str, str]]:
             }
 
 
-def prices_are_old(checked_at: datetime | None) -> bool:
-    if checked_at is None:
+def prices_are_old(seen: datetime | None, now: datetime | None = None) -> bool:
+    if seen is None:
         return True
-    return checked_at.replace(tzinfo=checked_at.tzinfo or UTC) < datetime.now(UTC) - PRICE_AGE
+    return seen.replace(tzinfo=seen.tzinfo or UTC) < (now or datetime.now(UTC)) - PRICE_AGE
 
 
 def want_prices(session: Session, fragrance_id: UUID, *, now: datetime | None = None) -> bool:
     """Ask for newer prices for a shared fragrance a member opened, when the known ones are old."""
     now = now or datetime.now(UTC)
+    check = session.get(FragrancePriceCheck, fragrance_id)
+    if check is not None and (
+        check.wanted_at or check.task_id or not prices_are_old(check.tried_at, now)
+    ):
+        # Most views change nothing, so they should write nothing.
+        return False
     insert = sqlite_insert if session.get_bind().dialect.name == "sqlite" else pg_insert
     statement = insert(FragrancePriceCheck).values(fragrance_id=fragrance_id, wanted_at=now)
     changed = session.execute(

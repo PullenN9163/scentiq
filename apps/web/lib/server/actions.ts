@@ -78,6 +78,9 @@ const optionalText = z
   .trim()
   .transform((value) => (value === "" ? null : value));
 
+/** "1.120" is $1,120 to some and $1.12 to others, and the API would quietly take the second. */
+const optionalAmount = optionalText.refine((value) => value === null || !/\.\d{3,}$/.test(value), "Use at most two decimals, such as 1120 or 129.50");
+
 const optionalNumber = z
   .string()
   .trim()
@@ -234,7 +237,7 @@ const addToCollectionSchema = z.object({
   status: z.enum(["owned", "wishlist", "finished", "sold"]),
   bottle_size_ml: optionalNumber,
   remaining_ml: optionalNumber,
-  purchase_price: optionalText,
+  purchase_price: optionalAmount,
   purchase_date: optionalText,
   user_rating: optionalNumber,
 });
@@ -333,7 +336,7 @@ const updateCollectionSchema = z.object({
   status: z.enum(["owned", "wishlist", "finished", "sold"]).optional(),
   bottle_size_ml: optionalNumber.optional(),
   remaining_ml: optionalNumber,
-  purchase_price: optionalText,
+  purchase_price: optionalAmount,
   user_rating: optionalNumber,
 });
 

@@ -319,6 +319,21 @@ def test_a_fragrance_sold_by_many_shops_still_fits_the_payload(session: Session)
     assert "offers" not in detail
 
 
+def test_a_shelf_too_long_to_read_whole_is_cut_short(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scentiq_api.agent import tools
+
+    user = make_user(session, email="long-agent@example.com")
+    brand = make_brand(session, name="House")
+    for index in range(12):
+        scent = make_fragrance(session, brand=brand, name=f"Amber {index}")
+        make_collection_item(session, user=user, fragrance=scent)
+    monkeypatch.setattr(tools, "MAX_TOOL_OUTPUT_CHARS", 5000)
+    found = tools.AgentTools(session, user.id).execute("get_collection", "{}")
+    assert 1 < len(found) < 12
+
+
 def test_six_owned_fragrances_week_tool_and_fallback_fit_payload_budget(session: Session) -> None:
     from scentiq_api.agent.tools import AgentTools
     from scentiq_api.schemas.wear_recommendations import WearRecommendationResponse

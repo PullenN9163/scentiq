@@ -225,6 +225,16 @@ def test_a_service_that_does_not_answer_is_left_alone(session: Session) -> None:
     assert prices.collect()["checked"] == 150
 
 
+def test_a_name_no_title_could_match_is_not_searched_for(session: Session) -> None:
+    scent(session, "عود")
+    known = scent(session, "Amber")
+    search = FakeSearch()
+    prices = service(session, search)
+    assert prices.request(10) == 1
+    assert search.posted == [f"House Amber {known.name} Eau de Parfum"]
+    assert prices.due(10) == []
+
+
 def test_nothing_is_spent_until_a_budget_is_set(session: Session) -> None:
     scent(session, "Amber")
     search = FakeSearch()

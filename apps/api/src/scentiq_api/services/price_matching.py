@@ -34,11 +34,14 @@ _BOTTLE_SIZES = tuple(
     Decimal(size) / 10
     for size in (
         *(50, 60, 70, 75, 80, 90, 100, 120, 140, 150, 180, 200, 250, 300, 350, 400, 500, 600),
-        *(650, 700, 750, 800, 900, 1000, 1100, 1200, 1250, 1500, 1750, 1800, 2000, 2200, 2500),
+        *(650, 700, 750, 800, 900, 950, 1000, 1100, 1200, 1250, 1500, 1750, 1800, 2000, 2200),
+        *(2400, 2500),
         *(3000, 4000, 5000, 10000),
     )
 )
 _ROUNDING = Decimal("0.06")
+# Millilitres are printed on the bottle. Only a converted "98 ml" or "29.6 ml" is a rounder size.
+_METRIC_ROUNDING = Decimal("0.035")
 
 _MILLILITRES = re.compile(r"(\d+(?:[.,]\d+)?)\s*-?\s*(?:ml|mls|millilit(?:er|re)s?)\b")
 _OUNCES = re.compile(r"(\d*[.,]?\d+)\s*-?\s*(?:fl\.?|fluid)?\s*-?\s*(?:oz|ounces?)\b")
@@ -162,6 +165,11 @@ class Wanted:
         return strength_of(self.concentration) or strength_of(self.name)
 
     @property
+    def recognizable(self) -> bool:
+        """Whether a title could be told to be about it. Not when it is in another alphabet."""
+        return bool(fold(self.house) and fold(self.name))
+
+    @property
     def query(self) -> str:
         """What to type into a shopping search."""
         # Whole words, since "Avon" is not named by "Savon Blanc".
@@ -183,14 +191,16 @@ def _plain(text: str) -> str:
     return "".join(char for char in normalized if not unicodedata.combining(char)).casefold()
 
 
-def _bottle_size(value: Decimal) -> Decimal:
+def _bottle_size(value: Decimal, rounding: Decimal) -> Decimal:
     if value > _LARGEST_BOTTLE_ML:
         return value
     nearest = min(_BOTTLE_SIZES, key=lambda size: abs(size - value))
-    return nearest if abs(nearest - value) <= nearest * _ROUNDING else value.quantize(Decimal("1"))
+    return nearest if abs(nearest - value) <= nearest * rounding else value.quantize(Decimal("1"))
 
 
-def _sizes(pattern: re.Pattern[str], text: str, unit: Decimal) -> set[Decimal]:
+def _sizes(
+    pattern: re.Pattern[str], text: str, unit: Decimal, rounding: Decimal = _ROUNDING
+) -> set[Decimal]:
     found = set()
     for match in pattern.findall(text):
         try:
@@ -198,14 +208,14 @@ def _sizes(pattern: re.Pattern[str], text: str, unit: Decimal) -> set[Decimal]:
         except InvalidOperation:
             continue
         if value > 0:
-            found.add(_bottle_size(value))
+            found.add(_bottle_size(value, rounding))
     return found
 
 
 def size_of(title: str) -> Decimal | None:
     """The bottle size a title states, in ml. None when it states none, or more than one."""
     text = _plain(title)
-    metric = _sizes(_MILLILITRES, text, Decimal(1))
+    metric = _sizes(_MILLILITRES, text, Decimal(1), _METRIC_ROUNDING)
     imperial = _sizes(_OUNCES, text, _ML_PER_OUNCE)
     if len(metric) > 1 or len(imperial) > 1:
         return None
@@ -226,7 +236,7 @@ def _house_words(house: str, title: set[str]) -> set[str] | None:
         {word for word in name.split() if word not in _SMALL_WORDS} or set(name.split())
         for name in {own}.union(*(group for group in _SAME_HOUSE if own in group))
     ]
-    return set().union(*names) if any(name <= title for name in names) else None
+    return set().union(*names) if any(name and name <= title for name in names) else None
 
 
 def _stated(wanted: Wanted, title: str, house: set[str]) -> set[str]:
@@ -355,7 +365,7 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         articles = Counter(word for word in key.split() if word in _ARTICLES)
         if any(written[word] > articles[word] + (word in house) for word in _ARTICLES):
             return None
-    elif not named <= all_words:
+    elif not named or not named <= all_words:
         # Some are called nothing but their strength.
         return None
     if not years <= all_words:
