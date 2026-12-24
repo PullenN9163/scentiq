@@ -330,6 +330,9 @@ def test_a_shelf_too_long_to_read_whole_is_cut_short(
     for index in range(12):
         scent = make_fragrance(session, brand=brand, name=f"Amber {index}")
         make_collection_item(session, user=user, fragrance=scent)
+    few = tools.AgentTools(session, user.id).execute("get_collection", '{"limit": 3}')
+    seen = json.loads(evidence(few))
+    assert (seen["total"], seen["showing_first"]) == (12, 3)
     monkeypatch.setattr(tools, "MAX_TOOL_OUTPUT_CHARS", 5000)
     found = tools.AgentTools(session, user.id).execute("get_collection", "{}")
     assert 1 < len(found) < 12

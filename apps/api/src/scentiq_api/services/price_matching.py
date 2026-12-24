@@ -130,6 +130,8 @@ _OUTRIGHT = (
 _YEAR = re.compile(r"\b(?:17|18|19|20)\d{2}\b")
 _USED = re.compile(r"(?<!never )(?<!not )(?<!un)\bused\b|\bpre\s*-?\s*owned\b|\brefurbished\b")
 _LOOSE = {"cologne": "Cologne", "extrait": "Parfum", "parfum": "Parfum"}
+# "J'adore", which shops also write "Jadore".
+_ELIDED = re.compile(r"\w+(?:['\u2019]\w+)+")
 _ARTICLES = {"l", "la", "le", "les"}
 _FOR_MEN, _FOR_WOMEN = _MEN - {"pour"}, _WOMEN - {"pour"}
 
@@ -168,8 +170,10 @@ class Wanted:
     concentration: str | None = None
     gender: str | None = None
     release_year: int | None = None
-    # Of the house's other entries by the same name.
-    other_strengths: frozenset[str] = frozenset()
+    # The line it belongs to, as in "Replica" or "Private Blend", which shops often add.
+    line: str | None = None
+    # Of the house's other entries by the same name. None is one whose strength is not known.
+    other_strengths: frozenset[str | None] = frozenset()
     other_genders: frozenset[str] = frozenset()
     # The `strength_words` in those entries' names.
     other_words: frozenset[str] = frozenset()
@@ -329,6 +333,8 @@ class _Prepared:
     key: str
     # The same for everything else from the house.
     others: tuple[tuple[str, Counter[str]], ...]
+    # Its words with an apostrophe, each beside a pattern for how shops write it without.
+    elided: tuple[tuple[re.Pattern[str], str], ...]
 
 
 @lru_cache(maxsize=256)
@@ -336,7 +342,16 @@ def _prepared(wanted: Wanted) -> _Prepared:
     wanted = replace(wanted, name=_plain(wanted.name))
     key = key_of(wanted.name, wanted.house)
     others = {_plain(name) for name in wanted.other_names}
-    return _Prepared(wanted, _telling(key), key, tuple((name, _telling(name)) for name in others))
+    return _Prepared(
+        wanted,
+        _telling(key),
+        key,
+        tuple((name, _telling(name)) for name in others),
+        tuple(
+            (re.compile(rf"\b{re.sub(r'\W', '', word)}\b"), word)
+            for word in set(_ELIDED.findall(_plain(f"{wanted.house} {wanted.name}")))
+        ),
+    )
 
 
 def _names_another(ready: _Prepared, house: set[str], title: list[str]) -> bool:
@@ -380,6 +395,8 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     title = _plain(listing.title)
     ready = _prepared(wanted)
     wanted, own = ready.wanted, ready.own
+    for joined, word in ready.elided:
+        title = joined.sub(word, title)
     kind = _KINDS.get(wanted.strength or "")
     if kind is not None:
         title, count = kind.subn(" ", title)
@@ -405,7 +422,7 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     if kind is not None:
         if stated:
             return None
-    elif len(stated) > 1 or (not stated and wanted.other_strengths):
+    elif len(stated) > 1 or (not stated and wanted.other_strengths - {strength or None}):
         return None
     if stated and (stated != {strength} if strength else stated <= wanted.other_strengths):
         return None
@@ -442,6 +459,8 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     if _names_another(ready, house, spelled):
         return None
     allowed = _SHOP_WORDS | house | years | _MEN | _WOMEN
+    if wanted.line:
+        allowed = allowed | _words(wanted.line)
     if wanted.release_year:
         allowed = allowed | {str(wanted.release_year)}
     if words - named - allowed:

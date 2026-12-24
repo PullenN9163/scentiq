@@ -271,7 +271,7 @@ def narrate(name: str, result: Any) -> str:
         return text
     if name == "get_collection":
         return (
-            f"Here are {_count(total_of(result), 'bottle')} from your shelf."
+            f"I found {_count(total_of(result), 'bottle')} on your shelf."
             if rows
             else ("Your shelf is empty. Add your first bottle in Collection.")
         )

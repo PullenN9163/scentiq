@@ -274,6 +274,7 @@ class PriceService:
                     Fragrance.concentration,
                     Fragrance.gender,
                     Fragrance.release_year,
+                    Fragrance.product_line,
                 ),
                 joinedload(Fragrance.brand).load_only(Brand.name),
             )
@@ -314,9 +315,8 @@ class PriceService:
                 concentration=item.concentration,
                 gender=item.gender,
                 release_year=item.release_year,
-                other_strengths=frozenset(
-                    strength for _, strength, _, _ in others[item.id] if strength is not None
-                ),
+                line=item.product_line,
+                other_strengths=frozenset(strength for _, strength, _, _ in others[item.id]),
                 other_genders=frozenset(
                     gender for _, _, gender, _ in others[item.id] if gender is not None
                 ),

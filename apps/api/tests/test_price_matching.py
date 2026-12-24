@@ -225,6 +225,32 @@ def test_an_unstated_strength_counts_only_when_the_house_sells_just_one() -> Non
     assert match(with_cologne, listing(title)) is None
 
 
+def test_another_entry_of_unknown_strength_means_a_title_must_say() -> None:
+    eros = Wanted("Versace", "Eros", "Eau de Toilette", other_strengths=frozenset({None}))
+    assert match(eros, listing("Versace Eros 100ml Spray for Men")) is None
+    eros = replace(eros, gender="male")
+    assert match(eros, listing("Versace Eros 100ml Spray for Men")) is None
+    assert match(eros, listing("Versace Eros Eau de Toilette 100ml Spray for Men")) is not None
+    # Listed twice with nothing known of either, it is one fragrance as far as anyone can tell.
+    unknown = replace(eros, concentration=None)
+    assert match(unknown, listing("Versace Eros 100ml Spray for Men")) is not None
+
+
+def test_a_missing_apostrophe_changes_nothing() -> None:
+    jadore = Wanted("Dior", "J'adore", "Eau de Parfum", gender="female")
+    for title in ("Dior Jadore", "Dior J'adore", "Dior J\u2019adore"):
+        assert match(jadore, listing(f"{title} Eau de Parfum 3.4 oz")) is not None
+    bombshell = Wanted("Victoria's Secret", "Bombshell", "Eau de Parfum", gender="female")
+    assert match(bombshell, listing("Victorias Secret Bombshell Eau de Parfum 100ml")) is not None
+
+
+def test_a_title_may_name_the_line() -> None:
+    jazz = Wanted("Maison Margiela", "Jazz Club", "Eau de Toilette", line="Replica")
+    title = "Maison Margiela REPLICA Jazz Club Eau de Toilette 100 ml"
+    assert match(jazz, listing(title)) is not None
+    assert match(replace(jazz, line=None), listing(title)) is None
+
+
 def test_an_entry_without_a_strength_leaves_the_others_to_their_own_entries() -> None:
     sauvage = Wanted("Dior", "Sauvage", other_strengths=frozenset({"Eau de Parfum", "Parfum"}))
     assert match(sauvage, listing("Dior Sauvage Eau de Toilette 100ml")) is not None
