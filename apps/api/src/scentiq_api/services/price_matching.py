@@ -113,6 +113,7 @@ _OUTRIGHT = (
 # A year in a name is an edition, as in "Dior Homme 2020", or the name itself, as in "1740".
 _YEAR = re.compile(r"\b(?:17|18|19|20)\d{2}\b")
 _USED = re.compile(r"(?<!never )(?<!not )(?<!un)\bused\b|\bpre\s*-?\s*owned\b|\brefurbished\b")
+_ARTICLES = {"l", "la", "le", "les"}
 _FOR_MEN, _FOR_WOMEN = _MEN - {"pour"}, _WOMEN - {"pour"}
 
 
@@ -272,13 +273,39 @@ def _gender_agrees(wanted: Wanted, extra: set[str]) -> bool:
     return bool(said) or not wanted.other_genders - {gender}
 
 
-def _names_another(wanted: Wanted, named: set[str], house: set[str], title: set[str]) -> bool:
+def _telling(name: str) -> Counter[str]:
+    """The words of a `name_key` that say which fragrance it is, counted."""
+    words = name.split()
+    return Counter(word for word in words if word not in _SMALL_WORDS) or Counter(words)
+
+
+def _names_another(wanted: Wanted, own: Counter[str], house: set[str], title: list[str]) -> bool:
     """Whether the title fits another fragrance from the house better, such as "Hugo The Scent"."""
-    telling = named - house - _SHOP_WORDS - _MEN - _WOMEN
-    for name in wanted.other_names:
-        other = set(name.split())
-        other = other - _SMALL_WORDS or other
-        if other <= title and other - named - house and (named < other or not telling):
+    written, text = Counter(title), f" {' '.join(title)} "
+    everyday = not set(own) - house - _SHOP_WORDS - _MEN - _WOMEN
+    name = name_key(wanted.name, wanted.house)
+    fit = len(name) if f" {name} " in text else 0
+
+    def repeated(words: set[str]) -> bool:
+        return all(written[word] > 1 for word in words)
+
+    for key in wanted.other_names:
+        other = _telling(key)
+        if other - written:
+            continue
+        # "Noir de Noir" is not "Noir".
+        if any(0 < own[word] < count for word, count in other.items()):
+            return True
+        more, less = set(other) - set(own), set(own) - set(other)
+        if more - house:
+            if everyday or not less:
+                return True
+        elif not more and not less:
+            # "The Ginza" and "Ginza" differ in nothing else.
+            if f" {key} " in text and len(key) > fit:
+                return True
+        elif less <= house and repeated(more) and not (less and repeated(less)):
+            # Tommy Hilfiger sells "The Girl" and "Tommy Girl", told apart by a second "Tommy".
             return True
     return False
 
@@ -313,14 +340,29 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
     if stated and (stated != {strength} if strength else stated <= wanted.other_strengths):
         return None
-    named = _words(name_key(wanted.name, wanted.house)) - _SMALL_WORDS or _words(wanted.name)
-    words = _words(without_concentrations(fold(bare)))
+    # Without the strength, whose "Eau" would otherwise make "Sauvage" an "Eau Sauvage".
+    spelled = without_concentrations(fold(bare)).split()
+    written, words = Counter(spelled), set(spelled)
     years = set(_YEAR.findall(fold(wanted.name)))
-    if not named <= words | (all_words & named) or not years <= all_words:
+    key = name_key(wanted.name, wanted.house)
+    own, named = _telling(key), set(_telling(key)) or _words(wanted.name)
+    if own:
+        # The house's own words count for the name only when they are there twice.
+        spare = 1 if named <= house else 0
+        if any(written[word] < count + spare for word, count in own.items()):
+            return None
+        # "Le Male Le Parfum" is not "Le Male".
+        articles = Counter(word for word in key.split() if word in _ARTICLES)
+        if any(written[word] > articles[word] + (word in house) for word in _ARTICLES):
+            return None
+    elif not named <= all_words:
+        # Some are called nothing but their strength.
         return None
-    if not _gender_agrees(wanted, all_words - named - house):
+    if not years <= all_words:
         return None
-    if _names_another(wanted, named, house, all_words):
+    if not _gender_agrees(wanted, all_words - set(own) - house):
+        return None
+    if _names_another(wanted, own, house, spelled):
         return None
     allowed = _SHOP_WORDS | house | years | _MEN | _WOMEN
     if wanted.release_year:

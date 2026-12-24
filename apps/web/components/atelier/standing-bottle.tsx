@@ -40,7 +40,7 @@ export function StandingBottle({ fragrance, accord, size = 1, className }: { fra
     return (
       <span className={cn(styles.bottle, className)} style={place(CUTOUT_TALL, cutout.foot)} data-shows="cutout">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={cutout.src} ref={reportFailed(() => setFailed(cutout.src))} src={cutout.src} srcSet={cutout.srcSet} sizes="180px" alt="" width={375} height={500} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(cutout.src)} />
+        <img key={cutout.src} ref={reportFailed(() => setFailed(cutout.src))} src={cutout.src} srcSet={cutout.srcSet} referrerPolicy="no-referrer" sizes="180px" alt="" width={375} height={500} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(cutout.src)} />
       </span>
     );
   }

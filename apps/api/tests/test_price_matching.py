@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -101,6 +102,54 @@ def test_a_house_or_name_may_hold_a_word_that_is_otherwise_a_warning() -> None:
     assert match(musk, listing("The Body Shop White Musk Body Lotion 60ml")) is None
     works = Wanted("Bath & Body Works", "Champagne Toast", "Eau de Parfum")
     assert match(works, listing("Bath & Body Works Champagne Toast Eau de Parfum 50ml"))
+
+
+def test_the_eau_of_a_strength_is_no_part_of_a_name() -> None:
+    sauvage = replace(SAUVAGE, other_names=frozenset({"eau sauvage", "sauvage elixir"}))
+    assert match(sauvage, listing("Dior Sauvage Eau de Parfum 100ml"))
+    assert match(sauvage, listing("Dior Men's Sauvage Eau de Parfum Spray, 3.4 oz."))
+    assert match(sauvage, listing("Dior Eau Sauvage Eau de Parfum 100ml")) is None
+    toilette = "Eau de Toilette"
+    eau = Wanted("Dior", "Eau Sauvage", toilette, "male", other_names=frozenset({"sauvage"}))
+    assert match(eau, listing("Dior Eau Sauvage Eau de Toilette 100ml"))
+    assert match(eau, listing("Dior Sauvage Eau de Toilette 100ml")) is None
+    rochas = Wanted("Rochas", "Eau de Rochas", toilette)
+    assert match(rochas, listing("Rochas Eau de Rochas Eau de Toilette 100ml"))
+    assert match(rochas, listing("Rochas Femme Eau de Toilette 100ml")) is None
+    hermes = Wanted("Hermès", "Eau d'Hermes", toilette)
+    assert match(hermes, listing("Hermes Eau de Toilette 100ml")) is None
+    # Called by nothing but its strength.
+    assert match(Wanted("Chloé", "Chloé Eau de Parfum"), listing("Chloe Eau de Parfum 75ml"))
+
+
+def test_names_made_of_the_same_words_are_told_apart() -> None:
+    house = "Jean Paul Gaultier"
+    male = Wanted(house, "Le Male", other_names=frozenset({"le male le"}))
+    parfum = Wanted(house, "Le Male Le Parfum", "Parfum", other_names=frozenset({"le male"}))
+    assert match(male, listing(f"{house} Le Male Eau de Toilette 125ml"))
+    assert match(male, listing(f"{house} Le Male Le Parfum 125ml")) is None
+    assert match(parfum, listing(f"{house} Le Male Le Parfum 125ml"))
+    assert match(parfum, listing(f"{house} Le Male 125ml")) is None
+    assert match(Wanted("Tom Ford", "Noir de Noir"), listing("Tom Ford Noir 100ml")) is None
+    noir = Wanted("Tom Ford", "Noir", other_names=frozenset({"noir de noir"}))
+    assert match(noir, listing("Tom Ford Noir de Noir 100ml")) is None
+    ginza = Wanted("Shiseido", "Ginza", other_names=frozenset({"the ginza"}))
+    assert match(ginza, listing("Shiseido Ginza 50ml"))
+    assert match(ginza, listing("Shiseido The Ginza 50ml")) is None
+    hilton = Wanted("Paris Hilton", "Paris Hilton for Men", other_genders=frozenset({"female"}))
+    assert match(hilton, listing("Paris Hilton for Men 100ml"))
+    assert match(hilton, listing("Paris Hilton for Women 100ml")) is None
+    laura = Wanted("Laura Biagiotti", "Laura")
+    assert match(laura, listing("Laura by Laura Biagiotti 75ml"))
+    assert match(laura, listing("Laura Biagiotti 75ml")) is None
+    tommy = Wanted("Tommy Hilfiger", "Tommy Girl", other_names=frozenset({"the girl"}))
+    the = Wanted("Tommy Hilfiger", "The Girl", other_names=frozenset({"tommy girl"}))
+    for title, one, other in (
+        ("Tommy Girl by Tommy Hilfiger 100ml", tommy, the),
+        ("Tommy Hilfiger The Girl 100ml", the, tommy),
+    ):
+        assert match(one, listing(title))
+        assert match(other, listing(title)) is None
 
 
 def test_a_year_in_a_name_must_be_in_the_title() -> None:

@@ -77,6 +77,7 @@ export function Plate({
           className={styles.bottle}
           src={cutout.src}
           srcSet={cutout.srcSet}
+          referrerPolicy="no-referrer"
           sizes={fits}
           alt={alt}
           width={375}

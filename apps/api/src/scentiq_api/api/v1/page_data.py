@@ -1,11 +1,14 @@
+import logging
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from scentiq_api.auth import AuthenticatedUser, CurrentUserDependency
+from scentiq_api.logging import format_runtime_event
 from scentiq_api.repositories import (
     CollectionRepository,
     DiscoveryRepository,
@@ -39,6 +42,8 @@ from scentiq_api.services import (
     to_fragrance_summary,
 )
 from scentiq_api.services.prices import prices_are_old, want_prices
+
+logger = logging.getLogger("scentiq_api.diagnostic")
 
 
 def create_page_data_router(
@@ -157,8 +162,13 @@ def create_page_data_router(
             ),
         )
         if not detail.is_custom and prices_are_old(detail.prices_checked_at):
-            want_prices(session, fragrance_id)
-            session.commit()
+            try:
+                want_prices(session, fragrance_id)
+                session.commit()
+            except SQLAlchemyError:
+                # Newer prices can wait. The page has everything else.
+                session.rollback()
+                logger.warning(format_runtime_event("price_request_failed", "WARNING"))
         return page
 
     return router

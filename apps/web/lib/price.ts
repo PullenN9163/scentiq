@@ -20,7 +20,7 @@ export function priceFrom({ price_from, price_from_shop, price_from_ml }: Pick<F
  */
 export function typedAmount(text: string): string {
   const amount = text.replace(/[$\s]/g, "");
-  if (/^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(amount)) return amount.replaceAll(".", "").replace(",", ".");
+  if (/^(\d+,\d{1,2}|[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?)$/.test(amount)) return amount.replaceAll(".", "").replace(",", ".");
   if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(amount)) return amount.replaceAll(",", "");
   return amount;
 }
