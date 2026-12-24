@@ -6,7 +6,7 @@ import logging
 import math
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from itertools import batched
@@ -30,9 +30,11 @@ from scentiq_api.models import (
     Fragrance,
     FragranceOffer,
     FragrancePriceCheck,
+    FragranceSource,
     PriceSpendMonth,
     UserCollectionItem,
 )
+from scentiq_api.services.cutouts import has_no_picture
 from scentiq_api.services.price_matching import Listing, Offer, Wanted, best_offers, strength_of
 
 logger = logging.getLogger("scentiq_api.diagnostic")
@@ -55,11 +57,13 @@ class PriceService:
         search: ShoppingSearch,
         *,
         monthly_budget_usd: float,
+        without_picture: bool = False,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.session = session
         self.search = search
+        self._without_picture = without_picture
         self._ceiling = math.floor(monthly_budget_usd * 1_000_000)
         self._clock = clock
         self._sleep = sleep
@@ -109,6 +113,8 @@ class PriceService:
             .outerjoin(check, check.fragrance_id == Fragrance.id)
             .where(Fragrance.owner_user_id.is_(None), check.task_id.is_(None))
         )
+        if self._without_picture:
+            shared = shared.where(has_no_picture())
         by_popularity = (Fragrance.popularity_score.desc().nullslast(), Fragrance.id)
         chosen: dict[UUID, None] = {}
         for statement in (
@@ -262,6 +268,7 @@ class PriceService:
                 size_ml=offer.size_ml,
                 price=offer.price,
                 url=offer.url,
+                image_url=offer.image_url,
                 seen_at=now,
             )
             for offer in offers
@@ -337,6 +344,54 @@ class PriceService:
             )
             or 0
         )
+
+
+def shop_photos(session: Session) -> Iterator[dict[str, str]]:
+    """Photos of fragrances that have no bottle picture, for scripts/cutouts/cut.py.
+
+    One line for each photo, with a fragrance's photos together, since the first may not cut well.
+    """
+    rows = session.execute(
+        select(
+            Fragrance.id,
+            Fragrance.name,
+            Brand.name.label("house"),
+            FragranceOffer.image_url,
+            func.min(FragranceOffer.url).label("page_url"),
+        )
+        .join(Brand, Brand.id == Fragrance.brand_id)
+        .join(FragranceOffer, FragranceOffer.fragrance_id == Fragrance.id)
+        .where(
+            has_no_picture(),
+            Fragrance.owner_user_id.is_(None),
+            FragranceOffer.image_url.is_not(None),
+        )
+        .group_by(Fragrance.id, Fragrance.name, Brand.name, FragranceOffer.image_url)
+        .order_by(Fragrance.id, func.max(FragranceOffer.size_ml).desc(), FragranceOffer.image_url)
+    ).all()
+    records: dict[UUID, tuple[str, str]] = {}
+    for ids in batched(dict.fromkeys(row.id for row in rows), 1_000, strict=False):
+        for link in session.execute(
+            select(
+                FragranceSource.fragrance_id,
+                FragranceSource.source,
+                FragranceSource.source_record_id,
+            )
+            .where(FragranceSource.fragrance_id.in_(ids))
+            .order_by(FragranceSource.source, FragranceSource.source_record_id)
+        ):
+            records.setdefault(link.fragrance_id, (link.source, link.source_record_id))
+    for row in rows:
+        if row.id in records:
+            source, record = records[row.id]
+            yield {
+                "source": source,
+                "record": record,
+                "name": row.name,
+                "house": row.house,
+                "image_url": row.image_url,
+                "page_url": row.page_url or "",
+            }
 
 
 def prices_are_old(checked_at: datetime | None) -> bool:

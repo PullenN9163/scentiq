@@ -25,6 +25,8 @@ class FragranceOffer(Base):
     size_ml: Mapped[Decimal] = mapped_column(Numeric(7, 2), primary_key=True)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     url: Mapped[str | None] = mapped_column(Text)
+    # The shop's own photo. Never shown as it is; scripts/cutouts makes bottle pictures from these.
+    image_url: Mapped[str | None] = mapped_column(Text)
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

@@ -44,6 +44,10 @@ uv run --directory apps/api python -m scentiq_api.prices refresh --limit 300 --w
 
 Compare about 50 of the prices with the shops' own pages before paying for a full pass. Running the command again is safe: only one run works at a time.
 
+## Bottle pictures
+
+Each offer also keeps the address of the shop's photo. The app never shows it. `scripts/cutouts` uses it to make a picture of a bottle that has none, and `--without-picture` limits a run to those fragrances. See `scripts/cutouts/README.md`.
+
 ## Turn it off
 
 Set `PRICE_MONTHLY_BUDGET_USD` to `0` and deploy to stop spending. Setting `PRICES_ENABLED` to `false` stops Bicep from managing the job but does not delete one that already exists, so also delete `scentiq-prices-dev-eus` if the schedule itself must stop. Prices already found stay until they expire.

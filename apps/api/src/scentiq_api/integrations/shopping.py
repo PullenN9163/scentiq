@@ -144,17 +144,21 @@ def _listing(entry: dict[str, Any]) -> Listing | None:
         amount = Decimal(str(price)).quantize(Decimal("0.01"))
     except InvalidOperation:
         return None
-    url = entry.get("shopping_url")
-    tags = entry.get("tags")
+    tags, images = entry.get("tags"), entry.get("product_images")
     return Listing(
         title=str(title),
         shop=str(shop),
         price=amount,
         currency=str(entry.get("currency") or ""),
-        url=url if isinstance(url, str) and url.startswith("https://") else None,
+        url=_secure(entry.get("shopping_url")),
         remarks=" ".join(
             str(part)
             for part in (entry.get("snippet"), *(tags if isinstance(tags, list) else ()))
             if part
         ),
+        image_url=_secure(next(iter(images), None)) if isinstance(images, list) else None,
     )
+
+
+def _secure(url: object) -> str | None:
+    return url if isinstance(url, str) and url.startswith("https://") else None

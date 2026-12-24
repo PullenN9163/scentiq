@@ -77,7 +77,7 @@ def test_feet_and_stored_pictures_reach_the_summary_and_a_second_load_changes_no
     before = wide.updated_at
 
     wanted = catalog({"A": 0.892}, B="scent-1a2b")
-    assert service.load(wanted) == {"changed": 2, "feet": 1, "stored": 1}
+    assert service.load(wanted) == {"changed": 2, "feet": 1, "shared": 0, "stored": 1}
     for item in (wide, found, usual):
         session.refresh(item)
     assert (wide.cutout_code, wide.cutout_foot) == (None, 0.892)
@@ -88,6 +88,35 @@ def test_feet_and_stored_pictures_reach_the_summary_and_a_second_load_changes_no
     assert to_fragrance_summary(wide).cutout_foot == 0.892
     assert to_fragrance_summary(found).cutout_code == "scent-1a2b"
     assert service.load(wanted)["changed"] == 0
+
+
+def test_a_fragrance_listed_twice_uses_its_other_entrys_picture(session: Session) -> None:
+    brand = make_brand(session, name="House")
+    usual, wide = (listed(session, brand=brand, name=name) for name in "AB")
+    usual.image_url = wide.image_url = None
+    session.flush()
+    service = CutoutService(session)
+    result = service.load(
+        CutoutCatalog.model_validate(
+            {
+                "feet": {"77": 0.88},
+                "shared": [
+                    {"source": "fragrantica", "record": "A", "like": "76"},
+                    {"source": "fragrantica", "record": "B", "like": "77"},
+                ],
+            }
+        )
+    )
+    assert result == {"changed": 2, "feet": 1, "shared": 2, "stored": 0}
+    session.refresh(usual)
+    session.refresh(wide)
+    assert (usual.cutout_code, usual.cutout_foot) == ("catalog-76", None)
+    assert (wide.cutout_code, wide.cutout_foot) == ("catalog-77", 0.88)
+
+
+def test_a_stored_picture_cannot_pass_for_the_catalog_sites() -> None:
+    with pytest.raises(ValueError, match="catalog site"):
+        catalog(A="catalog-77")
 
 
 def test_what_a_new_catalog_leaves_out_is_taken_off(session: Session) -> None:
@@ -122,7 +151,7 @@ def test_a_members_own_entry_is_never_given_a_picture(session: Session) -> None:
     result = CutoutService(session).load(catalog({"Mine": 0.8}, Mine="scent-1a2b"))
     session.refresh(private)
     assert private.cutout_code is None
-    assert result == {"changed": 0, "feet": 0, "stored": 0}
+    assert result == {"changed": 0, "feet": 0, "shared": 0, "stored": 0}
 
 
 def test_one_fragrance_cannot_have_two_stored_pictures(session: Session) -> None:

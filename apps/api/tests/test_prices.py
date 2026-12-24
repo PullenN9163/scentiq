@@ -16,15 +16,17 @@ from scentiq_api.integrations.shopping import (
     ShoppingSearchError,
 )
 from scentiq_api.models import (
+    CatalogImportRun,
     Fragrance,
     FragranceOffer,
     FragrancePriceCheck,
+    FragranceSource,
     PriceSpendMonth,
 )
 from scentiq_api.repositories import FragranceRepository
 from scentiq_api.services import FragranceService
 from scentiq_api.services.price_matching import Listing
-from scentiq_api.services.prices import PriceService, want_prices
+from scentiq_api.services.prices import PriceService, shop_photos, want_prices
 
 NOW = datetime(2026, 12, 23, 6, tzinfo=UTC)
 
@@ -59,8 +61,10 @@ def service(
     )
 
 
-def offer(title: str, price: str, shop: str) -> Listing:
-    return Listing(title, shop, Decimal(price), "USD", "https://shop.example/x")
+def offer(title: str, price: str, shop: str, image_url: str | None = None) -> Listing:
+    return Listing(
+        title, shop, Decimal(price), "USD", "https://shop.example/x", image_url=image_url
+    )
 
 
 def scent(session: Session, name: str, **more: object) -> Fragrance:
@@ -202,6 +206,65 @@ def test_offers_that_have_grown_old_are_dropped(session: Session) -> None:
     assert session.scalars(select(FragranceOffer)).all() == []
 
 
+def test_shop_photos_are_kept_for_fragrances_without_a_picture(session: Session) -> None:
+    house = make_brand(session, name="Aedes")
+    plain = scent(session, "Vetiver", brand=house, image_url="https://shop.example/old.jpg")
+    pictured = scent(
+        session,
+        "Iris",
+        brand=house,
+        image_url="https://fimgs.net/mdimg/perfume/375x500.12.jpg",
+        popularity_score=9,
+    )
+    scent(session, "Musk", brand=house, cutout_code="aedes-musk-1")
+    run = CatalogImportRun(started_at=NOW, status="succeeded", inputs={}, counts={})
+    session.add(run)
+    session.flush()
+    for item in (plain, pictured):
+        session.add(
+            FragranceSource(
+                fragrance_id=item.id,
+                source="parfumo",
+                source_record_id=f"Aedes/{item.name}",
+                field_origins={},
+                import_run_id=run.id,
+            )
+        )
+    session.flush()
+    search = FakeSearch(
+        {
+            f"Aedes {name} Eau de Parfum": [
+                offer(f"Aedes {name} Eau de Parfum 50ml", "70", "Sephora", "https://i.example/a"),
+                offer(f"Aedes {name} Eau de Parfum 100ml", "98", "Macy's", "https://i.example/b"),
+                offer(f"Aedes {name} Eau de Parfum 100ml", "99", "Ulta", "https://i.example/b"),
+                offer(f"Aedes {name} Eau de Parfum 100ml", "99", "Nordstrom"),
+            ]
+            for name in ("Vetiver", "Iris")
+        }
+    )
+    picky = PriceService(
+        session, search, monthly_budget_usd=1, without_picture=True, clock=lambda: NOW
+    )
+    assert picky.due(10) == [plain.id]
+    prices = service(session, search)
+    prices.request(10)
+    prices.collect()
+
+    photos = list(shop_photos(session))
+    assert [photo["image_url"] for photo in photos] == [
+        "https://i.example/b",
+        "https://i.example/a",
+    ]
+    assert photos[0] == {
+        "source": "parfumo",
+        "record": "Aedes/Vetiver",
+        "name": "Vetiver",
+        "house": "Aedes",
+        "image_url": "https://i.example/b",
+        "page_url": "https://shop.example/x",
+    }
+
+
 def answer(**payload: object) -> httpx.MockTransport:
     return httpx.MockTransport(
         lambda _: httpx.Response(200, json={"status_code": 20000, **payload})
@@ -242,6 +305,7 @@ def test_only_unpaid_whole_prices_are_read() -> None:
         "currency": "USD",
         "shopping_url": "https://www.google.com/shopping/1",
         "tags": ["Amber"],
+        "product_images": ["https://i.example/1", "https://i.example/2"],
         "snippet": "Used",
     }
     items = [
@@ -249,14 +313,22 @@ def test_only_unpaid_whole_prices_are_read() -> None:
         {**entry, "price_multiplier": 12},
         {**entry, "type": "google_shopping_paid"},
         {**entry, "seller": None},
-        {"type": "google_shopping_carousel", "items": [{**entry, "shopping_url": "javascript:1"}]},
+        {
+            "type": "google_shopping_carousel",
+            "items": [{**entry, "shopping_url": "javascript:1", "product_images": []}],
+        },
     ]
     task = {"status_code": 20000, "result": [{"items": items}]}
     found = DataForSeoSearch("a:b", transport=answer(tasks=[task])).collect("1")
     assert found is not None
-    assert [(one.price, one.url, one.remarks) for one in found] == [
-        (Decimal("98.50"), "https://www.google.com/shopping/1", "Used Amber"),
-        (Decimal("98.50"), None, "Used Amber"),
+    assert [(one.price, one.url, one.remarks, one.image_url) for one in found] == [
+        (
+            Decimal("98.50"),
+            "https://www.google.com/shopping/1",
+            "Used Amber",
+            "https://i.example/1",
+        ),
+        (Decimal("98.50"), None, "Used Amber", None),
     ]
 
 

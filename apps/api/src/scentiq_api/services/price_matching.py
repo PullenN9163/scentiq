@@ -113,6 +113,7 @@ class Listing:
     url: str | None = None
     # Anything else printed with it, such as "Used" or "Pre-owned".
     remarks: str = ""
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,7 @@ class Offer:
     size_ml: Decimal
     price: Decimal
     url: str | None
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -249,7 +251,13 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         allowed = allowed | {str(wanted.release_year)}
     if words - named - allowed:
         return None
-    return Offer(shop=shop, size_ml=size, price=listing.price, url=listing.url)
+    return Offer(
+        shop=shop,
+        size_ml=size,
+        price=listing.price,
+        url=listing.url,
+        image_url=listing.image_url,
+    )
 
 
 def best_offers(wanted: Wanted, listings: Iterable[Listing]) -> list[Offer]:
