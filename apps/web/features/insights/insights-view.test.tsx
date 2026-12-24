@@ -140,7 +140,7 @@ describe("InsightsView", () => {
     expect(screen.getByText("3")).toBeVisible();
   });
 
-  it("shows neglected value and seasonal evidence without inventing occasion coverage", () => {
+  it("shows neglected bottles and seasonal evidence without inventing occasion coverage", () => {
     render(
       <InsightsView
         insights={insights({
@@ -153,19 +153,6 @@ describe("InsightsView", () => {
               wear_count: 0,
               last_worn_at: null,
               user_rating: null,
-              cost_per_wear: null,
-            },
-          ],
-          cost_per_wear: [
-            {
-              collection_item_id: "v1",
-              fragrance_id: "v",
-              fragrance_name: "Good value",
-              brand_name: "House",
-              wear_count: 4,
-              last_worn_at: "2026-10-07T00:00:00Z",
-              user_rating: 5,
-              cost_per_wear: "25.00",
             },
           ],
           season_coverage_score: 0.4,
@@ -176,7 +163,7 @@ describe("InsightsView", () => {
       />,
     );
     expect(screen.getByText("Quiet bottle")).toBeVisible();
-    expect(screen.getByText(/25.00 per wear/)).toBeVisible();
+    expect(screen.queryByText(/per wear/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(/50% of owned fragrances have season evidence/),
     ).toBeVisible();

@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from scentiq_api.agent.evidence import Shortened, shortened
 from scentiq_api.repositories import (
     CollectionRepository,
     DiscoveryRepository,
@@ -291,7 +292,8 @@ def minimized(value: Any) -> Any:
             result["image_blob_path"] = None
         return result
     if isinstance(value, list):
-        return [minimized(item) for item in value[:30]]
+        rows = [minimized(item) for item in value[:30]]
+        return shortened(rows, value)
     if isinstance(value, str):
         return value[:600]
     return value
@@ -331,6 +333,13 @@ class AgentTools:
         if name in {"get_week_plan", "get_today_recommendations", "preview_recommendation"}:
             raw = compact_wear_result(name, raw)
         result = minimized(raw)
+        # The first of a long list say more than a refusal would.
+        while (
+            isinstance(result, list)
+            and len(result) > 1
+            and len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS
+        ):
+            result = shortened(result[: len(result) * 9 // 10], result)
         if len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS:
             raise ToolRejected("Tool output too large")
         return result
@@ -373,7 +382,7 @@ class AgentTools:
             items = CollectionService(
                 CollectionRepository(session), FragranceRepository(session)
             ).list_for_user(user_id)
-            return [
+            matching = [
                 item
                 for item in items
                 if (args.status is None or item.status == args.status)
@@ -394,10 +403,12 @@ class AgentTools:
                     or args.query.casefold()
                     in (item.fragrance.name + " " + item.fragrance.brand.name).casefold()
                 )
-            ][: args.limit]
+            ]
+            return Shortened(matching[: args.limit], len(matching))
         if name == "get_fragrance_detail":
             assert isinstance(args, DetailArgs)
-            return FragranceService(FragranceRepository(session)).get(user_id, args.fragrance_id)
+            detail = FragranceService(FragranceRepository(session)).get(user_id, args.fragrance_id)
+            return detail.model_dump(mode="json")
         if name == "search_catalog":
             assert isinstance(args, SearchArgs)
             found = FragranceService(FragranceRepository(session)).search(
@@ -409,7 +420,8 @@ class AgentTools:
             if name == "get_neglected_fragrances":
                 assert isinstance(args, RecentArgs)
                 return insights.model_dump(mode="json").get("neglected", [])[: args.limit]
-            return insights
+            # One row for every bottle would crowd everything else out of what the model reads.
+            return insights.model_dump(mode="json", exclude={"costs": {"entries"}})
         if name == "get_recent_wears":
             assert isinstance(args, RecentArgs)
             return WearLogService(

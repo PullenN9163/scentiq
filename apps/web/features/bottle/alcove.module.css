@@ -10,6 +10,26 @@
     linear-gradient(0deg, rgb(40 26 12 / 0.16), transparent 18%);
   box-shadow: inset 0 18px 38px rgb(40 26 12 / 0.22), inset 0 0 0 1px rgb(40 26 12 / 0.08), 0 1px 0 rgb(255 255 255 / 0.5);
 }
+/* The bottle stands on the floor of the recess: its frame is let down by whatever is empty below its base. */
+.niche[data-shows="cutout"] > img,
+.niche[data-shows="house"] > span:first-child {
+  inset: auto 8% 6%;
+  height: 80%;
+  transform: translateY(calc((1 - var(--foot, 1)) * 100%));
+}
+.niche[data-shows="cutout"]::before,
+.niche[data-shows="house"]::before {
+  position: absolute;
+  right: 22%;
+  bottom: 3.5%;
+  left: 22%;
+  height: 5%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(30 20 10 / 0.42), transparent);
+  content: "";
+}
+.stand { display: none; margin: 12px 0 0; text-align: center; }
+.niche[data-shows="house"] + .stand { display: block; }
 .alcove::before {
   position: absolute;
   z-index: -1;

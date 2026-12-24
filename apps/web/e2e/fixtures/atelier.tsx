@@ -1,12 +1,12 @@
 // Atelier fixture views. Rendered by main.tsx with deterministic stub data.
+import {CUTOUTS} from "./cutouts";
 import {useEffect, useState, type ReactNode} from "react";
 import {Button, Chip, FragranceCard, FragranceRow, Plate, Sheet} from "@/components/atelier";
 import {accordFor} from "@/lib/accord";
 import {demoSummaries, demoView} from "./demo";
 import {toast} from "sonner";
-import type {CollectionItem, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
+import type {CollectionItem, CostAnalysis, CostEntry, FragranceDetail, FragranceSummary, Me, NoteStage, Occasion, WearLogEntry} from "@/types/api";
 import type {LayeringStackSuggestion} from "@/types/layering";
-import {BottleReplicasProvider} from "@/components/bottle-replicas";
 import {FragranceContent, FragranceSkeleton} from "@/features/fragrance/fragrance-content";
 import {FragranceSheetFrame} from "@/features/fragrance/fragrance-sheet-frame";
 import {FragranceListProvider} from "@/features/fragrance/fragrance-list-context";
@@ -49,6 +49,7 @@ export function bottlePhoto(glass = "#e9e2d8", cap = "#2b2622") {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 500"><rect width="375" height="500" fill="#ffffff"/><rect x="157" y="92" width="61" height="58" rx="6" fill="${cap}"/><rect x="171" y="146" width="33" height="22" fill="#b9b1a6"/><rect x="112" y="166" width="151" height="250" rx="18" fill="${glass}" stroke="#b9b1a6" stroke-width="3"/><rect x="134" y="250" width="107" height="70" rx="4" fill="#ffffff" opacity=".85"/></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+
 
 /** A varied shelf for Atelier views: different accords, some without photos. */
 export function atelierFragrances(base: FragranceSummary[]): FragranceSummary[] {
@@ -116,8 +117,8 @@ function PrimitivesView({fragrances}: {fragrances: FragranceSummary[]}) {
 export function atelierView(view: string, fragrances: FragranceSummary[], params: URLSearchParams = new URLSearchParams()): ReactNode | null {
   if (params.has("demo") && !["blend", "agent-atelier", "ask"].includes(view)) return demoView(view, fragrances[0]);
   const known = params.has("demo") ? demoSummaries(fragrances[0]) : atelierFragrances(fragrances);
-  // `bottle` gives the first fragrance a modeled bottle by code; `nophoto` takes its photo away.
-  const shelf = known.map((fragrance, index) => index ? fragrance : {...fragrance, bottle_code: params.get("bottle"), ...(params.has("nophoto") && {image_url: null})});
+  // `cutouts` gives every fragrance a catalog photo, and so its cut-out; `nophoto` takes the first one's photo away.
+  const shelf = known.map((fragrance, index) => ({...fragrance, ...(params.has("cutouts") && CUTOUTS[index % CUTOUTS.length]), ...(!index && params.has("nophoto") && {image_url: null, cutout_foot: null})}));
   if (params.has("unavailable")) return <AtelierUnavailable retry={<Button variant="outline">Try again</Button>}/>;
   if (params.has("nothing")) return <AtelierEmptyPage title="Your shelf starts here" action={<Button variant="outline">Add fragrance</Button>}>Add what you own and ScentIQ can describe your taste.</AtelierEmptyPage>;
   switch (view) {
@@ -125,7 +126,7 @@ export function atelierView(view: string, fragrances: FragranceSummary[], params
     case "today-atelier": return todayFixture(shelf, params);
     case "today-loading": return <TodaySkeleton/>;
     case "sheet": return <>{todayFixture(shelf, params)}<FragranceListProvider><FragranceSheetFrame id={shelf[0].id} title={shelf[0].name} fullHref={`/collection/${shelf[0].id}`}>{fragranceFixture(shelf, params, "sheet")}</FragranceSheetFrame></FragranceListProvider></>;
-    case "fragrance": return <BottleReplicasProvider enabled={params.has("bottle")}>{fragranceFixture(shelf, params, "page")}</BottleReplicasProvider>;
+    case "fragrance": return fragranceFixture(shelf, params, "page");
     case "fragrance-loading": return <FragranceSkeleton variant="page"/>;
     case "ask": stubAdvisor(shelf); return <>{todayFixture(shelf, params)}<OpenAskOnMount/></>;
     case "agent-atelier": stubAdvisor(shelf); return <AskPage chatId={params.has("chat") ? "cccccccc-0000-4000-8000-000000000000" : null}/>;
@@ -288,9 +289,23 @@ function weekFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   return <WeekView plan={plan} calendar={calendar} forecast={forecast} location="Philadelphia" timeZone="America/New_York" unit="fahrenheit" emptyCollection={params.has("empty")}/>;
 }
 
+/** Most bottles with the price paid, one of them a gift, and every fourth one without a price. */
+function costsFixture(owned: CollectionItem[]): CostAnalysis {
+  const entries: CostEntry[] = owned.map((item, index) => {
+    const cost = index % 4 === 3 ? null : index === 1 ? 0 : 120 + index * 31.5;
+    return {collection_item_id: item.id, fragrance_id: item.fragrance.id, fragrance_name: item.fragrance.name, brand_name: item.fragrance.brand.name, size_ml: 100, cost: cost?.toFixed(2) ?? null, per_ml: cost ? (cost / 100).toFixed(2) : null, value_left: cost ? (cost * .6).toFixed(2) : null};
+  }).sort((a, b) => Number(b.cost ?? -1) - Number(a.cost ?? -1));
+  const total = (picked: CostEntry[], key: "cost" | "value_left") => ({total: picked.reduce((sum, entry) => sum + Number(entry[key] ?? 0), 0).toFixed(2), bottles: picked.filter(entry => entry[key] !== null).length});
+  const spent = entries.filter(entry => Number(entry.cost) > 0);
+  const by = (label: (entry: CostEntry) => string) => [...new Set(spent.map(label))].map(name => ({label: name, ...total(spent.filter(entry => label(entry) === name), "cost")})).sort((a, b) => Number(b.total) - Number(a.total));
+  const accordOf = new Map(owned.map(item => [item.fragrance.id, item.fragrance.top_accords[0]]));
+  const paid = total(entries, "cost");
+  return {bottles: entries.length, paid, left: total(entries, "value_left"), average_per_bottle: (Number(paid.total) / Math.max(1, spent.length)).toFixed(2), average_per_ml: (Number(paid.total) / Math.max(1, spent.length * 100)).toFixed(2), by_house: by(entry => entry.brand_name), by_accord: by(entry => accordOf.get(entry.fragrance_id) ?? "Other"), entries};
+}
+
 function tasteFixture(shelf: FragranceSummary[], params: URLSearchParams) {
   const owned: CollectionItem[] = shelf.map((fragrance, index) => ({id: `t-${index}`, fragrance, ownership_type: "bottle", status: "owned", bottle_size_ml: 100, remaining_ml: 60, user_rating: 4, purchase_price: index === 0 ? "120" : null, purchase_date: null, custom_longevity: null, custom_projection: null}));
-  const entry = (index: number, wears: number, lastDays: number | null) => ({collection_item_id: owned[index].id, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears, last_worn_at: lastDays === null ? null : new Date(Date.now() - lastDays * 864e5).toISOString(), user_rating: 4, cost_per_wear: index === 0 ? "30" : null});
+  const entry = (index: number, wears: number, lastDays: number | null) => ({collection_item_id: owned[index].id, fragrance_id: shelf[index].id, fragrance_name: shelf[index].name, brand_name: shelf[index].brand.name, wear_count: wears, last_worn_at: lastDays === null ? null : new Date(Date.now() - lastDays * 864e5).toISOString(), user_rating: 4});
   const insights = collectionInsights({
     total_items: 26, owned_items: 22, total_wears: params.has("nowears") ? 0 : 42, wears_last_30_days: 12, distinct_fragrances_worn: 9, priced_items: 1, unclassified_items: params.has("unclassified") ? 26 : 2,
     accords: [{label: "Woody", count: 18, share: .38}, {label: "Fresh", count: 12, share: .25}, {label: "Amber", count: 8, share: .17}, {label: "Floral", count: 6, share: .13}, {label: "Green", count: 3, share: .07}],
@@ -299,7 +314,7 @@ function tasteFixture(shelf: FragranceSummary[], params: URLSearchParams) {
     seasons: [{label: "Spring", count: 12, share: .26}, {label: "Summer", count: 3, share: .06}, {label: "Fall", count: 18, share: .38}, {label: "Winter", count: 14, share: .3}],
     season_gaps: ["summer"],
     redundancy_pairs: [{first_id: shelf[4].id, first_name: shelf[4].name, second_id: shelf[6].id, second_name: shelf[6].name, overlap: .82, shared_accords: ["Cedar", "Tea"]}],
-    cost_per_wear: [entry(0, 4, 2)],
+    costs: params.has("nocosts") ? null : costsFixture(owned),
   });
   return <TasteView insights={insights} collection={owned}/>;
 }

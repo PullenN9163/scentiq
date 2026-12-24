@@ -25,8 +25,10 @@ class FragranceSummary(BaseModel):
     release_year: int | None
     image_blob_path: str | None
     image_url: str | None = None
-    # The real bottle it is sold in, when ScentIQ has modeled it.
-    bottle_code: str | None = None
+    # Set when ScentIQ cut the bottle's picture out itself; see services/cutouts.py.
+    cutout_code: str | None = None
+    # How far down its picture the bottle stands, 0 to 1, when that is not the usual place.
+    cutout_foot: float | None = None
     gender: Literal["male", "female", "unisex"] | None = None
     olfactory_family: str | None = None
     rating_average: float | None = None

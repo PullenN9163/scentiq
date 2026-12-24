@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from scentiq_api.config import Settings
 from scentiq_api.schemas import RecommendationBundleResponse, RecommendationPayload
 from scentiq_api.services.discovery import DiscoveryService
+from scentiq_api.services.fragrances import bring_up_to_date
 from scentiq_api.services.hybrid_jobs import HybridJobService
 from scentiq_api.services.layering import LayeringService
 from scentiq_api.services.taste_profile import TasteProfileService
@@ -73,6 +74,7 @@ class RecommendationService:
                         reason="stale_snapshot",
                         force_refresh=snapshot.input_version == input_version,
                     )
+                bring_up_to_date(self._discovery._repository._session, payload)
                 return RecommendationBundleResponse(
                     payload=payload,
                     input_version=snapshot.input_version,

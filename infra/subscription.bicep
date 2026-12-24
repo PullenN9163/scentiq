@@ -67,6 +67,7 @@ param migrationJobName string
 @maxLength(32)
 param hybridBridgeJobName string = 'scentiq-hybrid-bridge-${environmentName}'
 param hybridWorkerPrincipalId string = ''
+param catalogPicturesEnabled bool = true
 param hybridCatalogVersion string = 'catalog-v1'
 param hybridAlgorithmVersion string = 'v1'
 param recommendationMaxAgeSeconds int = 21600
@@ -82,8 +83,6 @@ param aiRankingWeekEnabled bool = false
 param aiRankingDiscoveryEnabled bool = false
 param aiRankingLayeringEnabled bool = false
 param aiRankingAdvisorEnabled bool = false
-@description('Show members the modeled replicas of real bottles, logos included. Off, every page falls back to photos and unbranded bottles.')
-param bottleReplicasEnabled bool = false
 @minValue(0)
 @maxValue(5)
 param aiMonthlyBudgetUsd int = 5
@@ -239,6 +238,7 @@ module platform 'main.bicep' = {
     migrationJobName: migrationJobName
     hybridBridgeJobName: hybridBridgeJobName
     hybridWorkerPrincipalId: hybridWorkerPrincipalId
+    catalogPicturesEnabled: catalogPicturesEnabled
     hybridCatalogVersion: hybridCatalogVersion
     hybridAlgorithmVersion: hybridAlgorithmVersion
     recommendationMaxAgeSeconds: recommendationMaxAgeSeconds
@@ -254,7 +254,6 @@ module platform 'main.bicep' = {
     aiRankingDiscoveryEnabled: aiRankingDiscoveryEnabled
     aiRankingLayeringEnabled: aiRankingLayeringEnabled
     aiRankingAdvisorEnabled: aiRankingAdvisorEnabled
-    bottleReplicasEnabled: bottleReplicasEnabled
     aiMonthlyBudgetUsd: aiMonthlyBudgetUsd
     apiImage: apiImage
     webImage: webImage

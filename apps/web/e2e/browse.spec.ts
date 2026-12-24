@@ -127,6 +127,29 @@ test.describe("Your taste", () => {
   });
 });
 
+test.describe("Prices", () => {
+  test("a fragrance links to a search of the shops", async ({ page }) => {
+    await page.goto("/?view=fragrance");
+    await expect(page.getByRole("link", { name: /^Compare shop prices/ })).toHaveAttribute("href", /^https:\/\/www\.google\.com\/search\?udm=28&q=\w/);
+  });
+
+  test("Your taste shows costs before any wear is logged, and keeps a price that did not save", async ({ page }) => {
+    const found = problems(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?view=insights-atelier&nowears");
+    const costs = page.getByRole("region", { name: "What your shelf cost" });
+    await expect(costs).toContainText(/What you paid\$[\d,.]+\d of \d+ bottles/);
+    await expect(page.getByText(/per wear|a wear/i)).toHaveCount(0);
+    await costs.getByRole("button", { name: /^Add what you paid for/ }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("What you paid, in US dollars").fill("180");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet.getByRole("alert")).toBeVisible();
+    await expect(sheet.getByLabel("What you paid, in US dollars")).toHaveValue("180");
+    expect(found).toEqual([]);
+  });
+});
+
 test.describe("Settings", () => {
   test("a phone goes from the list into a section and back", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -139,7 +162,7 @@ test.describe("Settings", () => {
   });
 });
 
-for (const view of ["collection-atelier", "discover-atelier", "fragrance", "today-atelier", "week-atelier", "insights-atelier", "settings-atelier", "settings-atelier&section=taste", "settings-atelier&section=appearance", "insights-atelier&nothing", "week-atelier&unavailable"]) {
+for (const view of ["collection-atelier", "discover-atelier", "fragrance", "today-atelier", "week-atelier", "insights-atelier", "settings-atelier", "settings-atelier&section=taste", "settings-atelier&section=appearance", "insights-atelier&nothing", "fragrance&sparse", "week-atelier&unavailable"]) {
   for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1180, 820], [1440, 1000]]) {
     test(`${view} fits at ${width} px, with room for a finger`, async ({ page }) => {
       await page.setViewportSize({ width, height });

@@ -717,62 +717,6 @@
         "title": "BlendTrait",
         "type": "object"
       },
-      "BottleResponse": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "confidence": {
-            "enum": [
-              "measured",
-              "estimated",
-              "generated"
-            ],
-            "title": "Confidence",
-            "type": "string"
-          },
-          "depth_mm": {
-            "title": "Depth Mm",
-            "type": "number"
-          },
-          "height_mm": {
-            "title": "Height Mm",
-            "type": "number"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "source_urls": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Source Urls",
-            "type": "array"
-          },
-          "spec": {
-            "additionalProperties": true,
-            "title": "Spec",
-            "type": "object"
-          },
-          "width_mm": {
-            "title": "Width Mm",
-            "type": "number"
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "spec",
-          "width_mm",
-          "height_mm",
-          "depth_mm",
-          "confidence"
-        ],
-        "title": "BottleResponse",
-        "type": "object"
-      },
       "BrandResponse": {
         "properties": {
           "country": {
@@ -1182,12 +1126,15 @@
             ],
             "title": "Average Rating"
           },
-          "cost_per_wear": {
-            "items": {
-              "$ref": "#/components/schemas/OwnedInsightEntry"
-            },
-            "title": "Cost Per Wear",
-            "type": "array"
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "custom_items": {
             "title": "Custom Items",
@@ -2018,6 +1965,196 @@
         "title": "CommunityResponse",
         "type": "object"
       },
+      "CostAnalysis": {
+        "properties": {
+          "average_per_bottle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Bottle"
+          },
+          "average_per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Per Ml"
+          },
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "by_accord": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By Accord",
+            "type": "array"
+          },
+          "by_house": {
+            "items": {
+              "$ref": "#/components/schemas/CostSlice"
+            },
+            "title": "By House",
+            "type": "array"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CostEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "left": {
+            "$ref": "#/components/schemas/CostTotal"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/CostTotal"
+          }
+        },
+        "required": [
+          "bottles",
+          "paid",
+          "left",
+          "average_per_bottle",
+          "average_per_ml",
+          "by_house",
+          "by_accord",
+          "entries"
+        ],
+        "title": "CostAnalysis",
+        "type": "object"
+      },
+      "CostEntry": {
+        "description": "One owned bottle. Money is a decimal string in US dollars; null when it is not known.",
+        "properties": {
+          "brand_name": {
+            "title": "Brand Name",
+            "type": "string"
+          },
+          "collection_item_id": {
+            "format": "uuid",
+            "title": "Collection Item Id",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "fragrance_id": {
+            "format": "uuid",
+            "title": "Fragrance Id",
+            "type": "string"
+          },
+          "fragrance_name": {
+            "title": "Fragrance Name",
+            "type": "string"
+          },
+          "per_ml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Ml"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "value_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Left"
+          }
+        },
+        "required": [
+          "collection_item_id",
+          "fragrance_id",
+          "fragrance_name",
+          "brand_name",
+          "size_ml",
+          "cost",
+          "per_ml",
+          "value_left"
+        ],
+        "title": "CostEntry",
+        "type": "object"
+      },
+      "CostSlice": {
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles",
+          "label"
+        ],
+        "title": "CostSlice",
+        "type": "object"
+      },
+      "CostTotal": {
+        "description": "An amount in US dollars, and how many bottles it covers.",
+        "properties": {
+          "bottles": {
+            "title": "Bottles",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "bottles"
+        ],
+        "title": "CostTotal",
+        "type": "object"
+      },
       "CountSlice": {
         "properties": {
           "count": {
@@ -2465,17 +2602,6 @@
             "title": "Accords",
             "type": "array"
           },
-          "bottle_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bottle Code"
-          },
           "brand": {
             "$ref": "#/components/schemas/BrandResponse"
           },
@@ -2499,6 +2625,28 @@
               }
             ],
             "title": "Concentration"
+          },
+          "cutout_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Code"
+          },
+          "cutout_foot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Foot"
           },
           "description": {
             "anyOf": [
@@ -2749,17 +2897,6 @@
       },
       "FragranceSummary": {
         "properties": {
-          "bottle_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bottle Code"
-          },
           "brand": {
             "$ref": "#/components/schemas/BrandResponse"
           },
@@ -2773,6 +2910,28 @@
               }
             ],
             "title": "Concentration"
+          },
+          "cutout_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Code"
+          },
+          "cutout_foot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Foot"
           },
           "gender": {
             "anyOf": [
@@ -4306,17 +4465,6 @@
             "title": "Collection Item Id",
             "type": "string"
           },
-          "cost_per_wear": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cost Per Wear"
-          },
           "fragrance_id": {
             "format": "uuid",
             "title": "Fragrance Id",
@@ -4361,8 +4509,7 @@
           "brand_name",
           "wear_count",
           "last_worn_at",
-          "user_rating",
-          "cost_per_wear"
+          "user_rating"
         ],
         "title": "OwnedInsightEntry",
         "type": "object"
@@ -6439,17 +6586,6 @@
       },
       "WeekFragrance": {
         "properties": {
-          "bottle_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bottle Code"
-          },
           "brand": {
             "$ref": "#/components/schemas/BrandResponse"
           },
@@ -6473,6 +6609,28 @@
               }
             ],
             "title": "Concentration"
+          },
+          "cutout_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Code"
+          },
+          "cutout_foot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout Foot"
           },
           "gender": {
             "anyOf": [
@@ -7065,141 +7223,6 @@
         "summary": "Rename Thread",
         "tags": [
           "agent"
-        ]
-      }
-    },
-    "/api/v1/bottles/{code}": {
-      "get": {
-        "operationId": "get_bottle_api_v1_bottles__code__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{2,89}$",
-              "title": "Code",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BottleResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Bottle",
-        "tags": [
-          "bottles"
-        ]
-      }
-    },
-    "/api/v1/bottles/{code}/{picture}": {
-      "get": {
-        "operationId": "get_bottle_picture_api_v1_bottles__code___picture__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{2,89}$",
-              "title": "Code",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "picture",
-            "required": true,
-            "schema": {
-              "enum": [
-                "240",
-                "480",
-                "600",
-                "ink",
-                "foil"
-              ],
-              "title": "Picture",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/webp": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Bottle Picture",
-        "tags": [
-          "bottles"
         ]
       }
     },
@@ -8019,6 +8042,79 @@
         "summary": "Update Collection Item",
         "tags": [
           "collection"
+        ]
+      }
+    },
+    "/api/v1/cutouts/{code}/{width}": {
+      "get": {
+        "operationId": "get_cutout_api_v1_cutouts__code___width__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{2,89}$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "width",
+            "required": true,
+            "schema": {
+              "enum": [
+                "375",
+                "750"
+              ],
+              "title": "Width",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Cutout",
+        "tags": [
+          "cutouts"
         ]
       }
     },

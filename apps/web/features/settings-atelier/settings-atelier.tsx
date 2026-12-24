@@ -12,7 +12,7 @@ import { SegmentedControl } from "@/components/atelier/segmented-control";
 import { Sheet } from "@/components/atelier/sheet";
 import { PageScene } from "@/components/atmosphere/page-scene";
 import { useThemePreference, type ThemePreference } from "@/components/ui/theme-provider";
-import { houseStill } from "@/features/bottle/generated";
+import { houseStill } from "@/features/bottle/house";
 import { CalendarConnectionsCard } from "@/features/settings/calendar-connections";
 import { DeleteAccountPanel } from "@/features/settings/delete-account-panel";
 import { ACCORD_KEYS, ACCORD_LABELS } from "@/lib/accord";

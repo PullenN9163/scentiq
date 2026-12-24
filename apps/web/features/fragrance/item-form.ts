@@ -1,6 +1,9 @@
 import type { CollectionItem } from "@/types/api";
 
-/** The item's current values as a form, so saving one of them does not clear the others. */
+/**
+ * The item's current values as a form, so saving one of them does not clear the others. The size is
+ * only sent when it is one of the changes, since leaving it out keeps it.
+ */
 export function itemForm(item: CollectionItem, changes: Partial<Record<string, string>> = {}): FormData {
   const form = new FormData();
   form.set("item_id", item.id);

@@ -39,8 +39,10 @@ export interface FragranceSummary {
   release_year: number | null;
   image_blob_path: string | null;
   image_url: string | null;
-  /** The real bottle it is sold in, when ScentIQ has modeled it. */
-  bottle_code?: string | null;
+  /** Set when ScentIQ cut its bottle picture out itself. */
+  cutout_code?: string | null;
+  /** How far down its picture the bottle stands, when that is not the usual place. */
+  cutout_foot?: number | null;
   gender: "male" | "female" | "unisex" | null;
   olfactory_family: string | null;
   rating_average: number | null;
@@ -230,14 +232,48 @@ export interface MostWornEntry {
 export interface OwnedInsightEntry extends MostWornEntry {
   last_worn_at: string | null;
   user_rating: number | null;
-  cost_per_wear: string | null;
+}
+
+/** An amount in US dollars, as a decimal string, and how many bottles it covers. */
+export interface CostTotal {
+  total: string;
+  bottles: number;
+}
+
+export interface CostSlice extends CostTotal {
+  label: string;
+}
+
+export interface CostEntry {
+  collection_item_id: string;
+  fragrance_id: string;
+  fragrance_name: string;
+  brand_name: string;
+  size_ml: number | null;
+  /** What the member entered. */
+  cost: string | null;
+  per_ml: string | null;
+  value_left: string | null;
+}
+
+export interface CostAnalysis {
+  bottles: number;
+  paid: CostTotal;
+  left: CostTotal;
+  average_per_bottle: string | null;
+  average_per_ml: string | null;
+  by_house: CostSlice[];
+  by_accord: CostSlice[];
+  /** Most expensive first, and those without a price last. */
+  entries: CostEntry[];
 }
 
 export interface CollectionInsights {
+  /** Only in the full report. */
+  costs?: CostAnalysis | null;
   least_worn?: OwnedInsightEntry[];
   neglected?: OwnedInsightEntry[];
   highest_rated?: OwnedInsightEntry[];
-  cost_per_wear?: OwnedInsightEntry[];
   note_frequency?: {label: string; stage: string; count: number; share: number}[];
   redundancy_pairs?: {first_id: string; first_name: string; second_id: string; second_name: string; overlap: number; shared_accords: string[]}[];
   season_coverage_score?: number | null;

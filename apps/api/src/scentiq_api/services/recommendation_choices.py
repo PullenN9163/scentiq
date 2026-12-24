@@ -20,6 +20,7 @@ from scentiq_api.schemas.wear_recommendations import (
     RecommendationNextRequest,
     WearRecommendationResponse,
 )
+from scentiq_api.services.fragrances import bring_up_to_date
 from scentiq_api.services.hybrid_jobs import HybridJobService
 
 
@@ -129,6 +130,7 @@ class RecommendationChoiceService:
             ):
                 raise conflict("idempotency_conflict", "Use a new key for a different request")
             saved = WearRecommendationResponse.model_validate(receipt.response_data)
+            bring_up_to_date(self.session, saved)
             from scentiq_api.services.taste_profile import TasteProfileService
 
             owned = set(

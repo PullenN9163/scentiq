@@ -55,7 +55,6 @@ function Level({ item }: { item: CollectionItem }) {
 function ShelfSpot({ item, index, actions, children }: { item: CollectionItem; index: number; actions: ItemActions; children?: ReactNode }) {
   const accord = accordFor(item.fragrance);
   const fragrance = plateFragrance(item.fragrance);
-  const left = isRetired(item) ? 0 : item.status === "wishlist" ? null : fractionLeft(item);
   return (
     <LedgeSpot index={index} style={accordVars(accord)}>
       {children}
@@ -66,13 +65,14 @@ function ShelfSpot({ item, index, actions, children }: { item: CollectionItem; i
         href={`/collection/${item.fragrance.id}`}
         status={statusOf(item)}
         actions={quickActions(item, actions, true)}
-        stand={<LedgeBottle fragrance={fragrance} accord={accord} left={left} size={standSize(item)} />}
+        stand={<LedgeBottle fragrance={fragrance} accord={accord} size={standSize(item)} />}
+        footer={<Level item={item} />}
       />
     </LedgeSpot>
   );
 }
 
-/** Bottles standing on lit stone, true to size and as full as they were last recorded. */
+/** Bottles standing on lit stone, sized by how much they hold. */
 export function ShelfRows({ items, label, actions }: ViewProps) {
   return <Ledge label={label}>{items.map((item, index) => <ShelfSpot key={item.id} item={item} index={index} actions={actions} />)}</Ledge>;
 }

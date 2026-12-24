@@ -104,6 +104,12 @@ def parse_concentration(value: object) -> str | None:
     return None
 
 
+def without_concentrations(value: str) -> str:
+    for pattern, _label in _CONCENTRATIONS:
+        value = pattern.sub(" ", value)
+    return value
+
+
 def valid_year(value: object) -> int | None:
     if value is None or isinstance(value, bool):
         return None
@@ -123,9 +129,7 @@ def year_hint(value: str) -> int | None:
 
 
 def name_key(name: str, brand: str | None = None) -> str:
-    key = fold(name)
-    for pattern, _label in _CONCENTRATIONS:
-        key = pattern.sub(" ", key)
+    key = without_concentrations(fold(name))
     key = _YEAR_TOKEN.sub(" ", key)
     key = _GENDER_SUFFIX.sub(" ", key)
     if brand and (brand_folded := fold(brand)):

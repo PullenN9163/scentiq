@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -110,6 +111,10 @@ class Fragrance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "popularity_score IS NULL OR popularity_score >= 0",
             name="popularity_score_nonnegative",
         ),
+        CheckConstraint(
+            "cutout_foot IS NULL OR (cutout_foot > 0 AND cutout_foot <= 1)",
+            name="cutout_foot_range",
+        ),
         # SQLite cannot express NULLS LAST in index DDL. Keep the production ordering.
         Index(
             "ix_fragrances_popularity_score_desc", text("popularity_score DESC NULLS LAST")
@@ -137,6 +142,11 @@ class Fragrance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[str | None]
     image_blob_path: Mapped[str | None] = mapped_column(String(512))
     image_url: Mapped[str | None] = mapped_column(String(512))
+    # A picture ScentIQ cut out and stores; and, for any cut-out, how far down it the bottle stands
+    # when that is not the usual place.
+    cutout_code: Mapped[str | None] = mapped_column(String(90))
+    cutout_foot: Mapped[float | None] = mapped_column(Float)
+    # No longer read. Kept, with its table, until no running release still uses it.
     bottle_code: Mapped[str | None] = mapped_column(
         String(90), ForeignKey("fragrance_bottles.code", ondelete="SET NULL")
     )

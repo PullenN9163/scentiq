@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Iterator
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
+from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from scentiq_api.catalog_import.normalize import fold
 from scentiq_api.database import mark_response_cache_hit
@@ -29,6 +35,56 @@ from scentiq_api.services.ttl_cache import TtlLruCache
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
 
 
+def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
+    """Every fragrance in a result, also in one that was saved as plain JSON."""
+    if isinstance(value, FragranceSummary) or (
+        isinstance(value, dict) and {"id", "image_url", "brand"} <= value.keys()
+    ):
+        yield value
+    # A fragrance can hold others, such as the ones it resembles.
+    if isinstance(value, BaseModel):
+        for field in type(value).model_fields:
+            yield from _summaries(getattr(value, field))
+    elif isinstance(value, dict):
+        yield from _summaries(list(value.values()))
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _summaries(item)
+
+
+def bring_up_to_date(session: Session, saved: object) -> None:
+    """Give every fragrance in a saved result its current picture.
+
+    A new picture does not count as a change to the catalog, so a saved result may be older than
+    it, and a picture that was taken down must not come back with one.
+    """
+    found: defaultdict[UUID, list[FragranceSummary | dict[str, Any]]] = defaultdict(list)
+    for summary in _summaries(saved):
+        if isinstance(summary, dict):
+            found[UUID(str(summary["id"]))].append(summary)
+        else:
+            found[summary.id].append(summary)
+    if not found:
+        return
+    for row in session.execute(
+        select(
+            Fragrance.id,
+            Fragrance.cutout_code,
+            Fragrance.cutout_foot,
+        ).where(Fragrance.id.in_(found))
+    ):
+        current = {
+            "cutout_code": row.cutout_code,
+            "cutout_foot": row.cutout_foot,
+        }
+        for summary in found[row.id]:
+            if isinstance(summary, dict):
+                summary.update(current)
+                continue
+            for field, value in current.items():
+                setattr(summary, field, value)
+
+
 def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
     top_accords = [
         link.accord.name
@@ -48,7 +104,8 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
             if item.owner_user_id is not None and item.image_blob_path
             else item.image_url
         ),
-        bottle_code=item.bottle_code,
+        cutout_code=item.cutout_code,
+        cutout_foot=item.cutout_foot,
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,

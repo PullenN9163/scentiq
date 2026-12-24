@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { LIQUIDS } from "@/features/bottle/generated";
+import { LIQUIDS } from "@/features/bottle/house";
 import type { AccordKey } from "@/lib/accord";
 import { cn } from "@/lib/utils";
 

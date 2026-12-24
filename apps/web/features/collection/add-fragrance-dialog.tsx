@@ -181,7 +181,7 @@ export function AddFragranceDialog({
               name="purchase_price"
               label="Purchase price"
               state={addState}
-              hint="Optional, e.g. 129.50"
+              hint="Optional, in US dollars, e.g. 129.50"
             >
               {(props) => <Input type="text" inputMode="decimal" {...props} />}
             </Field>
