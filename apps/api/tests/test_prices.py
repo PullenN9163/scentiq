@@ -169,15 +169,15 @@ def test_spending_stops_at_the_monthly_limit(session: Session) -> None:
     for index in range(150):
         scent(session, f"Scent{index}")
     search = FakeSearch()
-    # Enough for one batch of 100 but not the second, smaller one.
+    # Enough for one batch of 100 and part of the second.
     prices = service(session, search, budget=0.12)
-    assert prices.request(150) == 100
-    assert len(search.posted) == 100
-    assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == 100_000
+    assert prices.request(150) == 120
+    assert len(search.posted) == 120
+    assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == 120_000
     assert service(session, search, budget=0.12).request(50) == 0
     # A new month starts from nothing.
     january = service(session, search, budget=0.12, now=datetime(2027, 1, 1, tzinfo=UTC))
-    assert january.request(50) == 50
+    assert january.request(30) == 30
 
 
 def test_an_unstated_cost_still_counts_toward_the_limit(session: Session) -> None:
@@ -215,6 +215,10 @@ def test_a_service_that_does_not_answer_is_left_alone(session: Session) -> None:
     assert prices.collect() == {"checked": 0, "priced": 0, "failed": 0}
     # A few more may already have been on their way.
     assert search.asked < 20
+    # An error about single searches does not keep the others waiting.
+    search.error, search.asked = "search_unavailable_50000", 0
+    assert prices.collect()["failed"] == 0
+    assert search.asked == 150
     search.error = None
     # Nothing was lost, and a batch that would start too late waits for the next run.
     assert prices.collect(NOW - timedelta(minutes=1))["checked"] == 0

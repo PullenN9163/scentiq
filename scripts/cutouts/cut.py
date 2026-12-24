@@ -243,7 +243,8 @@ def picture_of(entry: dict[str, Any], photos: Path) -> tuple[bytes, Image.Image]
             photo = photo.convert("RGBA")
             photo = Image.alpha_composite(Image.new("RGBA", photo.size, "white"), photo)
         return data, photo.convert("RGB")
-    except (OSError, ValueError):
+    # Pillow reports a broken PNG as a syntax error, and refuses a picture that is far too big.
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None
 
 

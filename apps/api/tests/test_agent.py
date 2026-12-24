@@ -4,6 +4,8 @@ import asyncio
 import importlib.util
 import json
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -12,6 +14,8 @@ import pytest
 from domain_fixtures import make_brand, make_collection_item, make_fragrance, make_user, make_wear
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
+
+from scentiq_api.models import FragranceOffer
 
 
 def test_agent_endpoint_stream_and_byte_limit(session: Session) -> None:
@@ -288,6 +292,31 @@ def test_insights_give_the_model_cost_totals_without_a_row_for_every_bottle(
     costs = AgentTools(session, user.id).execute("get_collection_insights", "{}")["costs"]
     assert costs["bottles"] == 1
     assert "entries" not in costs
+
+
+def test_a_fragrance_sold_by_many_shops_still_fits_the_payload(session: Session) -> None:
+    from scentiq_api.agent.tools import AgentTools
+
+    user = make_user(session, email="offers-agent@example.com")
+    scent = make_fragrance(session, brand=make_brand(session, name="House"), name="Amber")
+    now = datetime.now(UTC)
+    scent.price_from, scent.price_from_shop, scent.price_seen_at = Decimal(98), "Shop 0", now
+    session.add_all(
+        FragranceOffer(
+            fragrance_id=scent.id,
+            shop=f"Shop {index}",
+            size_ml=Decimal(100),
+            price=Decimal(98),
+            url="https://shop.example/" + "x" * 900,
+            seen_at=now,
+        )
+        for index in range(40)
+    )
+    session.flush()
+    arguments = json.dumps({"fragrance_id": str(scent.id)})
+    detail = AgentTools(session, user.id).execute("get_fragrance_detail", arguments)
+    assert detail["price_from"] == "98.00"
+    assert "offers" not in detail
 
 
 def test_six_owned_fragrances_week_tool_and_fallback_fit_payload_budget(session: Session) -> None:

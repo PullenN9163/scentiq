@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -22,7 +22,8 @@ from scentiq_api.catalog_import.normalize import (
     without_concentrations,
 )
 
-MAX_OFFERS = 24
+# For each size, so that travel sprays, the cheapest, do not push out full bottles.
+MAX_OFFERS = 10
 _SMALLEST_BOTTLE_ML = Decimal(5)
 # Beyond these a listing holds a typing mistake, and the database has no room for it.
 _LARGEST_BOTTLE_ML = Decimal(10_000)
@@ -136,6 +137,8 @@ class Offer:
     price: Decimal
     url: str | None
     image_url: str | None = None
+    # What its title says outright, if anything.
+    strength: str | None = None
 
 
 @dataclass(frozen=True)
@@ -330,27 +333,32 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         price=listing.price,
         url=listing.url,
         image_url=listing.image_url,
+        strength=next(iter(stated), None),
     )
 
 
 def best_offers(wanted: Wanted, listings: Iterable[Listing]) -> list[Offer]:
     """Each shop's lowest price for each size, cheapest first, without the implausible ones."""
+    offers = [offer for listing in listings if (offer := match(wanted, listing)) is not None]
+    if wanted.strength is None and len({offer.strength for offer in offers} - {None}) > 1:
+        # Shops sell it in several strengths, and nothing says which of them this one is.
+        return []
     lowest: dict[tuple[str, Decimal], Offer] = {}
-    for listing in listings:
-        offer = match(wanted, listing)
-        if offer is None:
-            continue
+    for offer in offers:
         key = (offer.shop.casefold(), offer.size_ml)
         if key not in lowest or offer.price < lowest[key].price:
             lowest[key] = offer
     by_size: defaultdict[Decimal, list[Decimal]] = defaultdict(list)
     for offer in lowest.values():
         by_size[offer.size_ml].append(offer.price)
-    # Far below what every other shop asks is a counterfeit, a deposit or a different product.
-    kept = [
-        offer
-        for offer in lowest.values()
-        if len(by_size[offer.size_ml]) < 3
-        or offer.price >= median(by_size[offer.size_ml]) * Decimal("0.35")
-    ]
-    return sorted(kept, key=lambda offer: (offer.price, offer.shop))[:MAX_OFFERS]
+    kept: list[Offer] = []
+    shown: Counter[Decimal] = Counter()
+    for offer in sorted(lowest.values(), key=lambda offer: (offer.price, offer.shop)):
+        prices = by_size[offer.size_ml]
+        # Far below what every other shop asks is a counterfeit, a deposit or something else.
+        if len(prices) >= 3 and offer.price < median(prices) * Decimal("0.35"):
+            continue
+        if shown[offer.size_ml] < MAX_OFFERS:
+            shown[offer.size_ml] += 1
+            kept.append(offer)
+    return kept

@@ -219,6 +219,7 @@ def test_a_saved_card_shows_the_current_picture(session: Session) -> None:
     item.cutout_code = "amber-old"
     session.flush()
     saved = to_fragrance_summary(item).model_dump(mode="json")
+    saved["similar"] = [dict(saved)]
     service = AgentThreadService(session)
     exchange = service.begin(user.id, "Hello")
     cards = [{"kind": "discover", "data": {"items": [{"fragrance": saved}]}}]
@@ -227,7 +228,8 @@ def test_a_saved_card_shows_the_current_picture(session: Session) -> None:
     session.flush()
     session.expire_all()
     shown = service.get(user.id, exchange.thread.id).messages[1].cards[0].data
-    assert shown["items"][0]["fragrance"]["cutout_code"] is None
+    fragrance = shown["items"][0]["fragrance"]
+    assert fragrance["cutout_code"] is None and fragrance["similar"][0]["cutout_code"] is None
 
 
 def test_a_stopped_stream_keeps_what_was_said(session: Session) -> None:

@@ -158,9 +158,10 @@ class PriceService:
         posted = 0
         for ids in batched(self.due(limit) if limit > 0 else [], MAX_SEARCHES, strict=False):
             wanted = self._wanted(ids)
-            order = [fragrance_id for fragrance_id in ids if fragrance_id in wanted]
+            affordable = max(0, self._ceiling - self._spent()) // SEARCH_MICROUSD
+            order = [fragrance_id for fragrance_id in ids if fragrance_id in wanted][:affordable]
             reserved = len(order) * SEARCH_MICROUSD
-            month = self._reserve(reserved)
+            month = self._reserve(reserved) if order else None
             if month is None:
                 logger.warning(format_runtime_event("price_budget_reached", "WARNING"))
                 break
@@ -237,10 +238,10 @@ class PriceService:
         try:
             result = self.search.collect(task_id)
         except ShoppingSearchError as error:
-            # A lost search is an answer. Several others in a row mean the service is in trouble,
-            # and waiting for each of them to time out could take all night.
-            lost = str(error).startswith("search_failed")
-            self._unanswered = 0 if lost else self._unanswered + 1
+            # Several in a row without any answer mean the service is in trouble, and waiting for
+            # each of them to time out could take all night. An error about one search is an answer.
+            silent = str(error) == "search_unavailable"
+            self._unanswered = self._unanswered + 1 if silent else 0
             return error
         self._unanswered = 0
         return result

@@ -239,6 +239,31 @@ def test_offers_keep_each_shops_lowest_price_and_drop_the_implausible() -> None:
     ]
 
 
+def test_every_size_keeps_its_own_cheapest_shops() -> None:
+    offers = best_offers(
+        SAUVAGE,
+        [
+            listing(f"Dior Sauvage Eau de Parfum {size}ml", str(size + shop), f"Shop {shop:02}")
+            for size in (10, 30, 60, 100, 200)
+            for shop in range(12)
+        ],
+    )
+    sizes = [int(offer.size_ml) for offer in offers]
+    assert {size: sizes.count(size) for size in set(sizes)} == dict.fromkeys(
+        (10, 30, 60, 100, 200), 10
+    )
+    assert offers == sorted(offers, key=lambda offer: (offer.price, offer.shop))
+
+
+def test_an_unknown_strength_has_no_price_when_shops_sell_several() -> None:
+    unknown = Wanted("Dior", "Sauvage")
+    toilette = listing("Dior Sauvage EDT 100ml", "90", "One")
+    unstated = listing("Dior Sauvage 100ml", "95", "Two")
+    parfum = listing("Dior Sauvage Parfum 100ml", "150", "Three")
+    assert len(best_offers(unknown, [toilette, unstated])) == 2
+    assert best_offers(unknown, [toilette, unstated, parfum]) == []
+
+
 def test_the_search_names_the_house_and_strength_once() -> None:
     assert SAUVAGE.query == "Dior Sauvage Eau de Parfum"
     assert Wanted("Dior", "Dior Homme Parfum", "Parfum").query == "Dior Homme Parfum"

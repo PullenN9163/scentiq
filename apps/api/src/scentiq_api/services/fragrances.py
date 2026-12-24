@@ -55,7 +55,8 @@ def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
         isinstance(value, dict) and {"id", "image_url", "brand"} <= value.keys()
     ):
         yield value
-    elif isinstance(value, BaseModel):
+    # A fragrance can hold others, such as the ones it resembles.
+    if isinstance(value, BaseModel):
         for field in type(value).model_fields:
             yield from _summaries(getattr(value, field))
     elif isinstance(value, dict):
