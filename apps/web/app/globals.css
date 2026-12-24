@@ -63,12 +63,15 @@ h1, h2, h3 { text-wrap: balance; }
   flex: none;
   width: 1.4em;
   height: 1.4em;
-  background: var(--accent);
-  mask: url("/favicon.svg") center / contain no-repeat;
+  background: url("/scentiq.png") center / contain no-repeat;
 }
 html[data-atelier] .brand__mark { margin-right: .3em; }
 @media (forced-colors: active) {
-  .brand__mark { forced-color-adjust: none; background: CanvasText; }
+  .brand__mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+    mask: url("/scentiq.png") center / contain no-repeat;
+  }
 }
 .sidebar__demo { margin: 1rem 0 1.4rem; border-color: var(--border); background: var(--secondary); color: var(--muted-foreground); font-size: .65rem; }
 .side-nav { display: grid; gap: .35rem; }
