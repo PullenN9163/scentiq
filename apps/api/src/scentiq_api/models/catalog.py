@@ -146,11 +146,6 @@ class Fragrance(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # when that is not the usual place.
     cutout_code: Mapped[str | None] = mapped_column(String(90))
     cutout_foot: Mapped[float | None] = mapped_column(Float)
-    # The cheapest of its offers, in US dollars. See models/prices.py.
-    price_from: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    price_from_shop: Mapped[str | None] = mapped_column(String(120))
-    price_from_ml: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
-    price_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # No longer read. Kept, with its table, until no running release still uses it.
     bottle_code: Mapped[str | None] = mapped_column(
         String(90), ForeignKey("fragrance_bottles.code", ondelete="SET NULL")

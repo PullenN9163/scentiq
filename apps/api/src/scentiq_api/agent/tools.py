@@ -408,8 +408,7 @@ class AgentTools:
         if name == "get_fragrance_detail":
             assert isinstance(args, DetailArgs)
             detail = FragranceService(FragranceRepository(session)).get(user_id, args.fragrance_id)
-            # The lowest price stays. A link for every shop would leave no room for the rest.
-            return detail.model_dump(mode="json", exclude={"offers"})
+            return detail.model_dump(mode="json")
         if name == "search_catalog":
             assert isinstance(args, SearchArgs)
             found = FragranceService(FragranceRepository(session)).search(

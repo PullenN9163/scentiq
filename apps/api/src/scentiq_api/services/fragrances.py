@@ -17,7 +17,6 @@ from scentiq_api.catalog_import.normalize import fold
 from scentiq_api.database import mark_response_cache_hit
 from scentiq_api.errors import conflict, not_found
 from scentiq_api.models import Fragrance
-from scentiq_api.models.prices import is_current
 from scentiq_api.repositories import FragranceRepository
 from scentiq_api.schemas import (
     AccordResponse,
@@ -27,26 +26,13 @@ from scentiq_api.schemas import (
     FragranceSummary,
     NoteResponse,
     OccasionResponse,
-    OfferResponse,
     PerfumerResponse,
     SeasonResponse,
     SourceResponse,
 )
-from scentiq_api.services.costs import money
 from scentiq_api.services.ttl_cache import TtlLruCache
 
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
-
-
-def _price(row: Any) -> dict[str, Any]:
-    """The lowest price of a fragrance, or of a row with the same columns."""
-    if row.price_from is None or not is_current(row.price_seen_at):
-        return {"price_from": None, "price_from_shop": None, "price_from_ml": None}
-    return {
-        "price_from": money(row.price_from),
-        "price_from_shop": row.price_from_shop,
-        "price_from_ml": float(row.price_from_ml) if row.price_from_ml is not None else None,
-    }
 
 
 def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
@@ -67,10 +53,10 @@ def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
 
 
 def bring_up_to_date(session: Session, saved: object) -> None:
-    """Give every fragrance in a saved result its current picture and price.
+    """Give every fragrance in a saved result its current picture.
 
-    Neither counts as a change to the catalog, so a saved result may be older than both, and a
-    picture that was taken down must not come back with one.
+    A new picture does not count as a change to the catalog, so a saved result may be older than
+    it, and a picture that was taken down must not come back with one.
     """
     found: defaultdict[UUID, list[FragranceSummary | dict[str, Any]]] = defaultdict(list)
     for summary in _summaries(saved):
@@ -85,16 +71,11 @@ def bring_up_to_date(session: Session, saved: object) -> None:
             Fragrance.id,
             Fragrance.cutout_code,
             Fragrance.cutout_foot,
-            Fragrance.price_from,
-            Fragrance.price_from_shop,
-            Fragrance.price_from_ml,
-            Fragrance.price_seen_at,
         ).where(Fragrance.id.in_(found))
     ):
         current = {
             "cutout_code": row.cutout_code,
             "cutout_foot": row.cutout_foot,
-            **_price(row),
         }
         for summary in found[row.id]:
             if isinstance(summary, dict):
@@ -125,7 +106,6 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
         ),
         cutout_code=item.cutout_code,
         cutout_foot=item.cutout_foot,
-        **_price(item),
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,
@@ -271,7 +251,6 @@ class FragranceService:
         sources = [
             SourceResponse(source=link.source, url=link.source_url) for link in ordered_sources
         ]
-        offers, prices_checked_at = self._repository.offers(fragrance_id)
         return FragranceDetail(
             **to_fragrance_summary(item).model_dump(),
             description=item.description,
@@ -284,18 +263,6 @@ class FragranceService:
             community=community,
             similar=similar,
             sources=sources,
-            offers=[
-                OfferResponse(
-                    shop=offer.shop,
-                    size_ml=float(offer.size_ml),
-                    price=money(offer.price),
-                    price_per_ml=money(offer.price / offer.size_ml),
-                    url=offer.url,
-                    seen_at=offer.seen_at,
-                )
-                for offer in offers
-            ],
-            prices_checked_at=prices_checked_at,
         )
 
     def create_custom(self, user_id: UUID, request: FragranceCreateRequest) -> FragranceSummary:

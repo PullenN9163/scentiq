@@ -139,5 +139,3 @@ The [local-development runbook](docs/runbooks/local-development.md) covers host 
 The [Azure deployment runbook](docs/runbooks/azure-deployment.md) covers Bicep adoption, OIDC configuration, immutable images, migration gating, smoke tests, and rollback.
 
 The [catalog import runbook](docs/runbooks/catalog-import.md) covers source hashes, dry runs, idempotent local and Azure development loads, member-data verification, temporary firewall cleanup, and rollback boundaries.
-
-The [shop prices runbook](docs/runbooks/shop-prices.md) covers where prices come from, the monthly spending limit, and how to turn the nightly search on or off.

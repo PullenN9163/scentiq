@@ -7,7 +7,6 @@ here that can read another user's private entry.
 
 from __future__ import annotations
 
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, desc, func, or_, select
@@ -22,13 +21,10 @@ from scentiq_api.models import (
     FragranceAccord,
     FragranceCommunityStats,
     FragranceNote,
-    FragranceOffer,
     FragrancePerfumer,
-    FragrancePriceCheck,
     FragranceSimilarity,
     Note,
 )
-from scentiq_api.models.prices import is_current
 
 MAX_SEARCH_LIMIT = 50
 # A rating counts as typical until about this many people have voted.
@@ -67,10 +63,6 @@ def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
             Fragrance.image_url,
             Fragrance.cutout_code,
             Fragrance.cutout_foot,
-            Fragrance.price_from,
-            Fragrance.price_from_shop,
-            Fragrance.price_from_ml,
-            Fragrance.price_seen_at,
             Fragrance.gender,
             Fragrance.olfactory_family,
             Fragrance.rating_average,
@@ -256,24 +248,6 @@ class FragranceRepository:
             .limit(min(max(limit, 1), 8))
         )
         return list(self._session.scalars(statement))
-
-    def offers(self, fragrance_id: UUID) -> tuple[list[FragranceOffer], datetime | None]:
-        """What shops ask, cheapest first, and when they were last searched."""
-        checked_at = self._session.scalar(
-            select(FragrancePriceCheck.checked_at).where(
-                FragrancePriceCheck.fragrance_id == fragrance_id
-            )
-        )
-        if checked_at is None:
-            return [], None
-        statement = (
-            select(FragranceOffer)
-            .where(FragranceOffer.fragrance_id == fragrance_id)
-            .order_by(FragranceOffer.price, FragranceOffer.shop, FragranceOffer.size_ml)
-        )
-        return [offer for offer in self._session.scalars(statement) if is_current(offer.seen_at)], (
-            checked_at
-        )
 
     def find_custom_duplicate(
         self,

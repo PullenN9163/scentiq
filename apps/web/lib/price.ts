@@ -1,6 +1,4 @@
-import type { FragranceSummary } from "@/types/api";
-
-/** "$98", or "$98.50" when there are cents. Shop prices and collection costs are in US dollars. */
+/** "$98", or "$98.50" when there are cents. Collection costs are in US dollars. */
 export function dollars(value: string | number | null | undefined): string | null {
   if (value === null || value === undefined || value === "") return null;
   const amount = Number(value);
@@ -8,10 +6,9 @@ export function dollars(value: string | number | null | undefined): string | nul
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
-/** "From $98 for 100 ml at FragranceNet", or null when no shop is known to sell it. */
-export function priceFrom({ price_from, price_from_shop, price_from_ml }: Pick<FragranceSummary, "price_from" | "price_from_shop" | "price_from_ml">): string | null {
-  const price = dollars(price_from);
-  return price && price_from_shop ? `From ${price}${price_from_ml ? ` for ${price_from_ml} ml` : ""} at ${price_from_shop}` : null;
+/** A search of the shops selling a fragrance, with their current prices. Free, and never out of date. */
+export function shopSearch(house: string, name: string): string {
+  return `https://www.google.com/search?${new URLSearchParams({ udm: "28", q: name.toLowerCase().includes(house.toLowerCase()) ? name : `${house} ${name}` })}`;
 }
 
 /**

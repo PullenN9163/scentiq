@@ -19,10 +19,11 @@ from pathlib import Path
 from scentiq_api.catalog_import.__main__ import _SOURCES, _read_records
 from scentiq_api.catalog_import.match import load_aliases_csv
 from scentiq_api.catalog_import.merge import CanonicalFragrance, build_canonical_catalog
-from scentiq_api.catalog_import.normalize import fold, without_concentrations
-from scentiq_api.services.price_matching import strength_of
+from scentiq_api.catalog_import.normalize import fold, parse_concentration, without_concentrations
 
 CATALOG_PHOTO = re.compile(r"^https://fimgs\.net/mdimg/perfume/375x500\.(\d+)\.jpg$")
+# Two names for one strength.
+SAME_STRENGTH = {"Extrait": "Parfum", "Extrait de Parfum": "Parfum", "Eau de Cologne": "Cologne"}
 CATALOG_PAGE = re.compile(r"-(\d+)\.html$")
 YEAR = re.compile(r"\b(?:18|19|20)\d\d\b")
 # Sold in something other than the perfume's own bottle.
@@ -54,6 +55,11 @@ def bare_name(name: str, brand: str) -> str:
 
 def products(item: CanonicalFragrance) -> set[str]:
     return set(OTHER_PRODUCT.findall(fold(f"{item.name} {item.concentration or ''}")))
+
+
+def strength_of(text: str | None) -> str | None:
+    found = parse_concentration(text.replace("_", " ")) if text else None
+    return SAME_STRENGTH.get(found, found) if found else None
 
 
 def strength(item: CanonicalFragrance) -> str | None:

@@ -11,8 +11,6 @@ _NOISE = {
     "image_url",
     "cutout_code",
     "cutout_foot",
-    "offers",
-    "prices_checked_at",
     "slug",
     "is_custom",
     "algorithm_version",

@@ -2007,9 +2007,6 @@
             "title": "By House",
             "type": "array"
           },
-          "cost": {
-            "$ref": "#/components/schemas/CostTotal"
-          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/CostEntry"
@@ -2017,25 +2014,16 @@
             "title": "Entries",
             "type": "array"
           },
-          "estimated": {
-            "$ref": "#/components/schemas/CostTotal"
-          },
           "left": {
             "$ref": "#/components/schemas/CostTotal"
           },
           "paid": {
-            "$ref": "#/components/schemas/CostTotal"
-          },
-          "today": {
             "$ref": "#/components/schemas/CostTotal"
           }
         },
         "required": [
           "bottles",
           "paid",
-          "estimated",
-          "cost",
-          "today",
           "left",
           "average_per_bottle",
           "average_per_ml",
@@ -2069,10 +2057,6 @@
             ],
             "title": "Cost"
           },
-          "estimated": {
-            "title": "Estimated",
-            "type": "boolean"
-          },
           "fragrance_id": {
             "format": "uuid",
             "title": "Fragrance Id",
@@ -2092,28 +2076,6 @@
               }
             ],
             "title": "Per Ml"
-          },
-          "price_today": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price Today"
-          },
-          "shop": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Shop"
           },
           "size_ml": {
             "anyOf": [
@@ -2145,10 +2107,7 @@
           "brand_name",
           "size_ml",
           "cost",
-          "estimated",
           "per_ml",
-          "price_today",
-          "shop",
           "value_left"
         ],
         "title": "CostEntry",
@@ -2777,13 +2736,6 @@
             "title": "Occasions",
             "type": "array"
           },
-          "offers": {
-            "items": {
-              "$ref": "#/components/schemas/OfferResponse"
-            },
-            "title": "Offers",
-            "type": "array"
-          },
           "olfactory_family": {
             "anyOf": [
               {
@@ -2801,51 +2753,6 @@
             },
             "title": "Perfumers",
             "type": "array"
-          },
-          "price_from": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From"
-          },
-          "price_from_ml": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Ml"
-          },
-          "price_from_shop": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Shop"
-          },
-          "prices_checked_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prices Checked At"
           },
           "product_line": {
             "anyOf": [
@@ -3099,39 +3006,6 @@
               }
             ],
             "title": "Olfactory Family"
-          },
-          "price_from": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From"
-          },
-          "price_from_ml": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Ml"
-          },
-          "price_from_shop": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Shop"
           },
           "projection_level": {
             "anyOf": [
@@ -4578,53 +4452,6 @@
           "weight"
         ],
         "title": "OccasionResponse",
-        "type": "object"
-      },
-      "OfferResponse": {
-        "description": "What one shop asked for one bottle size, in US dollars.",
-        "properties": {
-          "price": {
-            "title": "Price",
-            "type": "string"
-          },
-          "price_per_ml": {
-            "title": "Price Per Ml",
-            "type": "string"
-          },
-          "seen_at": {
-            "format": "date-time",
-            "title": "Seen At",
-            "type": "string"
-          },
-          "shop": {
-            "title": "Shop",
-            "type": "string"
-          },
-          "size_ml": {
-            "title": "Size Ml",
-            "type": "number"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          }
-        },
-        "required": [
-          "shop",
-          "size_ml",
-          "price",
-          "price_per_ml",
-          "url",
-          "seen_at"
-        ],
-        "title": "OfferResponse",
         "type": "object"
       },
       "OwnedInsightEntry": {
@@ -6885,39 +6712,6 @@
               }
             ],
             "title": "Olfactory Family"
-          },
-          "price_from": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From"
-          },
-          "price_from_ml": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Ml"
-          },
-          "price_from_shop": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price From Shop"
           },
           "projection_level": {
             "anyOf": [

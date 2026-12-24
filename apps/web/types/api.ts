@@ -43,10 +43,6 @@ export interface FragranceSummary {
   cutout_code?: string | null;
   /** How far down its picture the bottle stands, when that is not the usual place. */
   cutout_foot?: number | null;
-  /** The cheapest shop price in US dollars, as a decimal string, the shop asking it, and the bottle size. */
-  price_from?: string | null;
-  price_from_shop?: string | null;
-  price_from_ml?: number | null;
   gender: "male" | "female" | "unisex" | null;
   olfactory_family: string | null;
   rating_average: number | null;
@@ -71,16 +67,6 @@ export interface FragranceAccord {
   name: string;
   slug: string;
   weight: number;
-}
-
-/** What one shop asked for one bottle size, in US dollars. */
-export interface ShopOffer {
-  shop: string;
-  size_ml: number;
-  price: string;
-  price_per_ml: string;
-  url: string | null;
-  seen_at: string;
 }
 
 export interface FragranceDetail extends FragranceSummary {
@@ -113,9 +99,6 @@ export interface FragranceDetail extends FragranceSummary {
   } | null;
   similar: FragranceSummary[];
   sources: { source: string; url: string | null }[];
-  /** Cheapest first. */
-  offers?: ShopOffer[];
-  prices_checked_at?: string | null;
 }
 
 /** The browsable shelves under the lead pick on Discover. */
@@ -267,21 +250,15 @@ export interface CostEntry {
   fragrance_name: string;
   brand_name: string;
   size_ml: number | null;
+  /** What the member entered. */
   cost: string | null;
-  /** True when `cost` is a shop's price because the member entered none. */
-  estimated: boolean;
   per_ml: string | null;
-  price_today: string | null;
-  shop: string | null;
   value_left: string | null;
 }
 
 export interface CostAnalysis {
   bottles: number;
   paid: CostTotal;
-  estimated: CostTotal;
-  cost: CostTotal;
-  today: CostTotal;
   left: CostTotal;
   average_per_bottle: string | null;
   average_per_ml: string | null;

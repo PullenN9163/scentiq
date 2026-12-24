@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -35,37 +33,25 @@ def test_layering_options_are_canonical_stable_and_idempotent(session: Session) 
     assert reload.candidate_id == second.candidate_id
 
 
-def test_saved_options_show_the_current_picture_and_price(session: Session) -> None:
+def test_saved_options_show_the_current_picture(session: Session) -> None:
     user, _, _ = batch(session)
     service = SurfaceChoiceService(session)
     request = SurfaceChoiceRequest(idempotency_key=uuid4(), advance=False)
     initial = service.choose(user.id, "layering", request)
     assert isinstance(initial.selected, LayeringStackSuggestion)
     item = session.get_one(Fragrance, initial.selected.items[0].fragrance.id)
-    # Pictures and prices leave `updated_at` alone, so the saved options stay in use.
+    # Pictures leave `updated_at` alone, so the saved options stay in use.
     session.execute(
         update(Fragrance)
         .where(Fragrance.id == item.id)
-        .values(
-            cutout_code="new-picture",
-            price_from=Decimal(98),
-            price_from_shop="Shop",
-            price_from_ml=Decimal(100),
-            price_seen_at=datetime.now(UTC),
-            updated_at=Fragrance.updated_at,
-        )
+        .values(cutout_code="new-picture", updated_at=Fragrance.updated_at)
     )
     again = SurfaceChoiceRequest(idempotency_key=uuid4(), advance=False)
     for asked in (request, again):
         shown = service.choose(user.id, "layering", asked)
         assert shown.batch_id == initial.batch_id
         assert isinstance(shown.selected, LayeringStackSuggestion)
-        fragrance = shown.selected.items[0].fragrance
-        assert (fragrance.cutout_code, fragrance.price_from, fragrance.price_from_ml) == (
-            "new-picture",
-            "98.00",
-            100,
-        )
+        assert shown.selected.items[0].fragrance.cutout_code == "new-picture"
 
 
 def test_layering_algorithm_upgrade_replaces_incompatible_saved_batch(

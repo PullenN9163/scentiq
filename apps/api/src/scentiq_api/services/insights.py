@@ -244,7 +244,5 @@ class InsightsService:
             if season_items
             else [],
             occasion_behavior=_weighted(self._repository.occasion_behavior(user_id)),
-            costs=analyze_costs(
-                owned, self._repository.offers({item.fragrance_id for item in owned})
-            ),
+            costs=analyze_costs(owned),
         )

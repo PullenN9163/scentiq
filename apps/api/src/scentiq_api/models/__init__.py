@@ -33,7 +33,6 @@ from scentiq_api.models.planning import (
     RecommendationDecision,
     WeatherSnapshot,
 )
-from scentiq_api.models.prices import FragranceOffer, FragrancePriceCheck, PriceSpendMonth
 from scentiq_api.models.recommendation_choices import (
     RecommendationChoice,
     RecommendationChoiceReceipt,
@@ -70,9 +69,7 @@ __all__ = [
     "FragranceCommunityStats",
     "FragranceNote",
     "FragranceOccasion",
-    "FragranceOffer",
     "FragrancePerfumer",
-    "FragrancePriceCheck",
     "FragranceSeason",
     "FragranceSimilarity",
     "FragranceSource",
@@ -85,7 +82,6 @@ __all__ = [
     "Note",
     "OAuthState",
     "Perfumer",
-    "PriceSpendMonth",
     "Recommendation",
     "RecommendationCandidate",
     "RecommendationChoice",

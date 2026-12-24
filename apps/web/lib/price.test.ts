@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dollars, priceFrom, typedAmount } from "./price";
+import { dollars, shopSearch, typedAmount } from "./price";
 
 describe("prices", () => {
   it("shows cents only when there are some", () => {
@@ -11,14 +11,9 @@ describe("prices", () => {
     expect(dollars("n/a")).toBeNull();
   });
 
-  it("names the shop, and says nothing without one", () => {
-    expect(priceFrom({ price_from: "98.00", price_from_shop: "FragranceNet" })).toBe("From $98 at FragranceNet");
-    expect(priceFrom({ price_from: null, price_from_shop: null })).toBeNull();
-    expect(priceFrom({})).toBeNull();
-  });
-
-  it("says which bottle a price is for", () => {
-    expect(priceFrom({ price_from: "18.00", price_from_shop: "Sephora", price_from_ml: 10 })).toBe("From $18 for 10 ml at Sephora");
+  it("searches for the house and name once each", () => {
+    expect(shopSearch("Le Labo", "Another 13")).toBe("https://www.google.com/search?udm=28&q=Le+Labo+Another+13");
+    expect(shopSearch("Dior", "Miss Dior & More")).toBe("https://www.google.com/search?udm=28&q=Miss+Dior+%26+More");
   });
 
   it.each([

@@ -29,29 +29,22 @@ export function topSlices(slices: readonly CostSlice[], most = ROWS): CostSlice[
   return [...slices.slice(0, most - 1), { label: `${rest.length} others`, total: rest.reduce((sum, slice) => sum + Number(slice.total), 0).toFixed(2), bottles: rest.reduce((sum, slice) => sum + slice.bottles, 0) }];
 }
 
-/** "9 bottles, 3 of them estimated" */
-export function costCaption({ cost, estimated }: Pick<CostAnalysis, "cost" | "estimated">): string {
-  if (estimated.bottles === 0) return bottles(cost.bottles);
-  return estimated.bottles === cost.bottles ? `${bottles(cost.bottles)}, estimated` : `${bottles(cost.bottles)}, ${estimated.bottles} estimated`;
-}
-
 /** The lowest cost per ml first. Gifts are left out, since they cost nothing. */
 export function bestValue(entries: readonly CostEntry[]): CostEntry[] {
   return entries.filter((entry) => Number(entry.cost) > 0 && entry.per_ml).sort((a, b) => Number(a.per_ml) - Number(b.per_ml));
 }
 
 /**
- * What the shelf cost, what it would cost today, and where the money went. `items` are by their own
+ * What the shelf cost, what is left of it, and where the money went. `items` are by their own
  * id, since a member can have a bottle and a decant of one fragrance.
  */
 export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMap<string, CollectionItem> }) {
   const [paying, setPaying] = useState<CostEntry | null>(null);
   const [all, setAll] = useState(false);
   const known = costs.entries.filter((entry) => Number(entry.cost) > 0);
-  const unpaid = costs.entries.filter((entry) => entry.estimated || entry.cost === null);
+  const unpaid = costs.entries.filter((entry) => entry.cost === null);
   const totals = [
-    { label: costs.estimated.bottles > 0 ? "What it cost" : "What you paid", value: dollars(costs.cost.total), note: costCaption(costs), shown: costs.cost.bottles > 0 },
-    { label: "Buying them today", value: dollars(costs.today.total), note: `${bottles(costs.today.bottles)} with a shop price`, shown: costs.today.bottles > 0 },
+    { label: "What you paid", value: dollars(costs.paid.total), note: costs.paid.bottles < costs.bottles ? `${costs.paid.bottles} of ${bottles(costs.bottles)}` : bottles(costs.bottles), shown: costs.paid.bottles > 0 },
     { label: "Left in the bottles", value: dollars(costs.left.total), note: `${bottles(costs.left.bottles)} with a level`, shown: costs.left.bottles > 0 },
     { label: "Average bottle", value: dollars(costs.average_per_bottle), note: costs.average_per_ml ? `${dollars(costs.average_per_ml)} per ml` : "", shown: costs.average_per_bottle !== null },
   ].filter((total) => total.shown);
@@ -69,7 +62,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
       />
     );
   };
-  const source = (entry: CostEntry) => [entry.size_ml ? `${entry.size_ml} ml` : null, entry.estimated ? `Estimated, ${entry.shop}` : null].filter(Boolean).join(" · ") || entry.brand_name;
+  const source = (entry: CostEntry) => entry.size_ml ? `${entry.size_ml} ml` : entry.brand_name;
 
   return (
     <section className={styles.costs} aria-labelledby="costs">
@@ -106,13 +99,13 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
             {(all ? unpaid : unpaid.slice(0, 4)).map((entry) => row(
               entry,
               <Button size="sm" variant="outline" aria-label={`Add what you paid for ${entry.fragrance_name}`} disabled={!items.has(entry.collection_item_id)} onClick={() => setPaying(entry)}>Add what you paid</Button>,
-              entry.estimated ? `${dollars(entry.cost)} estimated, ${entry.shop}` : entry.size_ml ? "No shop price for this size" : "Size not recorded",
+              entry.size_ml ? `${entry.size_ml} ml` : "Size not recorded",
             ))}
           </div>
           {unpaid.length > 4 && !all ? <Button variant="text" onClick={() => setAll(true)}>Show all {unpaid.length}</Button> : null}
         </div>
       ) : null}
-      <p className={styles.note}>In US dollars, for bottles you own. An estimate is the lowest shop price found for the same size.{costs.paid.bottles > 0 ? " Prices you entered are read as dollars, so change any you typed in another currency." : ""}</p>
+      <p className={styles.note}>In US dollars, for bottles you own. What is left is a share of what you paid.{costs.paid.bottles > 0 ? " Prices you entered are read as dollars, so change any you typed in another currency." : ""}</p>
       {paying && items.get(paying.collection_item_id) ? <PaidSheet item={items.get(paying.collection_item_id)!} onClose={() => setPaying(null)} /> : null}
     </section>
   );

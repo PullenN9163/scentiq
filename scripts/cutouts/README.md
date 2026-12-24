@@ -26,22 +26,13 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
    apps/api/.venv/Scripts/python -X utf8 scripts/cutouts/pair.py datasets pairs.jsonl photos.jsonl
    ```
 
-3. **Find** photos of the rest. The price search already pays for them, so this adds nothing to its cost. See `docs/runbooks/shop-prices.md` for the account and the spending limit. The first command searches only for fragrances with no picture; the second lists the photos that matching shops showed.
-
-   ```sh
-   uv run --directory apps/api python -m scentiq_api.prices refresh --limit 300 --without-picture
-   uv run --directory apps/api python -m scentiq_api.prices photos > found.jsonl
-   ```
-
-   Finish the steps below for the pairs and shop photos first and load that catalog, or the search also pays for fragrances that have a pair or a cut waiting.
-
-4. **Cut** the bottles out. Run it once for each list of photos, into the same folder. Photos on white are traced, which keeps clear glass whole. Others need `--model` and a [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) model in ONNX form, which is slower and can tear clear glass.
+3. **Cut** the bottles out. Photos on white are traced, which keeps clear glass whole. Others need `--model` and a [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) model in ONNX form, which is slower and can tear clear glass.
 
    ```sh
    python scripts/cutouts/cut.py photos.jsonl cuts
    ```
 
-5. **Look** at every bottle before it is used. A wrong or ragged bottle is worse than a plain one.
+4. **Look** at every bottle before it is used. A wrong or ragged bottle is worse than a plain one.
 
    ```sh
    python scripts/cutouts/sheet.py cuts sheets
@@ -50,15 +41,15 @@ These tools are not project dependencies. They need Python 3.13 or later and Pil
 
    `sheets/codes.txt` has the code for each number on the sheets. Put the code of each one to leave out in `cuts/rejected.txt`. When a photo shows two bottles, or a box beside the bottle, name the part to keep in `cuts/windows.txt` and run `cut.py` again. `cut.py` explains the format.
 
-6. **Measure** the few pairs that are not in the catalog file, by running step 1 again with `--pairs pairs.jsonl`. A pair whose picture was not measured is left out.
+5. **Measure** the few pairs that are not in the catalog file, by running step 1 again with `--pairs pairs.jsonl`. A pair whose picture was not measured is left out.
 
-7. **Pack** the catalog. The pictures to upload go in a `cutouts` folder beside it. Always give it both the pairs and the cuts: loading a catalog takes away every picture it does not name.
+6. **Pack** the catalog. The pictures to upload go in a `cutouts` folder beside it. Always give it both the pairs and the cuts: loading a catalog takes away every picture it does not name.
 
    ```sh
    python scripts/cutouts/pack.py edges.jsonl out/catalog.json --pairs pairs.jsonl --cuts cuts
    ```
 
-8. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
+7. **Upload** it as `cutouts/catalog.json` in the custom image container. Upload any pictures it names first, under `cutouts/<code>/375.webp` and `750.webp`. A changed picture needs a new code, because browsers keep each one for a year.
 
 ## Loading
 

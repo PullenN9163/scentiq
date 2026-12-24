@@ -13,7 +13,6 @@ import { Alcove } from "@/features/bottle/alcove";
 import { accordFor, accordVars } from "@/lib/accord";
 import { idleState } from "@/lib/action-state";
 import { motionTokens } from "@/lib/motion";
-import { priceFrom } from "@/lib/price";
 import { addToCollection } from "@/lib/server/actions";
 import { cn } from "@/lib/utils";
 import type { DiscoveryResult } from "@/types/api";
@@ -54,7 +53,7 @@ function LeadPick({ result, saved, wishlistUnavailable, onSaved }: { result: Dis
   const { pending, save } = useSaveToWishlist(fragrance.id, onSaved);
   const [adding, startAdding] = useTransition();
   const [owned, setOwned] = useState(false);
-  const facts = [wearTime(fragrance), trail(fragrance), communityRating(fragrance), priceFrom(fragrance)].filter(Boolean);
+  const facts = [wearTime(fragrance), trail(fragrance), communityRating(fragrance)].filter(Boolean);
   function own() {
     const data = new FormData();
     data.set("fragrance_id", fragrance.id);

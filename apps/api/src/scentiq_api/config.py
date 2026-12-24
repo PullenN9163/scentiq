@@ -111,14 +111,6 @@ class Settings(BaseSettings):
         gt=0,
         validation_alias="RECOMMENDATION_MAX_AGE_SECONDS",
     )
-    # "login:password" for the shopping search that finds prices. Only the price job has it.
-    price_search_credentials: SecretStr | None = Field(
-        default=None, validation_alias="PRICE_SEARCH_CREDENTIALS"
-    )
-    # Nothing is spent until this is raised. The first full pass over the catalog needs the most.
-    price_monthly_budget_usd: float = Field(
-        default=0, ge=0, le=250, validation_alias="PRICE_MONTHLY_BUDGET_USD"
-    )
     azure_openai_endpoint: str | None = Field(
         default=None, validation_alias="AZURE_OPENAI_ENDPOINT"
     )
@@ -219,7 +211,6 @@ class Settings(BaseSettings):
         "azure_openai_api_key",
         "agent_reasoning_effort",
         "local_custom_image_directory",
-        "price_search_credentials",
         mode="before",
     )
     @classmethod

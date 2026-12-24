@@ -29,11 +29,6 @@ class FragranceSummary(BaseModel):
     cutout_code: str | None = None
     # How far down its picture the bottle stands, 0 to 1, when that is not the usual place.
     cutout_foot: float | None = None
-    # The cheapest current offer in US dollars, as a decimal string, the shop asking it, and the
-    # bottle it is for, without which it could be a travel spray or a full bottle.
-    price_from: str | None = None
-    price_from_shop: str | None = None
-    price_from_ml: float | None = None
     gender: Literal["male", "female", "unisex"] | None = None
     olfactory_family: str | None = None
     rating_average: float | None = None
@@ -103,18 +98,6 @@ class SourceResponse(BaseModel):
     url: str | None
 
 
-class OfferResponse(BaseModel):
-    """What one shop asked for one bottle size, in US dollars."""
-
-    shop: str
-    size_ml: float
-    price: str
-    price_per_ml: str
-    # The listing, when the search gave one.
-    url: str | None
-    seen_at: datetime
-
-
 class FragranceDetail(FragranceSummary):
     description: str | None
     product_line: str | None
@@ -126,10 +109,6 @@ class FragranceDetail(FragranceSummary):
     community: CommunityResponse | None
     similar: list[FragranceSummary]
     sources: list[SourceResponse]
-    # Cheapest first.
-    offers: list[OfferResponse] = Field(default_factory=list)
-    # When a search of the shops last gave an answer. Null when none ever did.
-    prices_checked_at: datetime | None = None
 
 
 class FragranceCreateRequest(BaseModel):
