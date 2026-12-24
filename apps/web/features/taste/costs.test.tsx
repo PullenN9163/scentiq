@@ -25,7 +25,7 @@ describe("Costs", () => {
   it("says how many bottles a total covers, and asks only for missing prices", () => {
     render(<Costs costs={costs} items={items} />);
     expect(screen.getByText("What you paid").parentElement).toHaveTextContent("$2903 of 4 bottles");
-    expect(screen.getByText("Left in the bottles").parentElement).toHaveTextContent("$1452 bottles with a level");
+    expect(screen.getByText("Left in the bottles").parentElement).toHaveTextContent("$1452 bottles with a price and level");
     expect(screen.getAllByRole("button", { name: /^Add what you paid for/ })).toHaveLength(1);
     expect(screen.getByText(/Prices you entered are read as dollars/)).toBeInTheDocument();
   });

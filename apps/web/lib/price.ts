@@ -8,8 +8,12 @@ export function dollars(value: string | number | null | undefined): string | nul
 
 /** A search of the shops selling a fragrance, with their current prices. Free, and never out of date. */
 export function shopSearch(house: string, name: string): string {
-  return `https://www.google.com/search?${new URLSearchParams({ udm: "28", q: name.toLowerCase().includes(house.toLowerCase()) ? name : `${house} ${name}` })}`;
+  // Whole words, since "Avon" is not named by "Savon Blanc".
+  const named = words(name).includes(words(house));
+  return `https://www.google.com/search?${new URLSearchParams({ udm: "28", q: named ? name : `${house} ${name}` })}`;
 }
+
+const words = (text: string) => ` ${text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
 /**
  * An amount as someone typed it, ready to save: "$1,120.50", "129,50" and "1.120,50" all work.

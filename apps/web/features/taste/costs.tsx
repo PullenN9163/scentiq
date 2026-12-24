@@ -45,7 +45,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
   const unpaid = costs.entries.filter((entry) => entry.cost === null);
   const totals = [
     { label: "What you paid", value: dollars(costs.paid.total), note: costs.paid.bottles < costs.bottles ? `${costs.paid.bottles} of ${bottles(costs.bottles)}` : bottles(costs.bottles), shown: costs.paid.bottles > 0 },
-    { label: "Left in the bottles", value: dollars(costs.left.total), note: `${bottles(costs.left.bottles)} with a level`, shown: costs.left.bottles > 0 },
+    { label: "Left in the bottles", value: dollars(costs.left.total), note: `${bottles(costs.left.bottles)} with a price and level`, shown: costs.left.bottles > 0 },
     { label: "Average bottle", value: dollars(costs.average_per_bottle), note: costs.average_per_ml ? `${dollars(costs.average_per_ml)} per ml` : "", shown: costs.average_per_bottle !== null },
   ].filter((total) => total.shown);
   const row = (entry: CostEntry, trailing: React.ReactNode, caption: string) => {

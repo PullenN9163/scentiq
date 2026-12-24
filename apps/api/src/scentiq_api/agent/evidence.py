@@ -35,15 +35,18 @@ _NOISE = {
 
 
 class Shortened(list[Any]):
-    """The first of a list that was too long to send, which remembers how long it was."""
+    """The first of a longer list, and how long that was when anyone counted."""
 
-    def __init__(self, rows: list[Any], total: int) -> None:
+    def __init__(self, rows: list[Any], total: int | None = None) -> None:
         super().__init__(rows)
         self.total = total
 
 
-def total_of(rows: list[Any]) -> int:
-    return rows.total if isinstance(rows, Shortened) else len(rows)
+def shortened(rows: list[Any], source: list[Any]) -> list[Any]:
+    """`rows`, marked as the first of `source` when they are not all of it."""
+    if isinstance(source, Shortened):
+        return Shortened(rows, source.total)
+    return Shortened(rows) if len(rows) < len(source) else rows
 
 
 def _compact(value: Any, items: int) -> Any:
@@ -71,9 +74,13 @@ def evidence(result: Any) -> str:
     """The result as short JSON. Long lists are cut further until it fits."""
     for items in (30, 20, 12, 8, 5, 3):
         body = _compact(result, items)
-        if isinstance(result, list) and total_of(result) > len(body):
+        if isinstance(result, list):
             # Without this, part of a shelf reads as all of it.
-            body = {"total": total_of(result), "showing_first": len(body), "rows": body}
+            part = shortened(body, result)
+            if isinstance(part, Shortened) and part.total != len(part):
+                body = {"showing_first": len(part), "rows": body}
+                if part.total is not None:
+                    body = {"total": part.total, **body}
         text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
         if len(text) <= MAX_EVIDENCE_CHARS:
             return text
@@ -82,6 +89,10 @@ def evidence(result: Any) -> str:
 
 def _rows(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _found(result: Any, rows: list[dict[str, Any]]) -> int:
+    return (result.total if isinstance(result, Shortened) else None) or len(rows)
 
 
 def _picks(result: Any) -> list[dict[str, Any]]:
@@ -127,7 +138,7 @@ def _sentence(text: str) -> str:
 def detail(name: str, result: Any) -> str | None:
     """A few words on what a tool found, for the "what I checked" trail."""
     rows = _rows(result)
-    found_rows = total_of(result) if isinstance(result, Shortened) else len(rows)
+    found_rows = _found(result, rows)
     if name in {"get_collection", "search_catalog"}:
         return _count(found_rows, "fragrance") if rows else "Nothing found"
     if name in {"get_today_recommendations", "preview_recommendation"}:
@@ -269,8 +280,8 @@ def narrate(name: str, result: Any) -> str:
         return text
     if name == "get_collection":
         return (
-            f"I found {_count(total_of(result), 'bottle')} on your shelf."
+            f"I found {_count(_found(result, rows), 'fragrance')} in your collection."
             if rows
-            else ("Your shelf is empty. Add your first bottle in Collection.")
+            else "I found nothing like that in your collection. You can add bottles in Collection."
         )
     return "Here is what ScentIQ has on that."

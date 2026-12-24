@@ -14,6 +14,8 @@ describe("prices", () => {
   it("searches for the house and name once each", () => {
     expect(shopSearch("Le Labo", "Another 13")).toBe("https://www.google.com/search?udm=28&q=Le+Labo+Another+13");
     expect(shopSearch("Dior", "Miss Dior & More")).toBe("https://www.google.com/search?udm=28&q=Miss+Dior+%26+More");
+    expect(shopSearch("Avon", "Savon Blanc")).toBe("https://www.google.com/search?udm=28&q=Avon+Savon+Blanc");
+    expect(shopSearch("Hermès", "Eau d'Hermes")).toBe("https://www.google.com/search?udm=28&q=Eau+d%27Hermes");
   });
 
   it.each([

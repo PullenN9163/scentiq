@@ -10,7 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from scentiq_api.agent.evidence import Shortened, total_of
+from scentiq_api.agent.evidence import Shortened, shortened
 from scentiq_api.repositories import (
     CollectionRepository,
     DiscoveryRepository,
@@ -293,7 +293,7 @@ def minimized(value: Any) -> Any:
         return result
     if isinstance(value, list):
         rows = [minimized(item) for item in value[:30]]
-        return Shortened(rows, total_of(value)) if total_of(value) > len(rows) else rows
+        return shortened(rows, value)
     if isinstance(value, str):
         return value[:600]
     return value
@@ -339,7 +339,7 @@ class AgentTools:
             and len(result) > 1
             and len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS
         ):
-            result = Shortened(result[: len(result) * 9 // 10], total_of(result))
+            result = shortened(result[: len(result) * 9 // 10], result)
         if len(json.dumps(result, ensure_ascii=False)) > MAX_TOOL_OUTPUT_CHARS:
             raise ToolRejected("Tool output too large")
         return result
