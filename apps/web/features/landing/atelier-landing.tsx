@@ -38,12 +38,12 @@ const extras = [
   { title: "Discover", screen: "discover", alt: "The Discover page: suggested fragrances with a reason for each.", body: "Find what your shelf is missing, not more of what it already has." },
 ] as const;
 
-/** Sign-up for visitors, a way back in for members. */
+/** A way to ask for access for visitors, a way back in for members. */
 function PrimaryAction() {
   return (
     <>
       <SignedIn><Button asChild className={styles.primary}><Link href="/dashboard">Open ScentIQ</Link></Button></SignedIn>
-      <SignedOut><Button asChild className={styles.primary}><Link href="/sign-up">Start your collection</Link></Button></SignedOut>
+      <SignedOut><Button asChild className={styles.primary}><Link href="/waitlist">Request access</Link></Button></SignedOut>
     </>
   );
 }

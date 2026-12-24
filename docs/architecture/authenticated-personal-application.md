@@ -12,7 +12,7 @@ Turn the ScentIQ frontend shell into an authenticated personal application. Each
 
 This milestone delivers:
 
-- Clerk authentication (invite-only at this milestone; sign-up has since opened), with the app shell protected and the landing page, sign-in routes, webhook and status probe public;
+- Clerk authentication (new members are approved by the owner before they can create an account), with the app shell protected and the landing page, sign-in and request-access routes, webhook and status probe public;
 - an internal identity mapping from provider subjects to ScentIQ user identifiers, provisioned on first authenticated request;
 - persisted profiles, preferences, collections, wear logs and private custom fragrances;
 - collection insights computed from persisted data;

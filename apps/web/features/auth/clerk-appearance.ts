@@ -1,6 +1,6 @@
 import styles from "./auth.module.css";
 
-/** Only the two form pages: they bring their own heading and card, which Clerk's other windows do not have. */
+/** Only the form pages: they bring their own heading and card, which Clerk's other windows do not have. */
 const formPage = {
   elements: {
     rootBox: styles.clerkRoot,
@@ -49,4 +49,5 @@ export const atelierClerkAppearance = {
   },
   signIn: formPage,
   signUp: formPage,
+  waitlist: formPage,
 };

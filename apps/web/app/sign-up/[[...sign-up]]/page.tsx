@@ -8,8 +8,9 @@ import { isAtelierEnabled } from "@/lib/atelier-flag";
 export const metadata: Metadata = { title: "Create your account · ScentIQ" };
 
 /**
- * Open sign-up. Any restriction (allowlist, invitations) lives in Clerk, so
- * this page does not gate anything itself.
+ * Where approved people create their account, from the link Clerk emails them.
+ * Clerk decides who is approved, so this page does not gate anything itself;
+ * anyone else is offered the request-access page instead.
  */
 export default function SignUpPage() {
   if (isAtelierEnabled()) return <AtelierAuthFrame mode="sign-up"><SignUp /></AtelierAuthFrame>;

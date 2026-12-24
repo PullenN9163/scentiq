@@ -10,6 +10,7 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/waitlist(.*)",
   "/api/webhooks/clerk",
   "/api/status",
 ]);

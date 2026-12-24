@@ -10,8 +10,8 @@ Operational procedures for ScentIQ authentication, member provisioning and accou
 
 ## One-time Clerk setup
 
-1. **Open enrolment.** Anyone can create an account, and the landing page sends new visitors to `/sign-up`. In Clerk, allow public sign-up. To close enrolment again, turn public sign-up off in Clerk; the landing page button then leads to a form that refuses new members, so change it to `/sign-in` as well.
-2. **Enable sign-in methods.** Google and passwordless email codes.
+1. **Approve new members.** Set the Clerk sign-up mode to **Waitlist**. The landing page sends new visitors to `/waitlist`, where they leave an email address. Nobody can create an account until the owner approves the request; see [Approving members](#approving-members).
+2. **Enable sign-in methods.** Google, Apple, Microsoft and passwordless email codes. Approved members can use any of them, as long as it carries the approved email address.
 3. **Add the JWT template claim.** This step is mandatory.
 
    ScentIQ creates a member record on their first authenticated request, and the verified token is the only trustworthy source for their email address. Add `email` to the session token template.
@@ -19,7 +19,18 @@ Operational procedures for ScentIQ authentication, member provisioning and accou
    Without this claim every request fails with `401`. That is deliberate: the alternative would be inventing an email or trusting the client.
 
 4. **Register the deletion webhook.** Point a `user.deleted` webhook at `https://<web-host>/api/webhooks/clerk` and record the signing secret.
-5. **Note the issuer.** Copy the Clerk Frontend API URL; this is `CLERK_ISSUER`.
+5. **Send approved people to ScentIQ.** Under **Paths**, set the fallback development host to the web origin, and set `<SignUp />` to the development host with the path `/sign-up`. Otherwise the approval email opens Clerk's hosted page and never returns to ScentIQ.
+6. **Note the issuer.** Copy the Clerk Frontend API URL; this is `CLERK_ISSUER`.
+
+## Approving members
+
+Requests appear in the Clerk dashboard under **Waitlist**.
+
+- **Approve** a request with **Invite**. Clerk emails a link to create the account.
+- **Refuse** a request with **Deny**.
+- **Add someone directly** by creating a user with their email address under **Users**. They can then use **Sign in** with any method that carries that address; no request is needed.
+
+Existing members are unaffected by the sign-up mode. To remove access from an existing member, ban the user in Clerk.
 
 ## Required secrets
 

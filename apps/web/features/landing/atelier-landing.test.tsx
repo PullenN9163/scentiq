@@ -25,10 +25,10 @@ it("says what ScentIQ is, word for word", () => {
   }
 });
 
-it("offers sign-up and sign-in to signed-out visitors", () => {
+it("offers to request access or sign in to signed-out visitors", () => {
   render(<AtelierLanding />);
 
-  for (const link of screen.getAllByRole("link", { name: "Start your collection" })) expect(link).toHaveAttribute("href", "/sign-up");
+  for (const link of screen.getAllByRole("link", { name: "Request access" })) expect(link).toHaveAttribute("href", "/waitlist");
   expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/sign-in");
   expect(screen.queryByRole("link", { name: "Open ScentIQ" })).not.toBeInTheDocument();
 });
@@ -38,7 +38,7 @@ it("sends signed-in members to the app", () => {
   render(<AtelierLanding />);
 
   expect(screen.getAllByRole("link", { name: "Open ScentIQ" })[0]).toHaveAttribute("href", "/dashboard");
-  expect(screen.queryByRole("link", { name: "Start your collection" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Request access" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
 });
 
