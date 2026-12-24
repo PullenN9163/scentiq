@@ -38,7 +38,7 @@ export function TabletNavigation({ pathname, displayName, email }: TabletNavigat
   return (
     <aside className="tablet-shell" ref={shellRef}>
       <nav className="tablet-nav" aria-label="Tablet navigation">
-        <Link href="/" className="tablet-nav__brand" aria-label="ScentIQ home">S</Link>
+        <Link href="/" className="tablet-nav__brand" aria-label="ScentIQ home"><span className="brand__mark" aria-hidden="true" /></Link>
         <button
           type="button"
           className="tablet-nav__button"

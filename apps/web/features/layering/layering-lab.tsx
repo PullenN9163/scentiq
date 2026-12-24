@@ -387,7 +387,7 @@ export function LayeringLab({
       <ExperienceBackdrop tone="blend" />
       <header className={styles.studioHeader}>
         <div className={styles.studioBrand}>
-          <span className={styles.brandMark}>S</span>
+          <span className="brand__mark" aria-hidden="true" />
           <div><p>ScentIQ</p><h1>Layering Studio</h1></div>
         </div>
         <p className={styles.sessionMeta}>LIVE SESSION · {drafts.length} {drafts.length === 1 ? "BLEND" : "BLENDS"}</p>

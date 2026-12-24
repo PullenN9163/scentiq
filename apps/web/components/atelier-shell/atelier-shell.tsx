@@ -67,7 +67,7 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
     <div className={styles.shell} data-chat={chat || undefined}>
       <a className={styles.skip} href="#main-content">Skip to content</a>
       <header className={styles.topBar}>
-        <Link href="/dashboard" className={styles.wordmark}>ScentIQ</Link>
+        <Link href="/dashboard" className={styles.wordmark}><span className="brand__mark" aria-hidden="true" />ScentIQ</Link>
         <SegmentedControl
           label="Primary navigation"
           className={styles.destinations}
@@ -85,7 +85,7 @@ function ShellFrame({ children, sheet }: { children: ReactNode; sheet?: ReactNod
         </div>
       </header>
       <header className={styles.phoneHeader}>
-        <Link href="/dashboard" className={styles.wordmark}>ScentIQ</Link>
+        <Link href="/dashboard" className={styles.wordmark}><span className="brand__mark" aria-hidden="true" />ScentIQ</Link>
         <div className={styles.topActions}>
           <button type="button" className={styles.askButton} onClick={openAsk}>
             <i className={styles.askDot} aria-hidden="true" />

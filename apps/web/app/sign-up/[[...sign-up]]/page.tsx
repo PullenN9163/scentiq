@@ -16,7 +16,7 @@ export default function SignUpPage() {
   if (isAtelierEnabled()) return <AtelierAuthFrame mode="sign-up"><SignUp /></AtelierAuthFrame>;
   return (
     <main className="auth-page">
-      <nav className="auth-nav" aria-label="Account navigation"><Link href="/" className="brand"><span className="brand__mark">S</span>ScentIQ</Link><AppearanceControl /></nav>
+      <nav className="auth-nav" aria-label="Account navigation"><Link href="/" className="brand"><span className="brand__mark" aria-hidden="true" />ScentIQ</Link><AppearanceControl /></nav>
       <div><div className="auth-welcome"><p className="eyebrow">Private beta</p><h1>Make room for discovery.</h1><p className="muted">Your collection. Your rhythm. Your ScentIQ.</p></div><SignUp /></div>
     </main>
   );

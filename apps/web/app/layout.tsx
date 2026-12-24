@@ -38,6 +38,7 @@ const figtreeExtended = localFont({
 
 export const metadata: Metadata = {
   title: "ScentIQ",
+  icons: { icon: { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" } },
   description: "Personal fragrance intelligence for every day and occasion.",
 };
 

@@ -43,7 +43,7 @@ export function AtelierAuthFrame({ mode, children }: { mode: keyof typeof copy; 
         {/* eslint-disable-next-line @next/next/no-img-element -- decorative, art-directed background */}
         <img className={styles.photo} src={`/landing/auth-${photo}.webp`} alt="" fetchPriority="high" />
         <MistCanvas color={mist} strength={0.6} source={[0.5, 0.42]} />
-        <Link href="/" className={styles.wordmark}>ScentIQ</Link>
+        <Link href="/" className={styles.wordmark}><span className="brand__mark" aria-hidden="true" />ScentIQ</Link>
         <p className={styles.aside} aria-hidden="true">{aside}</p>
       </div>
       <div className={styles.column}>

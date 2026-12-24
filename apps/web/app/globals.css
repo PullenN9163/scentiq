@@ -58,7 +58,18 @@ h1, h2, h3 { text-wrap: balance; }
 .app-frame { --shell-inline-start: 16.5rem; --shell-top: 0px; --shell-bottom: 0px; --page-gutter: clamp(1.25rem, 3vw, 2rem); --usable-viewport-height: calc(100dvh - var(--shell-top) - var(--shell-bottom)); min-height: 100vh; min-height: 100dvh; padding-left: var(--shell-inline-start); }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; width: 16.5rem; flex-direction: column; padding: 1.6rem 1.1rem; border-right: 1px solid var(--border); background: var(--glass); color: var(--foreground); backdrop-filter: blur(24px); }
 .brand { display: inline-flex; align-items: center; gap: .65rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.045em; }
-.brand__mark { display: grid; width: 2.2rem; height: 2.2rem; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: .85rem; color: var(--accent); background: var(--accent-soft); font-size: 1rem; font-family: Georgia, serif; }
+.brand__mark {
+  display: block;
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+  background: var(--accent);
+  mask: url("/favicon.svg") center / contain no-repeat;
+}
+html[data-atelier] .brand__mark { margin-right: .3em; }
+@media (forced-colors: active) {
+  .brand__mark { forced-color-adjust: none; background: CanvasText; }
+}
 .sidebar__demo { margin: 1rem 0 1.4rem; border-color: var(--border); background: var(--secondary); color: var(--muted-foreground); font-size: .65rem; }
 .side-nav { display: grid; gap: .35rem; }
 .side-nav__link { display: flex; min-height: 2.95rem; align-items: center; gap: .8rem; border-radius: .9rem; padding: .7rem .9rem; color: var(--muted-foreground); font-size: .86rem; font-weight: 550; transition: background 160ms, color 160ms; }
@@ -126,7 +137,6 @@ h1, h2, h3 { text-wrap: balance; }
 
 .landing { min-height: 100vh; }
 .landing-nav { display: flex; min-height: 5.5rem; align-items: center; gap: 1rem; }
-.landing .brand__mark { border-color: var(--accent); color: var(--accent); }
 .hero { display: grid; min-height: min(760px, calc(100vh - 5.5rem)); grid-template-columns: 1.08fr .92fr; align-items: center; gap: clamp(2rem, 6vw, 6rem); padding-block: 4rem 6rem; }
 .hero__copy h1 { margin: 1.5rem 0 1rem; font-size: clamp(4rem, 8.8vw, 8rem); font-weight: 650; letter-spacing: -.075em; line-height: 1.05; }
 .hero__lede { max-width: 34rem; margin-bottom: 1.2rem; font-size: clamp(1.5rem, 2.8vw, 2.4rem); font-weight: 500; letter-spacing: -.035em; line-height: 1.25; }

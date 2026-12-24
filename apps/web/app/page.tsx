@@ -37,7 +37,7 @@ export default function Home() {
   return (
     <main className="landing">
       <nav className="landing-nav container" aria-label="Marketing navigation">
-        <Link href="/" className="brand"><span className="brand__mark">S</span><span>ScentIQ</span></Link>
+        <Link href="/" className="brand"><span className="brand__mark" aria-hidden="true" /><span>ScentIQ</span></Link>
         <AppearanceControl />
         <SignedIn><Button asChild size="sm"><Link href="/dashboard">Open ScentIQ <ArrowRight size={16} /></Link></Button></SignedIn>
         <SignedOut><Button asChild size="sm"><Link href="/sign-in">Sign in <ArrowRight size={16} /></Link></Button></SignedOut>

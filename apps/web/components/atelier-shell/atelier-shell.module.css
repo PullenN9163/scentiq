@@ -30,6 +30,9 @@
   font: 400 24px/1.1 var(--font-serif);
   letter-spacing: -0.02em;
 }
+@media (width < 360px), (700px <= width < 800px) {
+  .wordmark :global(.brand__mark) { display: none; }
+}
 .wordmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 
 /* Top bar: 700px and up. */

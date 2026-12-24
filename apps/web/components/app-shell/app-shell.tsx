@@ -47,7 +47,7 @@ export function AppShell({ children, premiumUI = true }: { children: ReactNode; 
     <div className="app-frame" data-premium-ui={premiumUI ? "true" : "false"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="sidebar">
-        <Link href="/" className="brand"><span className="brand__mark">S</span><span>ScentIQ</span></Link>
+        <Link href="/" className="brand"><span className="brand__mark" aria-hidden="true" /><span>ScentIQ</span></Link>
         <Badge className="sidebar__demo">Private beta</Badge>
         <CommandMenu />
         <nav className="side-nav" aria-label="Primary navigation">
@@ -58,7 +58,7 @@ export function AppShell({ children, premiumUI = true }: { children: ReactNode; 
       </aside>
       <TabletNavigation pathname={pathname} displayName={displayName} email={user?.primaryEmailAddress?.emailAddress ?? ""} />
       <header className="mobile-header">
-        <Link href="/" className="brand"><span className="brand__mark">S</span><span>ScentIQ</span></Link>
+        <Link href="/" className="brand"><span className="brand__mark" aria-hidden="true" /><span>ScentIQ</span></Link>
         <AppearanceControl />
         <Button variant="ghost" aria-label="Search ScentIQ" onClick={() => window.dispatchEvent(new Event("scentiq:command"))}><Search size={18} /></Button>
       </header>
