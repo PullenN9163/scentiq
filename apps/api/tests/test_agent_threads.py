@@ -33,6 +33,7 @@ from scentiq_api.services.agent_threads import (
     shown_names,
     thread_title,
 )
+from scentiq_api.services.fragrances import to_fragrance_summary
 
 
 def client_for(session: Session, user: User) -> TestClient:
@@ -210,6 +211,23 @@ def test_a_lost_answer_reads_as_stopped(session: Session) -> None:
     session.flush()
     session.expire_all()
     assert service.get(user.id, exchange.thread.id).messages[1].status == "stopped"
+
+
+def test_a_saved_card_shows_the_current_picture(session: Session) -> None:
+    user = make_user(session, email="cards@example.com")
+    item = make_fragrance(session, brand=make_brand(session, name="House"), name="Amber")
+    item.cutout_code = "amber-old"
+    session.flush()
+    saved = to_fragrance_summary(item).model_dump(mode="json")
+    service = AgentThreadService(session)
+    exchange = service.begin(user.id, "Hello")
+    cards = [{"kind": "discover", "data": {"items": [{"fragrance": saved}]}}]
+    finish(service, exchange.message_id, "Here", cards=cards)
+    item.cutout_code = None
+    session.flush()
+    session.expire_all()
+    shown = service.get(user.id, exchange.thread.id).messages[1].cards[0].data
+    assert shown["items"][0]["fragrance"]["cutout_code"] is None
 
 
 def test_a_stopped_stream_keeps_what_was_said(session: Session) -> None:

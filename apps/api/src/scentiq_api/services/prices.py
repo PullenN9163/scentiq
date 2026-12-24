@@ -79,11 +79,20 @@ class PriceService:
         deadline = self._clock() + wait
         self._drop_old_offers()
         counts = self.collect()
-        requested = self.request(limit)
+        requested, trouble = 0, None
+        try:
+            requested = self.request(limit)
+        except ShoppingSearchError as error:
+            # Searches posted before this are paid for, so their results are still collected.
+            logger.warning(format_runtime_event("price_search_unavailable", "WARNING"))
+            trouble = error
         while (waiting := self._waiting()) and self._clock() < deadline:
             self._sleep(_POLL_SECONDS)
             for key, value in self.collect().items():
                 counts[key] += value
+        if trouble is not None:
+            # The run did not do what it was asked to, so it must not look like a success.
+            raise trouble
         return {
             **counts,
             "requested": requested,
@@ -170,7 +179,9 @@ class PriceService:
                     check.checked_at, check.wanted_at = now, None
                 else:
                     turned_away += 1
-            self._charge(month, result.cost_microusd - reserved)
+            # Without a stated cost the reservation stands, so the limit still holds.
+            if result.cost_microusd is not None:
+                self._charge(month, result.cost_microusd - reserved)
             self.session.commit()
             if turned_away:
                 # The account or the service is the trouble, so the rest would go the same way.

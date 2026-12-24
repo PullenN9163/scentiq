@@ -14,6 +14,16 @@ def upgrade() -> None:
     op.add_column(
         "fragrances", sa.Column("price_seen_at", sa.DateTime(timezone=True), nullable=True)
     )
+    # A lowest price without a date is taken for an old one and hidden.
+    op.execute(
+        """
+        UPDATE fragrances SET price_seen_at = (
+            SELECT max(seen_at) FROM fragrance_offers
+            WHERE fragrance_offers.fragrance_id = fragrances.id
+        )
+        WHERE price_from IS NOT NULL
+        """
+    )
 
 
 def downgrade() -> None:

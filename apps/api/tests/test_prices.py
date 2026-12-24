@@ -24,6 +24,7 @@ from scentiq_api.models import (
     PriceSpendMonth,
 )
 from scentiq_api.repositories import FragranceRepository
+from scentiq_api.repositories.discovery import DiscoveryRepository
 from scentiq_api.services import FragranceService
 from scentiq_api.services.fragrances import bring_up_to_date, to_fragrance_summary
 from scentiq_api.services.price_matching import Listing
@@ -43,6 +44,7 @@ class FakeSearch:
         # What becomes of a query that is not taken: True when it would be refused again.
         self.not_taken: dict[str, bool] = {}
         self.on_post: Callable[[], None] = lambda: None
+        self.says_cost = True
 
     def post(self, queries: Sequence[str]) -> PostedSearches:
         self.on_post()
@@ -51,7 +53,7 @@ class FakeSearch:
         taken = [query not in self.not_taken for query in queries]
         return PostedSearches(
             [str(first + index) if yes else None for index, yes in enumerate(taken)],
-            sum(taken) * SEARCH_MICROUSD,
+            sum(taken) * SEARCH_MICROUSD if self.says_cost else None,
             frozenset(
                 index for index, query in enumerate(queries) if self.not_taken.get(query) is True
             ),
@@ -173,6 +175,31 @@ def test_spending_stops_at_the_monthly_limit(session: Session) -> None:
     # A new month starts from nothing.
     january = service(session, search, budget=0.12, now=datetime(2027, 1, 1, tzinfo=UTC))
     assert january.request(50) == 50
+
+
+def test_an_unstated_cost_still_counts_toward_the_limit(session: Session) -> None:
+    scent(session, "Amber")
+    search = FakeSearch()
+    search.says_cost = False
+    assert service(session, search).request(10) == 1
+    assert session.scalars(select(PriceSpendMonth.charged_microusd)).one() == SEARCH_MICROUSD
+
+
+def test_paid_searches_are_collected_when_a_later_batch_fails(session: Session) -> None:
+    for index in range(150):
+        scent(session, f"Scent{index}")
+    search = FakeSearch()
+
+    def fail_second() -> None:
+        if search.posted:
+            raise ShoppingSearchError("search_unavailable")
+
+    search.on_post = fail_second
+    with pytest.raises(ShoppingSearchError):
+        service(session, search).refresh(limit=150, wait=timedelta(minutes=1))
+    checks = session.scalars(select(FragrancePriceCheck)).all()
+    assert sum(check.checked_at is not None for check in checks) == 100
+    assert not any(check.task_id for check in checks)
 
 
 def test_nothing_is_spent_until_a_budget_is_set(session: Session) -> None:
@@ -348,9 +375,8 @@ def test_shop_photos_are_kept_for_fragrances_without_a_picture(session: Session)
 
 
 def answer(**payload: object) -> httpx.MockTransport:
-    return httpx.MockTransport(
-        lambda _: httpx.Response(200, json={"status_code": 20000, **payload})
-    )
+    text = json.dumps({"status_code": 20000, **payload})
+    return httpx.MockTransport(lambda _: httpx.Response(200, text=text))
 
 
 def test_searches_are_posted_with_their_place_and_cost() -> None:
@@ -378,6 +404,16 @@ def test_searches_are_posted_with_their_place_and_cost() -> None:
     assert seen[0].headers["authorization"].startswith("Basic ")
 
 
+@pytest.mark.parametrize("cost", [None, "free", float("nan"), -1])
+def test_a_cost_that_cannot_be_read_is_unknown_not_nothing(cost: object) -> None:
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200, text=json.dumps({"status_code": 20000, "cost": cost, "tasks": []})
+        )
+    )
+    assert DataForSeoSearch("a:b", transport=transport).post(["Amber"]).cost_microusd is None
+
+
 def test_only_unpaid_whole_prices_are_read() -> None:
     entry = {
         "type": "google_shopping_serp",
@@ -395,6 +431,7 @@ def test_only_unpaid_whole_prices_are_read() -> None:
         {**entry, "price_multiplier": 12},
         {**entry, "type": "google_shopping_paid"},
         {**entry, "seller": None},
+        {**entry, "price": float("nan")},
         {
             "type": "google_shopping_carousel",
             "items": [{**entry, "shopping_url": "javascript:1", "product_images": []}],
@@ -435,3 +472,20 @@ def test_errors_never_repeat_what_the_service_said() -> None:
     with pytest.raises(ShoppingSearchError) as caught:
         DataForSeoSearch("me:secret", transport=transport).collect("1")
     assert "secret" not in str(caught.value)
+
+
+def test_lists_load_everything_a_card_shows(session: Session) -> None:
+    """A column missing from a list's query is read again for every fragrance in it."""
+    item_id = scent(session, "Amber").id
+    user_id = make_user(session, email="lists@example.test").id
+    session.commit()
+    loads: list[Callable[[], Sequence[Fragrance]]] = [
+        lambda: DiscoveryRepository(session).candidates(user_id),
+        lambda: FragranceRepository(session).search(user_id, query="Amber", limit=5),
+    ]
+    for load in loads:
+        session.expunge_all()
+        (found,) = load()
+        # Detached, so anything that was not loaded raises.
+        session.expunge_all()
+        assert to_fragrance_summary(found).id == item_id

@@ -24,6 +24,9 @@ from scentiq_api.catalog_import.normalize import (
 
 MAX_OFFERS = 24
 _SMALLEST_BOTTLE_ML = Decimal(5)
+# Beyond these a listing holds a typing mistake, and the database has no room for it.
+_LARGEST_BOTTLE_ML = Decimal(10_000)
+_HIGHEST_PRICE = Decimal(100_000)
 _ML_PER_OUNCE = Decimal("29.5735")
 # Shops round ounces every which way: 1.6, 1.7 and 1.69 oz are all a 50 ml bottle.
 _BOTTLE_SIZES = tuple(
@@ -172,6 +175,8 @@ def _plain(text: str) -> str:
 
 
 def _bottle_size(value: Decimal) -> Decimal:
+    if value > _LARGEST_BOTTLE_ML:
+        return value
     nearest = min(_BOTTLE_SIZES, key=lambda size: abs(size - value))
     return nearest if abs(nearest - value) <= nearest * _ROUNDING else value.quantize(Decimal("1"))
 
@@ -273,7 +278,7 @@ def _names_another(wanted: Wanted, named: set[str], house: set[str], title: set[
 def match(wanted: Wanted, listing: Listing) -> Offer | None:
     """The listing as an offer for `wanted`, or None when that is not certain."""
     shop = " ".join(listing.shop.split())[:120]
-    if listing.currency != "USD" or listing.price <= 0 or not shop:
+    if listing.currency != "USD" or not 0 < listing.price <= _HIGHEST_PRICE or not shop:
         return None
     if fold(shop).startswith(_RESALE):
         return None
@@ -287,7 +292,7 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     if re.search(r"\b(?:used|pre\s*-?\s*owned|refurbished)\b", _plain(listing.remarks)):
         return None
     size = size_of(title)
-    if size is None or size < _SMALLEST_BOTTLE_ML:
+    if size is None or not _SMALLEST_BOTTLE_ML <= size <= _LARGEST_BOTTLE_ML:
         return None
 
     bare = _OUNCES.sub(" ", _MILLILITRES.sub(" ", title))

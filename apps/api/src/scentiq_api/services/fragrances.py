@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -46,8 +47,11 @@ def _price(
     return {"price_from": money(lowest), "price_from_shop": shop}
 
 
-def _summaries(value: object) -> Iterator[FragranceSummary]:
-    if isinstance(value, FragranceSummary):
+def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
+    """Every fragrance in a result, also in one that was saved as plain JSON."""
+    if isinstance(value, FragranceSummary) or (
+        isinstance(value, dict) and {"id", "image_url", "brand"} <= value.keys()
+    ):
         yield value
     elif isinstance(value, BaseModel):
         for field in type(value).model_fields:
@@ -65,9 +69,12 @@ def bring_up_to_date(session: Session, saved: object) -> None:
     Neither counts as a change to the catalog, so a saved result may be older than both, and a
     picture that was taken down must not come back with one.
     """
-    found: defaultdict[UUID, list[FragranceSummary]] = defaultdict(list)
+    found: defaultdict[UUID, list[FragranceSummary | dict[str, Any]]] = defaultdict(list)
     for summary in _summaries(saved):
-        found[summary.id].append(summary)
+        if isinstance(summary, dict):
+            found[UUID(str(summary["id"]))].append(summary)
+        else:
+            found[summary.id].append(summary)
     if not found:
         return
     for row in session.execute(
@@ -86,6 +93,9 @@ def bring_up_to_date(session: Session, saved: object) -> None:
             **_price(row.price_from, row.price_from_shop, row.price_seen_at),
         }
         for summary in found[row.id]:
+            if isinstance(summary, dict):
+                summary.update(current)
+                continue
             for field, value in current.items():
                 setattr(summary, field, value)
 

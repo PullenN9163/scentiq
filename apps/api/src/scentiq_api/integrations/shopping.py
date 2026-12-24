@@ -40,7 +40,8 @@ class ShoppingSearchError(Exception):
 class PostedSearches:
     # One per query and in the same order; None where a search was not taken.
     task_ids: list[str | None]
-    cost_microusd: int
+    # None when the service did not say.
+    cost_microusd: int | None
     # Which queries would be refused again. The others can be tried another day.
     refused: frozenset[int] = frozenset()
 
@@ -132,11 +133,17 @@ def _dicts(value: object) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _microusd(value: object) -> int:
+def _microusd(value: object) -> int | None:
+    cost = _number(value)
+    return round(cost * 1_000_000) if cost is not None and cost >= 0 else None
+
+
+def _number(value: object) -> Decimal | None:
     try:
-        return round(Decimal(str(value)) * 1_000_000)
+        number = Decimal(str(value))
     except InvalidOperation:
-        return 0
+        return None
+    return number if number.is_finite() else None
 
 
 def _entries(item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -149,12 +156,12 @@ def _entries(item: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _listing(entry: dict[str, Any]) -> Listing | None:
-    title, shop, price = entry.get("title"), entry.get("seller"), entry.get("price")
+    title, shop, price = entry.get("title"), entry.get("seller"), _number(entry.get("price"))
     # A price with a multiplier is one instalment of several.
     if not title or not shop or price is None or entry.get("price_multiplier"):
         return None
     try:
-        amount = Decimal(str(price)).quantize(Decimal("0.01"))
+        amount = price.quantize(Decimal("0.01"))
     except InvalidOperation:
         return None
     tags, images = entry.get("tags"), entry.get("product_images")

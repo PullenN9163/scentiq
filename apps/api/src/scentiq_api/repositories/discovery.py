@@ -37,6 +37,7 @@ def _discovery_options() -> tuple[ExecutableOption, ...]:
             Fragrance.cutout_foot,
             Fragrance.price_from,
             Fragrance.price_from_shop,
+            Fragrance.price_seen_at,
             Fragrance.gender,
             Fragrance.olfactory_family,
             Fragrance.rating_average,

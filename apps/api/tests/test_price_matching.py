@@ -27,6 +27,7 @@ def listing(title: str, price: str = "120", shop: str = "FragranceNet", **more: 
         ("Sauvage", None),
         ("Sauvage 100 ml and 10 ml", None),
         ("Sauvage 100 ml 1.7 oz", None),
+        ("Sauvage 100000 ml 3.4 oz", None),
     ],
 )
 def test_a_title_states_one_bottle_size_or_none(title: str, size: float | None) -> None:
@@ -85,7 +86,13 @@ def test_resellers_other_currencies_and_used_bottles_are_left_out() -> None:
     assert match(SAUVAGE, listing(title, shop="Poshmark")) is None
     assert match(SAUVAGE, listing(title, currency="EUR")) is None
     assert match(SAUVAGE, listing(title, price="0")) is None
+    assert match(SAUVAGE, listing(title, price="999999999")) is None
     assert match(SAUVAGE, listing(title, remarks="Used · Free delivery")) is None
+
+
+@pytest.mark.parametrize("size", ["100000", "9" * 60])
+def test_an_impossible_size_is_left_out(size: str) -> None:
+    assert match(SAUVAGE, listing(f"Dior Sauvage Eau de Parfum {size}ml")) is None
 
 
 def test_an_unstated_strength_counts_only_when_the_house_sells_just_one() -> None:
