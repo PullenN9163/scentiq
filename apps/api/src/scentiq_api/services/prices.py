@@ -17,7 +17,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, joinedload, load_only
 
-from scentiq_api.catalog_import.normalize import name_key
 from scentiq_api.integrations.shopping import (
     MAX_SEARCHES,
     SEARCH_MICROUSD,
@@ -42,6 +41,7 @@ from scentiq_api.services.price_matching import (
     Wanted,
     best_offers,
     gender_of,
+    key_of,
     strength_of,
 )
 
@@ -284,11 +284,11 @@ class PriceService:
             ).where(Fragrance.brand_id.in_(names), Fragrance.owner_user_id.is_(None))
         ):
             strength = strength_of(row.concentration) or strength_of(row.name)
-            key = name_key(row.name, names[row.brand_id])
+            key = key_of(row.name, names[row.brand_id])
             siblings[row.brand_id, key].add((row.id, strength, gender_of(row.gender, row.name)))
             if key:
                 house_names[row.brand_id].add(key)
-        keys = {item.id: name_key(item.name, item.brand.name) for item in items}
+        keys = {item.id: key_of(item.name, item.brand.name) for item in items}
         others = {
             item.id: [
                 entry for entry in siblings[item.brand_id, keys[item.id]] if entry[0] != item.id

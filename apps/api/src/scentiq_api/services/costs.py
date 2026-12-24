@@ -27,7 +27,8 @@ def shop_price(size: Decimal | None, offers: Sequence[FragranceOffer]) -> Fragra
     """The lowest price for a bottle of this size. Other sizes say nothing certain about it."""
     if not size:
         return None
-    same = [offer for offer in offers if abs(offer.size_ml - size) <= size * _SAME_SIZE]
+    exact = [offer for offer in offers if offer.size_ml == size]
+    same = exact or [offer for offer in offers if abs(offer.size_ml - size) <= size * _SAME_SIZE]
     return min(same, key=lambda offer: (offer.price, offer.shop), default=None)
 
 

@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from statistics import median
 
@@ -98,8 +98,20 @@ _SAME_HOUSE = (
     ("by kilian", "kilian"),
     ("paco rabanne", "rabanne"),
     ("thierry mugler", "mugler"),
+    ("jo malone london", "jo malone"),
     ("bvlgari", "bulgari"),
 )
+# What a house may leave off the end of its name, as in "Lattafa Perfumes".
+_TRADE = {"beauty", "cosmetics", "fragrances", "parfums", "perfume", "perfumes"}
+# Not sprays at all. A listing must say so, and then its words are no warning.
+_KINDS = {
+    "Perfume Oil": re.compile(r"\bperfume\s+oil\b"),
+    "Solid Perfume": re.compile(r"\bsolid\s+perfume\b"),
+    "Body Spray": re.compile(r"\bbody\s+spray\b"),
+    "After Shave": re.compile(r"\bafter\s*-?\s*shave\b"),
+}
+# "N°5", "No.5" and "No 5".
+_NUMBER_SIGN = re.compile(r"\bn(?:[°º]|o\.?|\.)?\s*(?=\d)")
 # Strengths shops use for the same thing.
 _STRENGTHS = {
     "Extrait": "Parfum",
@@ -157,7 +169,7 @@ class Wanted:
     # Of the house's other entries by the same name.
     other_strengths: frozenset[str] = frozenset()
     other_genders: frozenset[str] = frozenset()
-    # `name_key` of everything else from the house.
+    # `key_of` everything else from the house.
     other_names: frozenset[str] = frozenset()
 
     @property
@@ -188,7 +200,13 @@ def strength_of(text: str | None) -> str | None:
 
 def _plain(text: str) -> str:
     normalized = unicodedata.normalize("NFKD", text)
-    return "".join(char for char in normalized if not unicodedata.combining(char)).casefold()
+    plain = "".join(char for char in normalized if not unicodedata.combining(char)).casefold()
+    return _NUMBER_SIGN.sub("no ", plain)
+
+
+def key_of(name: str, house: str) -> str:
+    """`name_key`, with every way to write "No 5" made one."""
+    return name_key(_plain(name), house)
 
 
 def _bottle_size(value: Decimal, rounding: Decimal) -> Decimal:
@@ -232,9 +250,11 @@ def _words(text: str) -> set[str]:
 def _house_words(house: str, title: set[str]) -> set[str] | None:
     """Every word the title may use for the house, or None when it names another."""
     own = fold(house)
+    first, _, last = own.rpartition(" ")
+    also = {first} if first and last in _TRADE else set()
     names = [
         {word for word in name.split() if word not in _SMALL_WORDS} or set(name.split())
-        for name in {own}.union(*(group for group in _SAME_HOUSE if own in group))
+        for name in {own}.union(also, *(group for group in _SAME_HOUSE if own in group))
     ]
     return set().union(*names) if any(name and name <= title for name in names) else None
 
@@ -284,7 +304,7 @@ def _gender_agrees(wanted: Wanted, extra: set[str]) -> bool:
 
 
 def _telling(name: str) -> Counter[str]:
-    """The words of a `name_key` that say which fragrance it is, counted."""
+    """The words of a key that say which fragrance it is, counted."""
     words = name.split()
     return Counter(word for word in words if word not in _SMALL_WORDS) or Counter(words)
 
@@ -293,7 +313,7 @@ def _names_another(wanted: Wanted, own: Counter[str], house: set[str], title: li
     """Whether the title fits another fragrance from the house better, such as "Hugo The Scent"."""
     written, text = Counter(title), f" {' '.join(title)} "
     everyday = not set(own) - house - _SHOP_WORDS - _MEN - _WOMEN
-    name = name_key(wanted.name, wanted.house)
+    name = key_of(wanted.name, wanted.house)
     fit = len(name) if f" {name} " in text else 0
 
     def repeated(words: set[str]) -> bool:
@@ -329,6 +349,16 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
         return None
 
     title = _plain(listing.title)
+    wanted = replace(
+        wanted,
+        name=_plain(wanted.name),
+        other_names=frozenset(_plain(name) for name in wanted.other_names),
+    )
+    kind = _KINDS.get(wanted.strength or "")
+    if kind is not None:
+        title, count = kind.subn(" ", title)
+        if not count:
+            return None
     name = _plain(f"{wanted.house} {wanted.name}")
     # A word is no warning when it is part of a name, as in "Body Kouros" or "The Body Shop".
     said = {found.group() for found in _NOT_ONE_NEW_BOTTLE.finditer(title)}
@@ -346,7 +376,10 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     if house is None:
         return None
     strength, stated = wanted.strength, _stated(wanted, title, house)
-    if len(stated) > 1 or (not stated and wanted.other_strengths):
+    if kind is not None:
+        if stated:
+            return None
+    elif len(stated) > 1 or (not stated and wanted.other_strengths):
         return None
     if stated and (stated != {strength} if strength else stated <= wanted.other_strengths):
         return None
@@ -354,7 +387,7 @@ def match(wanted: Wanted, listing: Listing) -> Offer | None:
     spelled = without_concentrations(fold(bare)).split()
     written, words = Counter(spelled), set(spelled)
     years = set(_YEAR.findall(fold(wanted.name)))
-    key = name_key(wanted.name, wanted.house)
+    key = key_of(wanted.name, wanted.house)
     own, named = _telling(key), set(_telling(key)) or _words(wanted.name)
     if own:
         # The house's own words count for the name only when they are there twice.

@@ -165,6 +165,32 @@ def test_a_name_in_another_alphabet_is_never_guessed() -> None:
     assert match(Wanted("Новая Заря", "Only You"), listing("Only You 100ml")) is None
 
 
+@pytest.mark.parametrize("name", ["No 5", "N°5", "Nº 5", "No.5"])
+def test_a_number_is_the_same_however_it_is_written(name: str) -> None:
+    chanel = Wanted("Chanel", name, "Eau de Parfum", other_names=frozenset({"no 5 l eau", "n 19"}))
+    for written in ("N°5", "No. 5", "Nº5", "No 5"):
+        assert match(chanel, listing(f"CHANEL {written} Eau de Parfum 100ml")), written
+    assert match(chanel, listing("CHANEL N°19 Eau de Parfum 100ml")) is None
+
+
+def test_a_house_may_leave_off_what_it_trades_in() -> None:
+    title = "Jo Malone Peony & Blush Suede Cologne 100ml"
+    assert match(Wanted("Jo Malone London", "Peony & Blush Suede", "Cologne"), listing(title))
+    assert match(Wanted("Lattafa Perfumes", "Khamrah"), listing("Lattafa Khamrah EDP 100ml"))
+
+
+def test_an_oil_or_body_spray_must_be_called_one() -> None:
+    oil = Wanted("Nemat", "Amber", "Perfume Oil", other_strengths=frozenset({"Eau de Parfum"}))
+    assert match(oil, listing("Nemat Amber Perfume Oil 10ml"))
+    assert match(oil, listing("Nemat Amber 50ml")) is None
+    assert match(oil, listing("Nemat Amber Eau de Parfum 50ml")) is None
+    spray = Wanted("Adidas", "Dynamic Pulse", "Body Spray")
+    assert match(spray, listing("Adidas Dynamic Pulse Body Spray 150ml"))
+    assert match(spray, listing("Adidas Dynamic Pulse 100ml")) is None
+    toilette = Wanted("Adidas", "Dynamic Pulse", "Eau de Toilette")
+    assert match(toilette, listing("Adidas Dynamic Pulse Body Spray 150ml")) is None
+
+
 def test_a_year_in_a_name_must_be_in_the_title() -> None:
     sade = Wanted("Histoires de Parfums", "1740 Marquis de Sade", "Eau de Parfum")
     assert match(sade, listing("Histoires de Parfums 1740 Marquis de Sade Eau de Parfum 120ml"))

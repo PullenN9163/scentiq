@@ -26,8 +26,8 @@ export const hasPrices = (fragrance: FragranceDetail) => !fragrance.is_custom &&
 export function WhereToBuy({ fragrance, heading }: { fragrance: FragranceDetail; heading: (note: string | null) => ReactNode }) {
   const offers = fragrance.offers ?? [];
   const sizes = [...new Set(offers.map((offer) => offer.size_ml))].sort((a, b) => a - b);
-  // The size most shops sell says the most about what it costs.
-  const usual = sizes.reduce((best, size) => (count(offers, size) > count(offers, best) ? size : best), sizes[0]);
+  // The size most shops sell says the most about what it costs, and of two alike, the full bottle.
+  const usual = sizes.reduce((best, size) => (count(offers, size) >= count(offers, best) ? size : best), sizes[0]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const size = chosen ?? usual;

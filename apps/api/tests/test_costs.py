@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from scentiq_api.models import Fragrance, FragranceOffer
 from scentiq_api.repositories import InsightsRepository
 from scentiq_api.services import InsightsService
+from scentiq_api.services.costs import shop_price
 
 
 def sold(session: Session, item: Fragrance, *offers: tuple[str, int, str]) -> None:
@@ -31,7 +32,7 @@ def test_costs_keep_real_and_estimated_prices_apart(session: Session) -> None:
     gift = make_fragrance(session, brand=dior, name="Gift")
     rare = make_fragrance(session, brand=creed, name="Rare")
     wished = make_fragrance(session, brand=creed, name="Wished")
-    sold(session, woody, ("Sephora", 100, "150"), ("Macy's", 98, "140"), ("Shop", 50, "80"))
+    sold(session, woody, ("Sephora", 100, "150"), ("Macy's", 100, "140"), ("Shop", 50, "80"))
     sold(session, fresh, ("FragranceNet", 50, "200"))
     # Only another size of this one is on sale, which says nothing certain about it.
     sold(session, rare, ("Shop", 30, "60"))
@@ -86,3 +87,13 @@ def test_an_empty_shelf_has_costs_of_nothing(session: Session) -> None:
     costs = InsightsService(InsightsRepository(session)).for_user(user.id).costs
     assert costs is not None
     assert costs.cost.total == "0.00" and costs.average_per_bottle is None and costs.entries == []
+
+
+def test_a_bottle_is_valued_at_its_own_size_before_a_nearby_one() -> None:
+    def offer(shop: str, size: int, price: int) -> FragranceOffer:
+        return FragranceOffer(shop=shop, size_ml=Decimal(size), price=Decimal(price))
+
+    near, exact, dearer = offer("B", 95, 80), offer("A", 100, 120), offer("C", 100, 130)
+    assert shop_price(Decimal(100), [near, dearer, exact]) is exact
+    assert shop_price(Decimal(100), [near]) is near
+    assert shop_price(Decimal(50), [near, exact]) is None

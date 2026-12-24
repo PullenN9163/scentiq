@@ -21,6 +21,11 @@ describe("WhereToBuy", () => {
     expect(within(screen.getByRole("list", { name: "Shops selling 50 ml" })).getAllByRole("link")).toHaveLength(1);
   });
 
+  it("opens on the full bottle when as many shops sell a travel spray", () => {
+    show({ offers: [offer("Sephora", 10, "30.00"), offer("Macys", 100, "120.00")] });
+    expect(screen.getByRole("list", { name: "Shops selling 100 ml" })).toBeInTheDocument();
+  });
+
   it("says when nothing was found, and nothing at all when nobody looked", () => {
     const { unmount } = show({ offers: [], prices_checked_at: "2026-12-01T00:00:00Z" });
     expect(screen.getByText("No current price found.")).toHaveTextContent("Last checked 1 December 2026.");
