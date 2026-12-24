@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 /** Every Atelier fixture view. Each one must render with the Atelier tokens and fit the viewport. */
 const views = [
-  "landing-atelier", "sign-in-atelier", "sign-up-atelier",
+  "landing-atelier", "sign-in-atelier", "sign-up-atelier", "waitlist-atelier",
   "today-atelier", "today-loading", "week-atelier", "collection-atelier", "blends",
   "discover-atelier", "discover-atelier-error", "discover-loading", "insights-atelier", "settings-atelier",
   "fragrance", "sheet", "ask", "agent-atelier", "blend",
@@ -41,7 +41,7 @@ test.describe("Atelier views fit and use the Atelier tokens", () => {
 const tablets = [[744, 1133], [1133, 744], [834, 1210], [1210, 834], [1024, 1366], [1366, 1024]] as const;
 
 test.describe("Public pages on iPad", () => {
-  for (const view of ["landing-atelier", "sign-in-atelier", "sign-up-atelier"] as const) {
+  for (const view of ["landing-atelier", "sign-in-atelier", "sign-up-atelier", "waitlist-atelier"] as const) {
     for (const [width, height] of tablets) {
       test(`${view} fits an iPad at ${width} by ${height}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
@@ -49,7 +49,7 @@ test.describe("Public pages on iPad", () => {
         await page.goto(`/?view=${view}&theme=light`);
         await expectFits(page);
         // The first action must be on screen without scrolling.
-        const action = view === "landing-atelier" ? page.getByRole("link", { name: "Start your collection" }).first() : page.getByRole("button", { name: "Continue", exact: true });
+        const action = view === "landing-atelier" ? page.getByRole("link", { name: "Request access" }).first() : page.getByRole("button", { name: "Continue", exact: true });
         await expect(action).toBeInViewport({ ratio: 1 });
       });
     }
