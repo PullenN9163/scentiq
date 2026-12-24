@@ -69,6 +69,7 @@ def _summary_options(*, bounded: bool = False) -> tuple[ExecutableOption, ...]:
             Fragrance.cutout_foot,
             Fragrance.price_from,
             Fragrance.price_from_shop,
+            Fragrance.price_from_ml,
             Fragrance.price_seen_at,
             Fragrance.gender,
             Fragrance.olfactory_family,

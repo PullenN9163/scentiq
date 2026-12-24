@@ -1951,6 +1951,8 @@ export interface components {
             perfumers: components["schemas"]["PerfumerResponse"][];
             /** Price From */
             price_from?: string | null;
+            /** Price From Ml */
+            price_from_ml?: number | null;
             /** Price From Shop */
             price_from_shop?: string | null;
             /** Prices Checked At */
@@ -2014,6 +2016,8 @@ export interface components {
             olfactory_family?: string | null;
             /** Price From */
             price_from?: string | null;
+            /** Price From Ml */
+            price_from_ml?: number | null;
             /** Price From Shop */
             price_from_shop?: string | null;
             /** Projection Level */
@@ -3200,6 +3204,8 @@ export interface components {
             olfactory_family?: string | null;
             /** Price From */
             price_from?: string | null;
+            /** Price From Ml */
+            price_from_ml?: number | null;
             /** Price From Shop */
             price_from_shop?: string | null;
             /** Projection Level */

@@ -43,9 +43,10 @@ export interface FragranceSummary {
   cutout_code?: string | null;
   /** How far down its picture the bottle stands, when that is not the usual place. */
   cutout_foot?: number | null;
-  /** The cheapest shop price in US dollars, as a decimal string, and the shop asking it. */
+  /** The cheapest shop price in US dollars, as a decimal string, the shop asking it, and the bottle size. */
   price_from?: string | null;
   price_from_shop?: string | null;
+  price_from_ml?: number | null;
   gender: "male" | "female" | "unisex" | null;
   olfactory_family: string | null;
   rating_average: number | null;

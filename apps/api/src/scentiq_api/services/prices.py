@@ -120,7 +120,7 @@ class PriceService:
         )
 
         def older(age: timedelta) -> object:
-            return or_(check.checked_at.is_(None), check.checked_at < now - age)
+            return or_(check.tried_at.is_(None), check.tried_at < now - age)
 
         # A member's own entry is private, so its name never leaves ScentIQ.
         shared: Select[tuple[UUID]] = (
@@ -138,10 +138,8 @@ class PriceService:
                 check.wanted_at, Fragrance.id
             ),
             shared.where(popular, older(PRICE_AGE)).order_by(*by_popularity),  # type: ignore[arg-type]
-            shared.where(check.checked_at.is_(None)).order_by(*by_popularity),
-            shared.where(check.checked_at < now - PRICE_AGE).order_by(
-                check.checked_at, Fragrance.id
-            ),
+            shared.where(check.tried_at.is_(None)).order_by(*by_popularity),
+            shared.where(check.tried_at < now - PRICE_AGE).order_by(check.tried_at, Fragrance.id),
         ):
             if len(chosen) >= limit:
                 break
@@ -176,7 +174,7 @@ class PriceService:
                     posted += 1
                 elif place in result.refused:
                     # It would be refused again, so leave it until its next turn.
-                    check.checked_at, check.wanted_at = now, None
+                    check.tried_at, check.wanted_at = now, None
                 else:
                     turned_away += 1
             # Without a stated cost the reservation stands, so the limit still holds.
@@ -215,7 +213,7 @@ class PriceService:
                     gone = str(result).startswith("search_failed")
                     if gone or self._clock() - asked > _SEARCH_LIFETIME:
                         check = self._check(fragrance_id)
-                        check.task_id, check.checked_at = None, self._clock()
+                        check.task_id, check.tried_at = None, self._clock()
                         counts["failed"] += 1
                     continue
                 offers = best_offers(wanted[fragrance_id], result) if fragrance_id in wanted else []
@@ -327,7 +325,7 @@ class PriceService:
         )
         self._summarize([fragrance_id], offers[0] if offers else None)
         check = self._check(fragrance_id)
-        check.task_id, check.checked_at = None, now
+        check.task_id, check.checked_at, check.tried_at = None, now, now
 
     def _summarize(self, ids: Iterable[UUID], cheapest: Offer | None) -> None:
         # `updated_at` drives recommendation caches; a new price must not disturb them.
@@ -337,6 +335,7 @@ class PriceService:
             .values(
                 price_from=cheapest.price if cheapest else None,
                 price_from_shop=cheapest.shop if cheapest else None,
+                price_from_ml=cheapest.size_ml if cheapest else None,
                 price_seen_at=self._clock() if cheapest else None,
                 updated_at=Fragrance.updated_at,
             )
@@ -465,8 +464,8 @@ def want_prices(session: Session, fragrance_id: UUID, *, now: datetime | None = 
             where=FragrancePriceCheck.wanted_at.is_(None)
             & FragrancePriceCheck.task_id.is_(None)
             & or_(
-                FragrancePriceCheck.checked_at.is_(None),
-                FragrancePriceCheck.checked_at < now - PRICE_AGE,
+                FragrancePriceCheck.tried_at.is_(None),
+                FragrancePriceCheck.tried_at < now - PRICE_AGE,
             ),
         ).returning(FragrancePriceCheck.fragrance_id)
     )

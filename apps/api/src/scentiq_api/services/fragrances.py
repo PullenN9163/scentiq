@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -39,12 +38,15 @@ from scentiq_api.services.ttl_cache import TtlLruCache
 _STAGE_ORDER = {"top": 0, "middle": 1, "base": 2, "general": 3}
 
 
-def _price(
-    lowest: Decimal | None, shop: str | None, seen_at: datetime | None
-) -> dict[str, str | None]:
-    if lowest is None or not is_current(seen_at):
-        return {"price_from": None, "price_from_shop": None}
-    return {"price_from": money(lowest), "price_from_shop": shop}
+def _price(row: Any) -> dict[str, Any]:
+    """The lowest price of a fragrance, or of a row with the same columns."""
+    if row.price_from is None or not is_current(row.price_seen_at):
+        return {"price_from": None, "price_from_shop": None, "price_from_ml": None}
+    return {
+        "price_from": money(row.price_from),
+        "price_from_shop": row.price_from_shop,
+        "price_from_ml": float(row.price_from_ml) if row.price_from_ml is not None else None,
+    }
 
 
 def _summaries(value: object) -> Iterator[FragranceSummary | dict[str, Any]]:
@@ -84,13 +86,14 @@ def bring_up_to_date(session: Session, saved: object) -> None:
             Fragrance.cutout_foot,
             Fragrance.price_from,
             Fragrance.price_from_shop,
+            Fragrance.price_from_ml,
             Fragrance.price_seen_at,
         ).where(Fragrance.id.in_(found))
     ):
         current = {
             "cutout_code": row.cutout_code,
             "cutout_foot": row.cutout_foot,
-            **_price(row.price_from, row.price_from_shop, row.price_seen_at),
+            **_price(row),
         }
         for summary in found[row.id]:
             if isinstance(summary, dict):
@@ -121,7 +124,7 @@ def to_fragrance_summary(item: Fragrance) -> FragranceSummary:
         ),
         cutout_code=item.cutout_code,
         cutout_foot=item.cutout_foot,
-        **_price(item.price_from, item.price_from_shop, item.price_seen_at),
+        **_price(item),
         gender=item.gender,
         olfactory_family=item.olfactory_family,
         rating_average=float(item.rating_average) if item.rating_average is not None else None,

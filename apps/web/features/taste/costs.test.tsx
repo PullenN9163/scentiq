@@ -27,6 +27,7 @@ describe("Costs", () => {
     expect(screen.getByText("What it cost").parentElement).toHaveTextContent("$2903 bottles, 1 estimated");
     expect(screen.getByText("Buying them today").parentElement).toHaveTextContent("$3102 bottles with a shop price");
     expect(screen.getAllByText("100 ml · Estimated, FragranceNet").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Prices you entered are read as dollars/)).toBeInTheDocument();
     expect(costCaption({ ...costs, estimated: { total: "0.00", bottles: 0 } })).toBe("3 bottles");
   });
 

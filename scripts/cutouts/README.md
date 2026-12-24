@@ -68,4 +68,4 @@ The API reads the catalog from private storage when it starts and makes the data
 
 ## Taking pictures down
 
-To take down one stored picture, put its code in `cuts/rejected.txt`, pack and upload the catalog again, delete `cutouts/<code>/` from storage, then restart the API and the web app, which both keep pictures in memory. A browser that already has the picture can keep it for up to a year, but nothing will ask for it. Each entry records the page its photo came from. Set `NEXT_PUBLIC_CATALOG_REMOTE_IMAGES` to `false` to stop showing every catalog photo and cut-out at once; members' own photos stay.
+To take down one stored picture, put its code in `cuts/rejected.txt`, pack and upload the catalog again, delete `cutouts/<code>/` from storage, then restart the API and the web app, which both keep pictures in memory. A browser that already has the picture can keep it for up to a year, but nothing will ask for it. Each entry records the page its photo came from. Set the GitHub variable `CATALOG_PICTURES_ENABLED` to `false` and deploy to stop showing every catalog photo and cut-out at once; members' own photos stay.

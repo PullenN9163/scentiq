@@ -45,14 +45,17 @@ class FragrancePriceCheck(Base):
 
     __tablename__ = "fragrance_price_checks"
     __table_args__ = (
-        Index("ix_fragrance_price_checks_checked_at", "checked_at"),
+        Index("ix_fragrance_price_checks_tried_at", "tried_at"),
         Index("ix_fragrance_price_checks_task_id", "task_id", unique=True),
     )
 
     fragrance_id: Mapped[UUID] = mapped_column(
         ForeignKey("fragrances.id", ondelete="CASCADE"), primary_key=True
     )
+    # When a search last gave an answer, which is what members are told.
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When one last ended either way, which decides whose turn it is.
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     task_id: Mapped[str | None] = mapped_column(String(64))
     requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set when a member opens a fragrance whose prices are old, never who opened it.

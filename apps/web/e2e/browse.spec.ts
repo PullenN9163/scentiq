@@ -130,8 +130,8 @@ test.describe("Your taste", () => {
 test.describe("Prices", () => {
   test("Discover names the shop with the lowest price", async ({ page }) => {
     await page.goto("/?view=discover-atelier&prices");
-    await expect(page.getByTestId("discover-hero")).toContainText("From $38 at FragranceNet");
-    await expect(cards(page).filter({ hasText: /From \$[\d.]+ at \w/ }).first()).toBeVisible();
+    await expect(page.getByTestId("discover-hero")).toContainText("From $38 for 100 ml at FragranceNet");
+    await expect(cards(page).filter({ hasText: /From \$[\d.]+ for [\d.]+ ml at \w/ }).first()).toBeVisible();
   });
 
   test("a fragrance lists its shops by size, lowest first", async ({ page }) => {

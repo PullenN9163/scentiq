@@ -70,6 +70,7 @@ param hybridWorkerPrincipalId string = ''
 @minLength(2)
 @maxLength(32)
 param pricesJobName string = 'scentiq-prices-${environmentName}'
+param catalogPicturesEnabled bool = true
 param pricesEnabled bool = false
 @minValue(0)
 @maxValue(250)
@@ -247,6 +248,7 @@ module platform 'main.bicep' = {
     hybridBridgeJobName: hybridBridgeJobName
     hybridWorkerPrincipalId: hybridWorkerPrincipalId
     pricesJobName: pricesJobName
+    catalogPicturesEnabled: catalogPicturesEnabled
     pricesEnabled: pricesEnabled
     priceMonthlyBudgetUsd: priceMonthlyBudgetUsd
     priceSearchCredentialsSecretUri: priceSearchCredentialsSecretUri

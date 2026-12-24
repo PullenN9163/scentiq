@@ -24,6 +24,7 @@ from scentiq_api.schemas.surface_choices import (
 )
 from scentiq_api.services.ai_ranking import ranking_configuration_version
 from scentiq_api.services.discovery import DiscoveryService
+from scentiq_api.services.fragrances import bring_up_to_date
 from scentiq_api.services.layer_stack_scoring import LAYERING_ALGORITHM_VERSION
 from scentiq_api.services.layering import LayeringService
 from scentiq_api.services.personalized_ranking import surface_context
@@ -154,7 +155,9 @@ class SurfaceChoiceService:
         if receipt:
             if receipt.request_fingerprint != request_fingerprint:
                 raise conflict("idempotency_conflict", "Use a new key for a different request")
-            return SurfaceChoiceResponse.model_validate(receipt.response_data)
+            replayed = SurfaceChoiceResponse.model_validate(receipt.response_data)
+            bring_up_to_date(self.session, replayed)
+            return replayed
         candidate_type = DiscoveryResult if surface == "discovery" else LayeringStackSuggestion
         available = {
             candidate_key(candidate): candidate
@@ -178,6 +181,8 @@ class SurfaceChoiceService:
             remaining_options=remaining,
             options_exhausted=remaining == 0,
         )
+        # The options were saved earlier in the day.
+        bring_up_to_date(self.session, result)
         self.session.add(
             SurfaceChoiceReceipt(
                 batch_id=batch.id,

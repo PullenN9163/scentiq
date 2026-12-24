@@ -12,7 +12,7 @@ import { Sheet } from "@/components/atelier/sheet";
 import { itemForm } from "@/features/fragrance/item-form";
 import { accordFor, accordFromLabel } from "@/lib/accord";
 import { idleState } from "@/lib/action-state";
-import { dollars } from "@/lib/price";
+import { dollars, typedAmount } from "@/lib/price";
 import { updateCollectionItem } from "@/lib/server/actions";
 import type { CollectionItem, CostAnalysis, CostEntry, CostSlice } from "@/types/api";
 
@@ -109,7 +109,7 @@ export function Costs({ costs, items }: { costs: CostAnalysis; items: ReadonlyMa
           {unpaid.length > 4 && !all ? <Button variant="text" onClick={() => setAll(true)}>Show all {unpaid.length}</Button> : null}
         </div>
       ) : null}
-      <p className={styles.note}>In US dollars, for bottles you own. An estimate is the lowest shop price found for the same size.</p>
+      <p className={styles.note}>In US dollars, for bottles you own. An estimate is the lowest shop price found for the same size.{costs.paid.bottles > 0 ? " Prices you entered are read as dollars, so change any you typed in another currency." : ""}</p>
       {paying && items.get(paying.fragrance_id) ? <PaidSheet item={items.get(paying.fragrance_id)!} onClose={() => setPaying(null)} /> : null}
     </section>
   );
@@ -139,7 +139,7 @@ function PaidSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
   const router = useRouter();
   const [state, save, pending] = useActionState(
     async (previous: typeof idleState, data: FormData) =>
-      updateCollectionItem(previous, itemForm(item, { purchase_price: String(data.get("purchase_price") ?? "").replace(/[$,\s]/g, ""), bottle_size_ml: String(data.get("bottle_size_ml") ?? "") })),
+      updateCollectionItem(previous, itemForm(item, { purchase_price: typedAmount(String(data.get("purchase_price") ?? "")), bottle_size_ml: String(data.get("bottle_size_ml") ?? "") })),
     idleState,
   );
   useEffect(() => {

@@ -212,3 +212,5 @@ def test_offers_keep_each_shops_lowest_price_and_drop_the_implausible() -> None:
 def test_the_search_names_the_house_and_strength_once() -> None:
     assert SAUVAGE.query == "Dior Sauvage Eau de Parfum"
     assert Wanted("Dior", "Dior Homme Parfum", "Parfum").query == "Dior Homme Parfum"
+    assert Wanted("Avon", "Savon Blanc").query == "Avon Savon Blanc"
+    assert Wanted("Avon", "Avon Blanc").query == "Avon Blanc"

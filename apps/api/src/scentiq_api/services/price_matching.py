@@ -157,7 +157,9 @@ class Wanted:
     @property
     def query(self) -> str:
         """What to type into a shopping search."""
-        parts = [self.house] if fold(self.house) not in fold(self.name) else []
+        # Whole words, since "Avon" is not named by "Savon Blanc".
+        named = f" {fold(self.house)} " in f" {fold(self.name)} "
+        parts = [] if named else [self.house]
         parts.append(self.name)
         if self.concentration and strength_of(self.name) is None:
             parts.append(self.concentration.replace("_", " "))

@@ -113,6 +113,7 @@ def test_prices_reach_the_card_and_the_fragrance_page(session: Session) -> None:
     session.expire_all()
     detail = FragranceService(FragranceRepository(session)).get(user.id, item.id)
     assert (detail.price_from, detail.price_from_shop) == ("70.00", "Sephora")
+    assert detail.price_from_ml == 50
     assert [(entry.shop, entry.size_ml, entry.price_per_ml) for entry in detail.offers] == [
         ("Sephora", 50, "1.40"),
         ("FragranceNet", 100, "0.98"),
@@ -220,7 +221,7 @@ def test_only_a_bad_query_counts_as_checked_when_a_search_is_not_taken(session: 
     prices = service(session, search)
     assert prices.request(10) == 0
     checks = {
-        row.fragrance_id: row.checked_at for row in session.scalars(select(FragrancePriceCheck))
+        row.fragrance_id: row.tried_at for row in session.scalars(select(FragrancePriceCheck))
     }
     assert checks[bad.id] is not None and checks[unlucky.id] is None
     # Nothing was charged, and it is still due.
@@ -255,7 +256,9 @@ def test_an_unfinished_search_waits_and_a_failed_one_is_let_go(session: Session)
     search.error = "search_failed_40501"
     assert prices.collect()["failed"] == 1
     check = session.get(FragrancePriceCheck, item.id)
-    assert check is not None and check.task_id is None and check.checked_at is not None
+    assert check is not None and check.task_id is None and check.tried_at is not None
+    # No shop was searched, so the page must not say that one was.
+    assert check.checked_at is None
 
 
 def test_a_saved_result_shows_the_current_picture_and_price(session: Session) -> None:

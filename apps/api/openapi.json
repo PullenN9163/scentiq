@@ -2813,6 +2813,17 @@
             ],
             "title": "Price From"
           },
+          "price_from_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Ml"
+          },
           "price_from_shop": {
             "anyOf": [
               {
@@ -3099,6 +3110,17 @@
               }
             ],
             "title": "Price From"
+          },
+          "price_from_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Ml"
           },
           "price_from_shop": {
             "anyOf": [
@@ -6874,6 +6896,17 @@
               }
             ],
             "title": "Price From"
+          },
+          "price_from_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price From Ml"
           },
           "price_from_shop": {
             "anyOf": [

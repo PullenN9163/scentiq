@@ -179,6 +179,7 @@ def test_fragrance_list_returns_seeded_catalog_in_stable_order() -> None:
         "olfactory_family": "Woody",
         "price_from": None,
         "price_from_shop": None,
+        "price_from_ml": None,
         "projection_level": "moderate",
         "rating_average": 4.2,
         "rating_count": 100,

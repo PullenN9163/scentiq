@@ -29,9 +29,11 @@ class FragranceSummary(BaseModel):
     cutout_code: str | None = None
     # How far down its picture the bottle stands, 0 to 1, when that is not the usual place.
     cutout_foot: float | None = None
-    # The cheapest current offer in US dollars, as a decimal string, and the shop asking it.
+    # The cheapest current offer in US dollars, as a decimal string, the shop asking it, and the
+    # bottle it is for, without which it could be a travel spray or a full bottle.
     price_from: str | None = None
     price_from_shop: str | None = None
+    price_from_ml: float | None = None
     gender: Literal["male", "female", "unisex"] | None = None
     olfactory_family: str | None = None
     rating_average: float | None = None
@@ -126,7 +128,7 @@ class FragranceDetail(FragranceSummary):
     sources: list[SourceResponse]
     # Cheapest first.
     offers: list[OfferResponse] = Field(default_factory=list)
-    # When shops were last searched. Null when they never were.
+    # When a search of the shops last gave an answer. Null when none ever did.
     prices_checked_at: datetime | None = None
 
 
